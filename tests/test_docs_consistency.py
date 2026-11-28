@@ -135,5 +135,45 @@ class AccuracyScopeTests(unittest.TestCase):
             "README must describe verify-repair isolation precisely")
 
 
+class TrustSurfaceDocsTests(unittest.TestCase):
+    """Docs+guards wave (2026-11-28): the audited trust contracts must stay
+    documented. F-01/F-02 deleted a capability and mandated a report; F-07
+    gated host execution; F-03 re-anchored fingerprints. A doc that quietly
+    stops describing these contracts is exactly how trust drift becomes
+    invisible again — these markers are floors; a deliberate contract
+    change updates them consciously with the story recorded, never by
+    silent deletion."""
+
+    def test_cli_md_keeps_the_trust_contracts(self):
+        cli = (ROOT / "docs" / "CLI.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "READ-ONLY eligibility", cli,
+            "docs/CLI.md must keep the F-01 wording: approve is a "
+            "read-only eligibility report, the executive path is deleted")
+        self.assertIn(
+            "RW-205", cli,
+            "docs/CLI.md must keep the F-02 exit-2 refusal doctrine")
+        self.assertIn(
+            "--report", cli,
+            "docs/CLI.md must keep the F-02 mandatory report flag")
+        self.assertIn(
+            "--container-image", cli,
+            "docs/CLI.md must keep the F-07 hard-isolation path")
+        self.assertIn(
+            "--patch-provenance", cli,
+            "docs/CLI.md must keep the F-07 provenance gate")
+
+    def test_readme_keeps_the_content_anchored_baseline_disclosure(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(
+            "content-anchored", readme,
+            "README must keep the F-03 disclosure: baselines anchor on "
+            "the offending line's TEXT, line shifts no longer re-fire")
+        self.assertIn(
+            "mizan-baseline/1", readme,
+            "README must keep the honest compatibility note for the "
+            "historical /1 baseline scheme")
+
+
 if __name__ == "__main__":
     unittest.main()
