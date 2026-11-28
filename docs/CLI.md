@@ -27,6 +27,7 @@ contract; write-capable flows are explicit, user-driven commands.
 | `vuln-scan` | Scan dependencies for known vulnerabilities via OSV.dev | yes — OSV.dev, batched + cached | no | cache dir |
 | `approve` | Report PR eligibility measured from a scan report — report-only: MIZAN never approves or merges PRs (F-01); findings are counted from a mandatory report file, never from a flag (F-02) | no (local git, read-only gh) | no | no |
 | `intel-verify` | Wave 7-C verify-before-everything gate: check quoted advisory ids (CVE/GHSA/PYSEC) live against OSV and the GitHub Advisory Database; verdicts `verified-present` / `coverage-gap` / `not-found-anywhere` / `unknown` — never guessed; extraction mode verifies every id found in a text/JSON/MD file (the corpus-intake gate) | yes — api.osv.dev + api.github.com (read-only GETs) | no | `.mizan/` cache dir (beside `osv-cache.json`) |
+| `sbom` | Wave 7-D: export a CycloneDX 1.5 SBOM from the same offline 7.1 dependency inventory the scanner reads — deterministic (byte-identical for an identical tree), read-only, version_source travels on every component; unresolved ranges are exported versionless and flagged, never guessed (schema: docs/schemas/mizan-sbom.v1.json) | no — inventory only, zero network | no | no (output file only if `--output`) |
 | `fix` | Apply safe dependency upgrades with test-based validation | no — runs your tests locally | no | yes (explicit) |
 | `baseline` | Save current findings as a gate baseline (delta scanning) | no | no | `.mizan/baseline.json` |
 | `import-sarif` | Import an external SARIF 2.1.0 report (Semgrep, Gitleaks, Trivy, Bandit, ...) into MIZAN's normalized finding schema — read-only, provenance preserved, failures are loud | no | no | no (output file only if `--output`) |
@@ -341,6 +342,47 @@ reference failed verification — the contamination signal); **2** =
 refusal or unknown (missing/unreadable input file, invalid inline ids
 named explicitly — RW-205 doctrine: an empty or unmeasurable
 verification is never counted as "zero problems").
+
+### `sbom` — CycloneDX 1.5 export over the 7.1 inventory (wave 7-D, 2026-11-29)
+
+```bash
+mizan sbom .                          # prints the CycloneDX JSON to stdout
+mizan sbom path/to/repo --output sbom.json
+```
+
+The SBOM is built from `collect_dependency_inventory` — the SAME offline
+walk the vulnerability scanner uses (one inventory, two consumers, zero
+drift). No network is contacted (inventory, not detection: no OSV/KEV
+round-trip and no advisory claim inside the document — asserted by
+tests). Honesty decisions pinned in the emitted document:
+
+- `mizan:version_source` (item 7.1) travels on every component:
+  `lockfile` > `manifest-pin` > range states; the lockfile record wins
+  over manifest records for the same package.
+- A manifest range WITHOUT an exact version is exported as a
+  VERSIONLESS component (CycloneDX makes `version` optional exactly for
+  this) flagged `mizan:unresolved=true` with the raw constraint kept in
+  `mizan:constraint` — never guessed, never dropped.
+- go.sum candidate versions are exported with
+  `mizan:version_source=go-sum-candidate` and the honest note — never
+  merged into the locked set.
+- Deterministic: `serialNumber` is a UUIDv5 derived from the SHA-256 of
+  the canonical component set and `metadata.timestamp` is omitted
+  (policy recorded in `mizan:timestamp_policy`) — two scans of an
+  identical tree are byte-identical and diffable in audit.
+- Conformance is measured, not claimed: the export validates against
+  the OFFICIAL vendored CycloneDX 1.5 schema
+  (`docs/schemas/vendor/cyclonedx/`, fetched live 2026-11-29, checksums
+  in its NOTICE.md) and against the MIZAN profile
+  `docs/schemas/mizan-sbom.v1.json` via a two-direction drift guard;
+  the measured lockfile-coverage comparison against osv-scanner's
+  published list (3 reference repos, named `uv.lock` gap) is published
+  in `docs/MEASUREMENT.md` §5.
+
+Exit contract: **0** = the SBOM was built and passed the profile self
+check; **2** = refusal (invalid path, zero dependency files — an empty
+inventory is never a silent pass — or a self-check failure); nothing
+partial is ever emitted.
 
 ## Exit contract (enforced, documented in README §The gate)
 

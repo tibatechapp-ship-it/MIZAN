@@ -345,6 +345,19 @@ def main(argv=None):
     dependency_cmd.add_argument("path", nargs="?", default=".")
     dependency_cmd.add_argument("--output", default=None)
 
+    sbom_cmd = commands.add_parser(
+        "sbom",
+        help=(
+            "Export a CycloneDX 1.5 SBOM from the same offline 7.1 "
+            "dependency inventory the scanner reads — read-only, "
+            "deterministic, version_source travels on every component; "
+            "unresolved ranges are exported versionless and flagged, "
+            "never guessed"
+        ),
+    )
+    sbom_cmd.add_argument("path", nargs="?", default=".")
+    sbom_cmd.add_argument("--output", default=None)
+
     risk_cmd = commands.add_parser(
         "risk-scan",
         help="Assess Git change risk without modifying files"
@@ -1023,6 +1036,10 @@ def main(argv=None):
                 result, indent=2, ensure_ascii=False
             )
             save_or_print(rendered, args.output)
+
+        elif args.command == "sbom":
+            from .sbom import run_cli
+            return run_cli(args.path, out=args.output)
 
         elif args.command == "risk-scan":
             result = scan_change_risk(args.path)

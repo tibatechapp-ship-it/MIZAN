@@ -574,8 +574,17 @@ def parse_go_sum_candidates(path):
     ]
 
 
-def scan_dependencies(directory="."):
-    """Scan dependency manifests and return the dependencies section."""
+def collect_dependency_inventory(directory="."):
+    """Wave 7-D: the OFFLINE dependency inventory walk.
+
+    Extracted verbatim from scan_dependencies so that the SBOM export
+    reuses the exact same manifest/lockfile/go.sum reading as the
+    vulnerability scanner — one inventory, two consumers, zero drift.
+    Performs NO network I/O: no OSV, no KEV, no cache writes. Returns
+    manifests/lockfiles relative-path lists, the raw dependency records
+    (each with version_source from 7.1), go.sum candidate inventory,
+    and parse findings.
+    """
     root = Path(directory).expanduser().resolve()
 
     if not root.is_dir():
@@ -639,6 +648,29 @@ def scan_dependencies(directory="."):
                 "severity": "warning",
                 "message": str(exc)[:200],
             })
+
+    return {
+        "root": root,
+        "manifests": manifests,
+        "lockfiles": lockfiles,
+        "go_sum_candidates": go_sum_candidates,
+        "go_candidate_inventory": go_candidate_inventory,
+        "dependencies": dependencies,
+        "findings": findings,
+    }
+
+
+def scan_dependencies(directory="."):
+    """Scan dependency manifests and return the dependencies section."""
+    inventory = collect_dependency_inventory(directory)
+    root = inventory["root"]
+
+    manifests = inventory["manifests"]
+    lockfiles = inventory["lockfiles"]
+    go_sum_candidates = inventory["go_sum_candidates"]
+    go_candidate_inventory = inventory["go_candidate_inventory"]
+    dependencies = inventory["dependencies"]
+    findings = inventory["findings"]
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED in the report — never silently dropped, never matched

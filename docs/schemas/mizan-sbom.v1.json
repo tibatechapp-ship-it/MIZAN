@@ -1,0 +1,124 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/mizan-sbom.v1.json",
+  "title": "MIZAN SBOM profile (mizan-sbom.v1) — the CycloneDX 1.5 subset MIZAN emits",
+  "description": "Wave 7-D. The MIZAN SBOM export (`mizan sbom`) emits a CycloneDX v1.5 document built from the same offline 7.1 dependency inventory the vulnerability scanner reads. This profile schema pins the constraints MIZAN relies on, so the published schema and the produced document must agree in BOTH directions (drift guard) — on top of validation against the official vendored CycloneDX 1.5 schema (docs/schemas/vendor/cyclonedx/, checksummed in its NOTICE.md). Honesty decisions pinned here: components WITHOUT a version are legal and MUST carry mizan:unresolved=true (a manifest range is never guessed into a version); mizan:version_source travels on every component (item 7.1 provenance); go.sum candidate versions keep mizan:version_source=go-sum-candidate and are never merged into the locked set; metadata.timestamp is omitted for byte-reproducibility and the policy is recorded in mizan:timestamp_policy; the document makes no advisory claims (inventory, not detection).",
+  "type": "object",
+  "required": [
+    "$schema",
+    "bomFormat",
+    "specVersion",
+    "serialNumber",
+    "version",
+    "metadata",
+    "components"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": {
+      "const": "http://cyclonedx.org/schema/bom-1.5.schema.json"
+    },
+    "bomFormat": {"const": "CycloneDX"},
+    "specVersion": {"const": "1.5"},
+    "serialNumber": {
+      "type": "string",
+      "pattern": "^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+      "description": "UUIDv5 derived deterministically from the SHA-256 of the canonical component set — the same dependency tree yields the same serialNumber."
+    },
+    "version": {"const": 1},
+    "metadata": {
+      "type": "object",
+      "required": ["tools", "component"],
+      "additionalProperties": false,
+      "properties": {
+        "tools": {
+          "type": "object",
+          "required": ["components"],
+          "additionalProperties": false,
+          "properties": {
+            "components": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["type", "name", "version"],
+                "additionalProperties": false,
+                "properties": {
+                  "type": {"const": "application"},
+                  "name": {"const": "MIZAN Security Scanner"},
+                  "version": {"type": "string", "minLength": 1}
+                }
+              }
+            }
+          }
+        },
+        "component": {
+          "type": "object",
+          "required": [
+            "type",
+            "name",
+            "bom-ref",
+            "properties"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {"const": "application"},
+            "name": {"type": "string", "minLength": 1},
+            "bom-ref": {"const": "mizan:scan-root"},
+            "properties": {
+              "type": "array",
+              "items": {"$ref": "#/definitions/mizanProperty"}
+            }
+          }
+        }
+      }
+    },
+    "components": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["type", "name", "bom-ref", "scope", "properties"],
+        "additionalProperties": false,
+        "properties": {
+          "type": {"const": "library"},
+          "name": {"type": "string", "minLength": 1},
+          "version": {
+            "type": "string",
+            "minLength": 1,
+            "description": "OPTIONAL by design: a component exported from an unresolved manifest range has NO version and MUST carry mizan:unresolved=true — never a guessed version."
+          },
+          "bom-ref": {"type": "string", "minLength": 1},
+          "purl": {
+            "type": "string",
+            "pattern": "^pkg:(pypi|npm|golang|cargo|packagist)/.+@.+",
+            "description": "Present only when the ecosystem and an exact version are proven; never present on an unresolved component."
+          },
+          "scope": {
+            "enum": ["required", "optional", "excluded"],
+            "description": "runtime maps to required, dev maps to optional — the mapping is recorded in the module docstring."
+          },
+          "properties": {
+            "type": "array",
+            "items": {"$ref": "#/definitions/mizanProperty"}
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "mizanProperty": {
+      "type": "object",
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^mizan:[a-z_]+$",
+          "description": "Every property MIZAN emits is namespaced mizan:* — no property masquerades as CycloneDX core data."
+        },
+        "value": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}
