@@ -14,6 +14,11 @@ Pattern classes covered by EXISTING rules (measured acceptance):
                                      shell-true (high), with the list
                                      form without shell as the
                                      documented negative (stays silent)
+  ai_dangerous_deserialization.py -> ai-dangerous-deserialization
+                                     (high, wave 7-G), with the
+                                     flag-absent default, flag=False
+                                     and torch.load(weights_only=True)
+                                     as the documented negatives
   dependency_advisory/            -> the OSV dependency path (7-A):
                                      requests==2.3.0 matches the REAL
                                      GHSA-j8r2-6x86-q33q record
@@ -98,6 +103,66 @@ class NonExecutedInvariantTests(unittest.TestCase):
     def test_scan_of_the_corpus_reports_read_only_mode(self):
         result = analyze_repository(FIXTURES)
         self.assertEqual(result.get("mode", "read-only"), "read-only")
+
+
+class AiDangerousDeserializationFixtureTests(unittest.TestCase):
+    """Wave 7-G acceptance: the LangChain dangerous-deserialization
+    flag rule, measured on the non-executed fixture."""
+
+    def _findings(self):
+        result = analyze_repository(FIXTURES)
+        return [f for f in result["findings"]
+                if f.get("file") == "ai_dangerous_deserialization.py"]
+
+    def test_both_flag_sites_flag_high(self):
+        findings = self._findings()
+        rule_hits = [f for f in findings
+                     if f["rule"] == "ai-dangerous-deserialization"]
+        self.assertEqual(len(rule_hits), 2)
+        for f in rule_hits:
+            self.assertEqual(f["severity"], "high")
+        self.assertEqual(sorted(f["line"] for f in rule_hits),
+                         [28, 32])
+
+    def test_flag_absent_default_stays_silent(self):
+        findings = [f for f in self._findings() if f.get("line") == 35]
+        self.assertEqual(findings, [],
+                         "the safe default must not fire")
+
+    def test_flag_false_stays_silent(self):
+        findings = [f for f in self._findings() if f.get("line") == 38]
+        self.assertEqual(findings, [],
+                         "allow_dangerous_deserialization=False "
+                         "must not fire")
+
+    def test_safe_torch_weights_stays_silent(self):
+        findings = [f for f in self._findings() if f.get("line") == 41]
+        self.assertEqual(findings, [],
+                         "torch.load(weights_only=True) is the "
+                         "documented safe form — no rule may fire")
+
+    def test_measured_ai_key_coverage_statement(self):
+        """The 7-G candidate 'hardcoded-ai-api-key' is NOT a new rule:
+        hardcoded-secret-candidate already catches provider-prefixed
+        AI keys (measured probe 2026-11-29: OPENAI_API_KEY /
+        ANTHROPIC_API_KEY literals fire high; os.environ / os.getenv
+        access stays silent). Locked here so the coverage claim has a
+        measuring stick."""
+        import tempfile
+        probe = Path(tempfile.mkdtemp()) / "probe.py"
+        probe.write_text(
+            'OPENAI_API_KEY = "sk-proj-abc123def456ghi789"\n'
+            'key = os.getenv("OPENAI_API_KEY")\n',
+            encoding="utf-8")
+        try:
+            result = analyze_repository(probe.parent)
+            hits = [f for f in result["findings"]
+                    if f.get("file") == "probe.py"
+                    and f["rule"] == "hardcoded-secret-candidate"]
+            self.assertEqual(len(hits), 1)
+            self.assertEqual(hits[0]["severity"], "high")
+        finally:
+            probe.unlink(missing_ok=True)
 
 
 class DeserializationFixtureTests(unittest.TestCase):

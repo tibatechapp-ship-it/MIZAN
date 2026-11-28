@@ -13,7 +13,7 @@
 
 ### العينة الثابتة
 
-- **20 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
+- **21 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
   200 عينة + **16 حالة حدية** في `tests/rules/fixtures/edge/`
   (تعليقات `# nosec`، طيّ ثوابت، أسماء مستعارة للاستيراد، أسرار موزعة
   على أسطر متعددة، حدود المسارات).
@@ -45,14 +45,7 @@ python3 -m unittest tests.benchmark.test_measurement_gate -v
 
 ## 2) الأرقام المقاسة (يفرض البوابة مطابقة هذا الجدول)
 
-<!-- measured-json begin -->
-```json
-{
- "corpus": {"security_rules": 20, "positive_samples": 100, "negative_samples": 100, "edge_samples": 16},
- "totals": {"true_positives": 100, "false_positives": 0, "false_negatives": 0, "precision": 1.0, "recall": 1.0}
-}
-```
-<!-- measured-json end -->
+<!-- measured-json begin -->{"corpus":{"security_rules":21,"positive_samples":105,"negative_samples":105,"edge_samples":16},"totals":{"true_positives":105,"false_positives":0,"false_negatives":0,"precision":1.0,"recall":1.0},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]}],"informational_firings":[]}<!-- measured-json end -->
 
 - **القواعد الأمنية**: precision 100/100 وrecall 100/100 — صفر إيجابية
   كاذبة على السلبيات الذهبية، وصفر صمت على الإيجابيات، والـ16 حالة
@@ -111,7 +104,7 @@ python3 scripts/run_semgrep_reference.py
 
 1. القياس **ساكن** على مجموعة مجمدة؛ لا ادعاء وقت تشغيل ولا ادعاء
    مخاطر نماذج/أوامر مطالِبة — نطاق صادق موثق في خطة التطوير.
-2. المجموعة تغطي 20 قاعدة أمنية فقط؛ **لا** عينات لكود مولَّد آليًا
+2. المجموعة تغطي 21 قاعدة أمنية فقط؛ **لا** عينات لكود مولَّد آليًا
    ضمن المجمد — فجوة موثقة تُذكر في أي تبني لاحق للمجموعة.
 3. موصل Semgrep اختياري: غياب الأداة = `incomplete` وليس نظيف؛ ولا
    تبعية إلزامية ولا تنفيذ لأداة غائبة (قاعدة الخطة رقم 4).
@@ -268,3 +261,34 @@ SHA) — أُصلح الفحص بعفا المحلي `./` مع تسجيل الم
   الموثقة (`*/test_*.py` — تقليل الإنذارات على ملفات الاختبار).
   **فجوة استدعاء لا؛ سياسة نطاق موثقة نعم** — والتمييز بينهما هو نفسه
   ما تفرضه بوابة FP.
+
+---
+
+## 8) الموجة 7-G — قاعدة OWASP LLM Top 10 خلف بوابة FP الإلزامية (2026-11-29)
+
+### أ) القاعدة الجديدة — ai-dangerous-deserialization
+
+علم LangChain الموثق `allow_dangerous_deserialization=True` يفكّ حفظ
+سلاسل محفوظة عبر pickle — تنفيذ كود اعتباطي من ملفات سلاسل ذكاء
+اصطناعي غير موثوقة (المرجع المنهجي: OWASP LLM Top 10 — عائلة سلسلة
+التوريد/الإزالة التسلسلية غير الآمنة، بنفس علاقة Bandit بقواعد B).
+
+- **العقد الذهبي**: 5 إيجابيات + 5 سلبيات (الافتراضي الآمن، العلم
+  False، العلم متغير، كلمة مفتاحية أخرى، وtorch.load(weights_only=True)
+  الشكل الآمن الموثق) — **دقة 1.0 واستدعاء 1.0** (مجموع المشترك
+  الذهبي الآن: 21 قاعدة، 105 TP، 0 FP، 0 FN — كتلة measured-json
+  أعيد توليدها وبوابة القياس خضراء).
+- **بوابة FP الإلزامية — مقاسة قبل النشر**: صفر إنذار للقاعدة الجديدة
+  عبر المشترك المجمد الخمسي (54 نتيجة إجمالًا — نفس رقم تشغيل 7-E
+  قبل القاعدة، اتساق بايت-ببايت للجرّد نفسه).
+- **مركبات غير منفذة** (نمط 7-B): `ai_dangerous_deserialization.py`
+  بحارس `__main__` يرفع SystemExit — موقعان إيجابيان (سطرا 28/32)
+  وثلاثة سلبيات موثقة صامتة، والجرّد يبقى مطابقًا بايت-ببايت.
+
+### ب) المرشحون الثلاثة الآخرون — تغطية مقاسة، لا قواعد مكررة
+
+| مرشح 7-G | القاعدة القائمة | الدليل المقاس |
+|---|---|---|
+| trust_remote_code | hf-trust-remote-code (B615) | عقد ذهبي 5+5 قائم؛ السلبيات الصامتة مقاسة |
+| pickle-weights | torch-unsafe-load (B614) + unsafe-deserialization | weights_only=True شكل سلبي موثق في العقد والمركبة |
+| hardcoded-ai-api-key | hardcoded-secret-candidate | مسبار مقاس 2026-11-29: OPENAI_API_KEY/ANTHROPIC_API_KEY الحرفية تطلق high؛ وصول os.environ/os.getenv صامت — مقفول في اختبار قبول 7-G |

@@ -30,7 +30,8 @@ FIXTURES = ROOT / "tests" / "rules" / "fixtures"
 MEASUREMENT_DOC = ROOT / "docs" / "MEASUREMENT.md"
 
 SECURITY_RULES = [
-    "django-mark-safe", "dynamic-execution", "hardcoded-secret-candidate",
+    "ai-dangerous-deserialization", "django-mark-safe",
+    "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "input-to-subprocess",
     "jinja2-autoescape-false", "path-traversal", "process-execution",
     "request-to-sql", "request-without-timeout", "shell-true",

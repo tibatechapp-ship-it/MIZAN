@@ -13,9 +13,10 @@ from mizan.analyzer import analyze_file
 
 RULES_DIR = Path(__file__).resolve().parent / "fixtures" / "positive"
 
-# The 20 measured security rules (mizan plugins list, security plugin).
+# The 21 measured security rules (mizan plugins list, security plugin).
 RULES = [
-    "django-mark-safe", "dynamic-execution", "hardcoded-secret-candidate",
+    "ai-dangerous-deserialization", "django-mark-safe",
+    "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "input-to-subprocess",
     "jinja2-autoescape-false", "path-traversal", "process-execution",
     "request-to-sql", "request-without-timeout", "shell-true",

@@ -22,7 +22,8 @@ RULES_DIR = Path(__file__).resolve().parent / "fixtures" / "negative"
 TAINT_RULES = {"request-to-sql", "input-to-subprocess"}
 
 RULES = [
-    "django-mark-safe", "dynamic-execution", "hardcoded-secret-candidate",
+    "ai-dangerous-deserialization", "django-mark-safe",
+    "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "input-to-subprocess",
     "jinja2-autoescape-false", "path-traversal", "process-execution",
     "request-to-sql", "request-without-timeout", "shell-true",

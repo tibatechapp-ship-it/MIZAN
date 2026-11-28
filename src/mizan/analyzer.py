@@ -50,6 +50,18 @@ v0.15.0-dev — Bandit-parity wave 2 (docs/BANDIT_PARITY.md):
   Deferred: B313-B320 XML/XXE and B704 Markup (need taint for
   precision), B508/B509, B610/B611, B612.
 
+v0.17.0-dev — wave 7-G (OWASP LLM Top 10 informed; methodology source,
+the way Bandit documents the B-rules): ai-dangerous-deserialization —
+LangChain's documented allow_dangerous_deserialization=True flag
+unpickles chain artifacts. The other three wave-7-G candidates were
+MEASURED as already covered and got no duplicate rule: trust_remote_code
+-> hf-trust-remote-code (B615), pickle-weights -> torch-unsafe-load
+(B614) + unsafe-deserialization, hardcoded-ai-api-key ->
+hardcoded-secret-candidate (probe: OPENAI_/ANTHROPIC_API_KEY literals
+fire high; os.environ/os.getenv access stays silent). Mandatory 0-FP
+gate measured before publication: zero new-rule hits across the frozen
+five-repo corpus, 54 total findings unchanged.
+
 v0.15.0-dev — Bandit-parity wave 3 (docs/BANDIT_PARITY.md):
   Adopted through the same measured pipeline (severity/semantics
   verified verbatim from the per-check pages and plugin sources):
@@ -958,6 +970,24 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 node, "hf-trust-remote-code", "high",
                 "trust_remote_code=True executes arbitrary code from a "
                 "remote model repository."
+            )
+
+        # ai-dangerous-deserialization (wave 7-G, OWASP LLM Top 10
+        # informed — methodology source, like Bandit for the B-prefixed
+        # rules): LangChain's documented allow_dangerous_deserialization
+        # flag opts into unpickling files saved with pickle — arbitrary
+        # code execution from untrusted chain/loader artifacts. The
+        # absent flag and =False are negatives (the API's documented
+        # safe defaults); trust_remote_code has its own rule (B615),
+        # torch.load weights its own (B614) — no duplication.
+        dangerous_deser = self._kwarg(node, "allow_dangerous_deserialization")
+        if isinstance(dangerous_deser, ast.Constant) and \
+                dangerous_deser.value is True:
+            self.add(
+                node, "ai-dangerous-deserialization", "high",
+                "allow_dangerous_deserialization=True unpickles saved "
+                "artifacts — arbitrary code execution from untrusted "
+                "AI-chain files."
             )
 
         # jinja2-autoescape-false (B701-equiv): explicit autoescape=False.
