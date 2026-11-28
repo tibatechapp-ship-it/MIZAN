@@ -1,0 +1,103 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/intel-verification.v1.json",
+  "title": "MIZAN intel verification (intel-verification.v1)",
+  "description": "Wave 7-C — the verify-before-everything gate. Founding lesson measured 2026-11-29: an advisory id quoted in an internal intel document returned HTTP 404 from BOTH authoritative databases. Every quoted advisory id (CVE/GHSA/PYSEC and OSV-only namespaces) is checked live against OSV (/v1/vulns) and the GitHub Global Advisory API before it may anchor docs, rules, corpora or reference tests. Verdicts are never guessed: unknown is a named state when a source could not be consulted; not-applicable is recorded when a source does not index the namespace (PYSEC/GMS/MAL/OSV are OSV-ecosystem namespaces).",
+  "type": "object",
+  "required": [
+    "schema",
+    "engine",
+    "version",
+    "mode",
+    "execution_performed",
+    "input",
+    "results",
+    "summary"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "intel-verification.v1"},
+    "engine": {"const": "MIZAN Intel Verify"},
+    "version": {"type": "string", "minLength": 1},
+    "mode": {"const": "read-only"},
+    "execution_performed": {"const": false},
+    "input": {
+      "type": "object",
+      "required": ["ids", "source_file", "extracted_from_text"],
+      "additionalProperties": false,
+      "properties": {
+        "ids": {"type": "array", "items": {"type": "string"}},
+        "source_file": {"type": ["string", "null"]},
+        "extracted_from_text": {"type": "boolean"}
+      }
+    },
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "advisory_id",
+          "verdict",
+          "osv",
+          "github",
+          "cache_served"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "advisory_id": {"type": "string", "minLength": 1},
+          "verdict": {
+            "description": "verified-present = in every applicable source; coverage-gap = in exactly one applicable source (evidence names both sides); not-found-anywhere = the measured 404-both case; unknown = a source could not be consulted — never guessed.",
+            "enum": [
+              "verified-present",
+              "coverage-gap",
+              "not-found-anywhere",
+              "unknown"
+            ]
+          },
+          "osv": {"$ref": "#/definitions/sourceResult"},
+          "github": {"$ref": "#/definitions/sourceResult"},
+          "cache_served": {
+            "type": "boolean",
+            "description": "True when the verdict was served from the dated local cache (TTL) instead of a live lookup."
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": [
+        "total",
+        "verified_present",
+        "coverage_gap",
+        "not_found_anywhere",
+        "unknown"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "verified_present": {"type": "integer", "minimum": 0},
+        "coverage_gap": {"type": "integer", "minimum": 0},
+        "not_found_anywhere": {"type": "integer", "minimum": 0},
+        "unknown": {"type": "integer", "minimum": 0}
+      }
+    }
+  },
+  "definitions": {
+    "sourceResult": {
+      "type": "object",
+      "required": ["status", "evidence"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": ["present", "not-found", "not-applicable", "error"]
+        },
+        "evidence": {
+          "type": "object",
+          "required": [],
+          "additionalProperties": true,
+          "description": "The recorded evidence: for present — the source's own metadata (source_url, modified, withdrawn, severity, aliases); for not-found — the HTTP status and canonical source URL; for not-applicable — the reason; for error — the transport/status error. Empty evidence is legal only for a present record trimmed to nothing."
+        }
+      }
+    }
+  }
+}

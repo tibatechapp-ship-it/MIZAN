@@ -160,6 +160,33 @@ def main(argv=None):
     plugin_info = plugin_commands.add_parser("info")
     plugin_info.add_argument("name")
 
+    # Wave 7-C: the intel verification gate — verify quoted advisory ids
+    # against OSV and the GitHub Advisory Database BEFORE anything may
+    # anchor on them (docs, rules, corpora, reference tests). Founding
+    # lesson measured 2026-11-29: a quoted id returned 404 from BOTH
+    # databases while zero advisories existed across the cited range.
+    intel_cmd = commands.add_parser(
+        "intel-verify",
+        help=(
+            "Verify advisory ids (CVE/GHSA/PYSEC) against OSV and the "
+            "GitHub Advisory Database — the verify-before-everything gate"
+        ),
+    )
+    intel_cmd.add_argument(
+        "refs", nargs="*", metavar="ID",
+        help="Advisory ids: GHSA-…, CVE-…, PYSEC-… (validated strictly)",
+    )
+    intel_cmd.add_argument(
+        "--from-file", dest="from_file", metavar="PATH",
+        help="Verify every advisory id found in a text/JSON/MD file "
+             "(extraction mode) — the corpus-intake gate",
+    )
+    intel_cmd.add_argument(
+        "--no-cache", dest="no_cache", action="store_true",
+        help="Force fresh source lookups (cache is ON by default for "
+             "audit reproducibility; offline serves the dated cache)",
+    )
+
     scan_cmd = commands.add_parser(
         "scan",
         help="Run unified read-only repository scanning"
@@ -772,6 +799,13 @@ def main(argv=None):
             else:
                 result = get_plugin(args.name)
             print(json.dumps(result, indent=2, ensure_ascii=False))
+
+        elif args.command == "intel-verify":
+            from .intel_verify import run_cli
+            return run_cli(
+                args.refs, from_file=args.from_file,
+                use_cache=not args.no_cache,
+            )
 
         elif args.command == "scan":
             result = scan_repository(

@@ -20,6 +20,7 @@ import re
 import time
 from urllib.parse import urlsplit
 
+from mizan._version import __version__
 from mizan.detector import (
     iter_locked_packages,
     _read_pyproject_dependencies,
@@ -149,7 +150,8 @@ def _post_json(url, payload):
     try:
         connection.request(
             "POST", parsed.path, body=body,
-            headers={"Content-Type": "application/json"},
+            headers={"Content-Type": "application/json",
+                     "User-Agent": f"MIZAN-Security/{__version__}"},
         )
         response = connection.getresponse()
         raw = response.read(5 * 1024 * 1024 + 1)
@@ -500,7 +502,8 @@ def _get_kev_json():
     try:
         connection.request(
             "GET", KEV_URL_PATH,
-            headers={"Accept": "application/json"},
+            headers={"Accept": "application/json",
+                     "User-Agent": f"MIZAN-Security/{__version__}"},
         )
         response = connection.getresponse()
         raw = response.read(KEV_MAX_BYTES + 1)

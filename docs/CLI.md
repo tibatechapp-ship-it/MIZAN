@@ -26,6 +26,7 @@ contract; write-capable flows are explicit, user-driven commands.
 | `ledger` | engineering ledger record — `mizan ledger --actor {human,chatgpt,joint} "message"` | no | no | ledger file |
 | `vuln-scan` | Scan dependencies for known vulnerabilities via OSV.dev | yes — OSV.dev, batched + cached | no | cache dir |
 | `approve` | Report PR eligibility measured from a scan report — report-only: MIZAN never approves or merges PRs (F-01); findings are counted from a mandatory report file, never from a flag (F-02) | no (local git, read-only gh) | no | no |
+| `intel-verify` | Wave 7-C verify-before-everything gate: check quoted advisory ids (CVE/GHSA/PYSEC) live against OSV and the GitHub Advisory Database; verdicts `verified-present` / `coverage-gap` / `not-found-anywhere` / `unknown` — never guessed; extraction mode verifies every id found in a text/JSON/MD file (the corpus-intake gate) | yes — api.osv.dev + api.github.com (read-only GETs) | no | `.mizan/` cache dir (beside `osv-cache.json`) |
 | `fix` | Apply safe dependency upgrades with test-based validation | no — runs your tests locally | no | yes (explicit) |
 | `baseline` | Save current findings as a gate baseline (delta scanning) | no | no | `.mizan/baseline.json` |
 | `import-sarif` | Import an external SARIF 2.1.0 report (Semgrep, Gitleaks, Trivy, Bandit, ...) into MIZAN's normalized finding schema — read-only, provenance preserved, failures are loud | no | no | no (output file only if `--output`) |
@@ -284,6 +285,62 @@ incomplete sources join the exit-2 contract — `deps-unresolved`
 (dependencies without an exact version were never OSV-checked) and
 `go-sum-candidates` (recorded inventory that was deliberately not
 queried). An unchecked set never certifies a clean pass.
+
+### `intel-verify` — the verify-before-everything gate (wave 7-C, 2026-11-29)
+
+Founding lesson measured in this repository on 2026-11-29: an advisory
+id quoted in an internal intel document (`GHSA-f56c-v883-vx8r`, the
+claimed "FastAPI request-parameter DoS") returned **HTTP 404 from BOTH
+authoritative databases** — OSV and the GitHub Global Advisory API —
+while zero fastapi advisories existed across the cited affected range.
+AI-assembled intel content carries unverified claims whatever its size
+or source. `intel-verify` enforces the doctrine: every quoted advisory
+id is checked live BEFORE it may anchor docs, rules, corpora or
+reference tests.
+
+```bash
+mizan intel-verify GHSA-j8r2-6x86-q33q CVE-2023-32681
+mizan intel-verify --from-file dataset-card.md        # extraction mode
+```
+
+Verdict vocabulary (never guessed):
+
+| Verdict | Meaning |
+|---|---|
+| `verified-present` | present in every applicable source (evidence carries each source's own metadata: modified, withdrawn, severity, aliases) |
+| `coverage-gap` | present in exactly one applicable source — the evidence names which source has it and which lacks it |
+| `not-found-anywhere` | not-found in every applicable source (the measured 404-both case) |
+| `unknown` | a source could not be consulted (offline without cache, network/auth failure) — never inferred from a failed check |
+
+Source rules: GHSA ids are checked against OSV (`/v1/vulns/<id>`) AND
+the GitHub Advisory API (`/advisories/<ghsa>`); CVE ids use the GitHub
+`cve_id` list endpoint (an empty list = not-found, never an error);
+PYSEC/GMS/MAL/OSV namespaces are OSV-only and the GitHub side is
+recorded as `not-applicable` — never as `not-found`. Requests go only
+to the two pinned HTTPS hosts with whitelisted paths; a configured
+`GITHUB_TOKEN`/`GH_TOKEN` raises the rate limit and is never logged.
+A request without a `User-Agent` is rejected by GitHub with HTTP 403 —
+measured live with the identical token — so the header is always sent.
+
+Extraction mode (`--from-file`) verifies every recognized id found in
+a text/JSON/Markdown file, deduped in first-seen order — this is the
+corpus-intake gate of the research plan: run it over any training
+corpus BEFORE adopting it, and publish the measured real/fabricated
+ratio. The report follows the published schema
+`docs/schemas/intel-verification.v1.json` with a two-direction drift
+test. The cache (in the `.mizan/` cache directory beside
+`osv-cache.json`, TTL-shared with the OSV cache) is ON by default for
+audit reproducibility; `--no-cache` forces
+fresh lookups; an offline run without a cache yields `unknown` — and
+exit **2**, never a silent pass.
+
+Exit contract: **0** = every id verified-present (a `coverage-gap`
+does NOT fail: the id exists in a named source; the gap is reported
+inline); **1** = at least one id not-found-anywhere (a quoted
+reference failed verification — the contamination signal); **2** =
+refusal or unknown (missing/unreadable input file, invalid inline ids
+named explicitly — RW-205 doctrine: an empty or unmeasurable
+verification is never counted as "zero problems").
 
 ## Exit contract (enforced, documented in README §The gate)
 
