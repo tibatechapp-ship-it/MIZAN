@@ -65,6 +65,76 @@ class CIScannerTests(unittest.TestCase):
                 for f in result["findings"]
             ))
 
+    def test_unpinned_action_dash_form_detected(self):
+        """Wave 7-F regression: the rule missed the standard step form
+        `      - uses: actions/x@v4` because the pattern required
+        `uses` at line start — measured gap, closed here."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "ci.yml").write_text(
+                "name: CI\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "on: push\n"
+                "jobs:\n"
+                "  t:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            self.assertTrue(any(
+                f["rule"] == "unpinned-action"
+                for f in result["findings"]))
+
+    def test_pinned_action_with_comment_not_flagged(self):
+        """Real-world form: SHA pin + version comment must NOT fire."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "ci.yml").write_text(
+                "name: CI\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "on: push\n"
+                "jobs:\n"
+                "  t:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@"
+                "8f4b7f84864484a7bf31766abe9204da3cbe65b3 # v4.2.1\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            self.assertFalse(any(
+                f["rule"] == "unpinned-action"
+                for f in result["findings"]))
+
+    def test_pull_request_target_on_form_detected(self):
+        """Wave 7-F regression: `on: pull_request_target` (single-line
+        trigger form) was invisible to the old pattern."""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "prt.yml").write_text(
+                "name: PRT\n"
+                "permissions:\n"
+                "  contents: read\n"
+                "on: pull_request_target\n"
+                "jobs:\n"
+                "  t:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: echo hi\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            self.assertTrue(any(
+                f["rule"] == "pull-request-target"
+                for f in result["findings"]))
+
     def test_ignores_unrelated_yaml(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

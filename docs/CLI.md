@@ -18,7 +18,7 @@ contract; write-capable flows are explicit, user-driven commands.
 | `scan-remote` | Scan a GitHub repository via the Tarball API with strict safe-extraction filters (see docs/REMOTE_SCAN.md); the extracted tree is deleted immediately after the scan | yes | yes — user-supplied | no (temp tree deleted) |
 | `report` | Local disclosure-report toolkit (docs/REPORT_SECURITY.md): triage-gated draft generation, local view, 90-day overdue tracking, SARIF export. No network; no publish command. | no | no | report files |
 | `git-scan` | Inspect Git repository without modifying it | no | no | no |
-| `ci-scan` | Inspect CI/CD configuration files | no | no | no |
+| `ci-scan` | Inspect CI/CD configuration files + wave 7-F repository health: ten fixed Scorecard-style checks (token permissions, SHA pinning, dangerous checkout, tests, SAST, security policy, dependabot, CODEOWNERS, license) — read-only, decision-neutral (measured states, never gating) | no | no | no |
 | `full-scan` | Run all MIZAN repository scanners | via vuln-scan pass (OSV.dev) | no | no |
 | `dependency-scan` | Inspect dependency manifests offline | no | no | no |
 | `risk-scan` | Assess Git change risk without modifying files | no | no | no |

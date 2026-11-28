@@ -70,7 +70,7 @@ def inspect_ci_file(path, root):
             "Workflow grants write-all permissions."
         ),
         (
-            r"(?m)^\s*pull_request_target\s*:",
+            r"(?m)^\s*(?:on\s*:\s*)?pull_request_target\b",
             "pull-request-target",
             "warning",
             "Review privileged pull_request_target workflows carefully."
@@ -88,7 +88,7 @@ def inspect_ci_file(path, root):
             "A workflow step may ignore execution failures."
         ),
         (
-            r"(?m)^\s*uses\s*:\s*[^#\s]+@(?![0-9a-fA-F]{40}\s*(?:#.*)?$)[^\s]+",
+            r"(?m)^\s*(?:-\s+)?uses\s*:\s*[^#\s]+@(?![0-9a-fA-F]{40}\s*(?:#.*)?$)[^\s]+",
             "unpinned-action",
             "medium",
             "Action is not pinned to a full commit SHA."
@@ -122,6 +122,12 @@ def scan_ci_repository(directory="."):
     for path in files:
         findings.extend(inspect_ci_file(path, root))
 
+    # Wave 7-F: Scorecard-style repository health — ten FIXED checks,
+    # read-only, decision-neutral (measured states published, never
+    # gating; see repo_health.py). Findings above keep driving gates.
+    from .repo_health import scan_repo_health
+    repo_health = scan_repo_health(directory)
+
     return {
         "engine": "MIZAN CI/CD Scanner",
         "version": __version__,
@@ -129,6 +135,7 @@ def scan_ci_repository(directory="."):
         "files_scanned": len(files),
         "findings_count": len(findings),
         "findings": findings,
+        "repo_health": repo_health,
         "mode": "read-only",
         "execution_performed": False,
     }
