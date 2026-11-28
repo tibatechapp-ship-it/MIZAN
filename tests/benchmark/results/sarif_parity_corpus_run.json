@@ -1,0 +1,107 @@
+{
+  "schema": "mizan.sarif-parity-corpus-run.v1",
+  "measured_at": "2026-11-28",
+  "semgrep_binary_version": "1.185.0",
+  "semgrep_reference_version": "1.185.0",
+  "config": "tests/benchmark/fixtures/semgrep_local_rules.yaml",
+  "corpus": [
+    "ultralytics__yolov5",
+    "TauricResearch__TradingAgents",
+    "virattt__ai-hedge-fund",
+    "TheAlgorithms__Python",
+    "D4Vinci__Scrapling"
+  ],
+  "method_note": "agreement overlap (same relative file+line) \u2014 NOT a TP/FP claim; the corpus has no ground truth. TP/FP parity is measured on the golden corpus with ground truth (MEASUREMENT.md section 1).",
+  "runs": [
+    {
+      "repo": "ultralytics__yolov5",
+      "status": "complete",
+      "mizan": {
+        "wall_seconds": 0.916,
+        "findings_count": 24
+      },
+      "semgrep": {
+        "wall_seconds": 8.874,
+        "findings_count": 7
+      },
+      "agreement": {
+        "agreement": 0,
+        "mizan_only": 24,
+        "semgrep_only": 7
+      },
+      "semgrep_version_match": true
+    },
+    {
+      "repo": "TauricResearch__TradingAgents",
+      "status": "complete",
+      "mizan": {
+        "wall_seconds": 0.578,
+        "findings_count": 0
+      },
+      "semgrep": {
+        "wall_seconds": 8.037,
+        "findings_count": 0
+      },
+      "agreement": {
+        "agreement": 0,
+        "mizan_only": 0,
+        "semgrep_only": 0
+      },
+      "semgrep_version_match": true
+    },
+    {
+      "repo": "virattt__ai-hedge-fund",
+      "status": "complete",
+      "mizan": {
+        "wall_seconds": 0.662,
+        "findings_count": 0
+      },
+      "semgrep": {
+        "wall_seconds": 8.734,
+        "findings_count": 1
+      },
+      "agreement": {
+        "agreement": 0,
+        "mizan_only": 0,
+        "semgrep_only": 1
+      },
+      "semgrep_version_match": true
+    },
+    {
+      "repo": "TheAlgorithms__Python",
+      "status": "complete",
+      "mizan": {
+        "wall_seconds": 3.763,
+        "findings_count": 26
+      },
+      "semgrep": {
+        "wall_seconds": 11.3,
+        "findings_count": 0
+      },
+      "agreement": {
+        "agreement": 0,
+        "mizan_only": 26,
+        "semgrep_only": 0
+      },
+      "semgrep_version_match": true
+    },
+    {
+      "repo": "D4Vinci__Scrapling",
+      "status": "complete",
+      "mizan": {
+        "wall_seconds": 0.624,
+        "findings_count": 4
+      },
+      "semgrep": {
+        "wall_seconds": 8.412,
+        "findings_count": 0
+      },
+      "agreement": {
+        "agreement": 0,
+        "mizan_only": 4,
+        "semgrep_only": 0
+      },
+      "semgrep_version_match": true
+    }
+  ]
+}

@@ -160,6 +160,24 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     tool_name, rule_id, file_path, line, message
                 )
 
+            # Wave 7-E (extended SARIF parity): every result property
+            # the emitting tool attached travels VERBATIM into the
+            # normalized finding's evidence — "link, never erase"
+            # applies to provenance metadata too. MIZAN's own SARIF
+            # output (wave 7-A) attaches the unified advisory
+            # (version_source, advisory_source, advisory_url,
+            # kev_status, confidence, intel_updated_at, fixed_versions,
+            # aliases); after a round-trip through this importer those
+            # fields survive — the drift test asserts it in BOTH
+            # directions.
+            evidence = {
+                "kind": "external-sarif",
+                "report": path.name,
+            }
+            raw_properties = result.get("properties")
+            if isinstance(raw_properties, dict) and raw_properties:
+                evidence["properties"] = dict(raw_properties)
+
             findings.append(
                 {
                     "schema": FINDING_SCHEMA,
@@ -174,10 +192,7 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     "tool_level": result.get("level"),
                     "severity": severity,
                     "fingerprint": fingerprint,
-                    "evidence": {
-                        "kind": "external-sarif",
-                        "report": path.name,
-                    },
+                    "evidence": evidence,
                     "triage": "unreviewed",
                 }
             )

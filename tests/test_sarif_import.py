@@ -189,6 +189,58 @@ class SarifStrictValidationTests(unittest.TestCase):
         self.assertIn(str(path), str(ctx.exception))
         self.assertIn(fragment, str(ctx.exception))
 
+    def test_extended_advisory_properties_survive_round_trip(self):
+        """Wave 7-E: the 7-A extension properties MIZAN attaches to its
+        own SARIF output (version_source, advisory_source, kev_status,
+        confidence, intel_updated_at, fixed_versions, aliases) must
+        survive import verbatim into evidence.properties — extended
+        parity in the OUTBOUND direction, provenance never erased."""
+        _result_override = {"properties": {
+                "package": "requests",
+                "version": "2.3.0",
+                "ecosystem": "PyPI",
+                "vuln_id": "GHSA-j8r2-6x86-q33q",
+                "aliases": ["CVE-2023-32681", "PYSEC-2023-74"],
+                "version_source": "lockfile",
+                "advisory_source": "OSV",
+                "advisory_url": (
+                    "https://osv.dev/vulnerability/GHSA-j8r2-6x86-q33q"),
+                "fixed_versions": ["2.31.0"],
+                "kev_status": "not-listed",
+                "confidence": "high",
+                "intel_updated_at": "2026-09-10T03:50:01Z",
+            }}
+        report = valid_report(
+            tool="MIZAN Security",
+            rule="MIZAN-PyPI-GHSA-j8r2-6x86-q33q",
+            **{"result": _result_override},
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "mizan.sarif"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            finding = normalize_sarif(path)[0]
+        props = finding["evidence"]["properties"]
+        self.assertEqual(props["version_source"], "lockfile")
+        self.assertEqual(props["advisory_source"], "OSV")
+        self.assertEqual(props["kev_status"], "not-listed")
+        self.assertEqual(props["confidence"], "high")
+        self.assertEqual(props["fixed_versions"], ["2.31.0"])
+        self.assertEqual(props["aliases"],
+                         ["CVE-2023-32681", "PYSEC-2023-74"])
+        self.assertEqual(props["intel_updated_at"],
+                         "2026-09-10T03:50:01Z")
+
+    def test_no_properties_key_when_absent(self):
+        """A result without properties gets NO properties key — the
+        evidence shape never invents an empty block."""
+        report = valid_report()  # no properties
+        report["runs"][0]["results"][0].pop("properties", None)
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "r.sarif"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            finding = normalize_sarif(path)[0]
+        self.assertNotIn("properties", finding["evidence"])
+
     def test_missing_report_raises_with_path(self):
         missing = self.root / "missing.sarif"
         self._assert_rejected(missing, "not found")
