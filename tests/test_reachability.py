@@ -120,15 +120,16 @@ class DevCapTests(unittest.TestCase):
     def _dep_repo(self, root):
         (root / "app.py").write_text("import requests\n", encoding="utf-8")
         (root / "package.json").write_text(json.dumps({
-            "dependencies": {"lodash": "^4.17.21"},
-            "devDependencies": {"jest": "^29.0.0"},
+            "dependencies": {"lodash": "4.17.21"},
+            "devDependencies": {"jest": "29.0.0"},
         }), encoding="utf-8")
 
     def test_dev_critical_is_capped_with_original_preserved(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self._dep_repo(root)
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             by_name = {}
             for f in result["findings"]:
@@ -145,7 +146,8 @@ class DevCapTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self._dep_repo(root)
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             # default gate (critical,high): runtime lodash still blocks,
             # the capped dev finding does not join the blocking list
@@ -168,9 +170,10 @@ class DevCapTests(unittest.TestCase):
             root = Path(temp)
             (root / "app.py").write_text("import requests\n", encoding="utf-8")
             (root / "package.json").write_text(json.dumps({
-                "devDependencies": {"jest": "^29.0.0"},
+                "devDependencies": {"jest": "29.0.0"},
             }), encoding="utf-8")
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             self.assertEqual(result["dev_severity_capped"], 1)
             # finding stays VISIBLE (capped to medium) but does not block
@@ -195,12 +198,13 @@ class ReachabilityTests(unittest.TestCase):
             root = Path(temp)
             self._repo(root)
             (root / "package.json").write_text(json.dumps({
-                "dependencies": {"lodash": "^4.0.0"}
+                "dependencies": {"lodash": "4.0.0"}
             }), encoding="utf-8")
             (root / "requirements.txt").write_text(
                 "requests==2.25.0\nunmatchedpkg==1.0.0\n", encoding="utf-8"
             )
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch()):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch()), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             reach = {
                 f["dependency"]["name"]: f["reachability"]
@@ -217,7 +221,8 @@ class ReachabilityTests(unittest.TestCase):
             (root / "requirements.txt").write_text(
                 "Pillow==8.0.0\n", encoding="utf-8"
             )
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch()):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch()), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             self.assertEqual(result["findings"][0]["reachability"], "imported")
 
@@ -228,7 +233,8 @@ class ReachabilityTests(unittest.TestCase):
             (root / "requirements.txt").write_text(
                 "unmatchedpkg==1.0.0\n", encoding="utf-8"
             )
-            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")):
+            with patch.object(ds, "check_vulnerabilities_batch", _fake_batch("CRITICAL")), \
+                    patch.object(ds, "fetch_kev_catalog", lambda **kw: None):
                 result = scan_dependencies(root)
             finding = result["findings"][0]
             self.assertEqual(finding["reachability"], "not-imported")

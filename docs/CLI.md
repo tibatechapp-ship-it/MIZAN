@@ -228,6 +228,63 @@ measured basis is printed); **1** = BLOCKED (reason stated); **2** =
 refusal (report cannot be measured). Every finding in the measured
 report blocks eligibility (conservative by design).
 
+### Dependency intelligence is honest by provenance (wave 7-A, 2026-11-29)
+
+The OSV dependency paths (`vuln-scan`/`scan` OSV pass, `full-scan`'s
+`dependencies` section) were live-audited on 2026-11-29 and two silent
+failures were measured, then fixed and guarded by tests:
+
+- **The querybatch protocol bug**: the client parsed a non-existent
+  `vuln_ids` key while the real OSV API returns minimal records under
+  `vulns` — every batched answer, including vulnerable packages,
+  collapsed to zero findings (live-measured: OSV returns 12 advisories
+  for `requests@2.3.0`; the client returned 0). Results were even
+  cached as clean. The cache format was invalidated (version 3) —
+  old `osv-cache.json` files are never trusted again.
+- **Versionless queries manufacture findings**: OSV answers a query
+  with an empty/missing version with the UNION of every affected
+  version (live-measured: 16 for `requests@""` vs 12 for the real pin).
+  Versionless dependencies are now never queried — they are NAMED in
+  the report and force the honest incomplete decision.
+
+Version provenance (`version_source`, item 7.1) — every dependency
+record now states HOW its version was established:
+
+| `version_source` | Meaning | Confidence |
+|---|---|---|
+| `lockfile` | exact version read from a true lock file (`Cargo.lock`, `package-lock.json`, `poetry.lock`, `Pipfile.lock`) | high |
+| `manifest-pin` | exact pin inside a manifest (`==` in requirements/pyproject, bare semver in package.json/composer.json, `vX.Y.Z` in go.mod, `=X.Y.Z` in Cargo.toml — Cargo's bare `X.Y.Z` is caret semantics, NOT a pin) | medium |
+| `manifest-range-unresolved` | a range the scanner refuses to guess — named in `unresolved_dependencies`, never OSV-queried | — (no finding possible) |
+| `manifest-range-resolved` | a range resolved from the SCANNER's own environment — opt-in only via `MIZAN_RESOLVE_FROM_ENV=1` (self-inspection); previously this was silently applied to every scanned repository, reporting the scanner's versions as the target's | low |
+
+`go.sum` is deliberately NOT read as a lock: it lists checksums for
+every version the build graph may touch without encoding selection
+(that is go.mod + MVS). Its versions are recorded as a named candidate
+inventory (`go_sum_candidates`) — visible, never OSV-queried, never
+claimed as locked.
+
+Every OSV finding carries the unified advisory object (item 7.2/7.6,
+schema `docs/schemas/dependency-advisory.v1.json` with a two-direction
+drift test): `advisory_id` + `aliases`, `ecosystem`,
+`detected_version`, `fixed_versions` (extracted from the OSV record),
+`advisory_source` ("OSV") + `advisory_url`, `severity_source`,
+`intel_updated_at` (the OSV record's own timestamp), `kev_status` and
+`kev_evidence`, and `confidence` derived from the version provenance.
+The CISA KEV feed (`known_exploited_vulnerabilities.json`, pinned HTTPS
+host, cached beside `osv-cache.json` in the `.mizan/` cache
+directory) is consulted lazily — only
+when a finding exists to enrich — and `kev_status` is honest:
+**known** = listed in the consulted catalog (evidence carries the
+feed's own metadata); **not-listed** = the catalog WAS consulted and
+the CVE is absent; **unknown** = no CVE alias, or the feed could not
+be consulted (offline/fetch failure) — never guessed.
+
+Gate consequences (`full-scan`/`scan --gate`, item 7.3): two new
+incomplete sources join the exit-2 contract — `deps-unresolved`
+(dependencies without an exact version were never OSV-checked) and
+`go-sum-candidates` (recorded inventory that was deliberately not
+queried). An unchecked set never certifies a clean pass.
+
 ## Exit contract (enforced, documented in README §The gate)
 
 - **0** — clean, verified.

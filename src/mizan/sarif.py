@@ -59,6 +59,20 @@ def build_sarif(scan_result):
                 "ecosystem": dep["ecosystem"],
                 "vuln_id": vuln_id,
                 "aliases": vuln.get("aliases", []),
+                # Wave 7-A (items 7.1/7.2/7.6): version provenance and the
+                # unified advisory travel with every SARIF result — no
+                # score without its recorded source.
+                "version_source": dep.get("version_source"),
+                "advisory_source": "OSV",
+                "advisory_url": f"https://osv.dev/vulnerability/{vuln_id}",
+                "fixed_versions": (finding.get("advisory") or {}).get(
+                    "fixed_versions", []),
+                "kev_status": (finding.get("advisory") or {}).get(
+                    "kev_status", "unknown"),
+                "confidence": (finding.get("advisory") or {}).get(
+                    "confidence", "unknown"),
+                "intel_updated_at": (finding.get("advisory") or {}).get(
+                    "intel_updated_at"),
             },
         })
 

@@ -15,7 +15,19 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _run_mock(vulns):
+    """Wave 7-A: the factory answers BOTH routes — the pinned OSV API and
+    the CISA KEV feed (minimal empty catalog, real client exercised)."""
     def factory(host, timeout=None, context=None):
+        if host == "www.cisa.gov":
+            connection = MagicMock()
+            response = MagicMock()
+            response.status = 200
+            response.read.return_value = json.dumps({
+                "dateReleased": "2026-01-01T00:00:00Z",
+                "vulnerabilities": [],
+            }).encode()
+            connection.getresponse.return_value = response
+            return connection
         if host != "api.osv.dev":
             raise AssertionError(f"unexpected host {host}")
         connection = MagicMock()

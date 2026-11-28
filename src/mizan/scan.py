@@ -10,7 +10,9 @@ from mizan.detector import collect_files
 from mizan.sarif import build_sarif
 from mizan.vulnerabilities import (
     OsvScanError,
+    build_advisory,
     check_vulnerabilities_batch,
+    fetch_kev_catalog,
     parse_dependencies,
 )
 
@@ -24,8 +26,16 @@ def scan_repository(root):
     files, truncated = collect_files(root)
     dependencies = parse_dependencies(files)
 
+    # Wave 7-A (item 7.3): dependencies without an exact version are
+    # NAMED, never silently dropped and never matched against a guessed
+    # version — the scan stays incomplete-honest about them.
+    unresolved_dependencies = [
+        d for d in dependencies if not d.get("version")
+    ]
+    resolvable = [d for d in dependencies if d.get("version")]
+
     use_cache = os.environ.get("MIZAN_OSV_CACHE") == "1"
-    checked = check_vulnerabilities_batch(dependencies, use_cache=use_cache)
+    checked = check_vulnerabilities_batch(resolvable, use_cache=use_cache)
 
     findings = []
     osv_errors = []
@@ -53,14 +63,31 @@ def scan_repository(root):
             })
         for vuln in result.get("vulns", []):
             dep = {k: v for k, v in result.items()
-                   if k in ("name", "version", "ecosystem", "manifest")}
-            findings.append({"dependency": dep, "vuln": vuln})
+                   if k in ("name", "version", "ecosystem", "manifest",
+                            "version_source")}
+            findings.append({
+                "dependency": dep,
+                "vuln": vuln,
+                "advisory": None,
+            })
+
+    # Wave 7-A (items 7.2/7.6): one shared CISA KEV lookup — fetched
+    # lazily, only when there is at least one finding to enrich (no
+    # network round-trip for clean scans).
+    if findings:
+        kev_catalog = fetch_kev_catalog(use_cache=use_cache)
+        for finding in findings:
+            finding["advisory"] = build_advisory(
+                finding["vuln"], finding["dependency"],
+                kev_catalog=kev_catalog)
 
     return {
         "root": str(root),
         "files_scanned": len(files),
         "truncated": truncated,
-        "dependencies_checked": len(dependencies),
+        "dependencies_checked": len(resolvable),
+        "dependencies_declared": len(dependencies),
+        "unresolved_dependencies": unresolved_dependencies,
         "findings": findings,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,

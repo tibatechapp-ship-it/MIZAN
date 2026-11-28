@@ -360,7 +360,7 @@ def detect_project(directory="."):
 
 
 def _read_package_lock(path):
-    """Yield {name, version, ecosystem} from package-lock.json (v2/v3)."""
+    """Yield {name, version, ecosystem, version_source} from package-lock.json (v2/v3)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -380,11 +380,12 @@ def _read_package_lock(path):
                 "name": name,
                 "version": version,
                 "ecosystem": "npm",
+                "version_source": "lockfile",
             }
 
 
 def _read_poetry_lock(path):
-    """Yield {name, version, ecosystem} from poetry.lock (TOML)."""
+    """Yield {name, version, ecosystem, version_source} from poetry.lock (TOML)."""
     try:
         try:
             import tomllib
@@ -405,11 +406,12 @@ def _read_poetry_lock(path):
                 "name": name,
                 "version": version,
                 "ecosystem": "PyPI",
+                "version_source": "lockfile",
             }
 
 
 def _read_pipfile_lock(path):
-    """Yield {name, version, ecosystem} from Pipfile.lock."""
+    """Yield {name, version, ecosystem, version_source} from Pipfile.lock."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -425,11 +427,42 @@ def _read_pipfile_lock(path):
                         "name": name,
                         "version": version.lstrip("="),
                         "ecosystem": "PyPI",
+                        "version_source": "lockfile",
                     }
 
 
+def _read_cargo_lock(path):
+    """Yield {name, version, ecosystem, version_source} from Cargo.lock."""
+    try:
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    for pkg in data.get("package", []):
+        if not isinstance(pkg, dict):
+            continue
+        name = pkg.get("name")
+        version = pkg.get("version")
+        if name and version:
+            yield {
+                "name": name,
+                "version": version,
+                "ecosystem": "crates.io",
+                "version_source": "lockfile",
+            }
+
+
 def iter_locked_packages(files):
-    """Yield all exact-version packages from lock files in `files`."""
+    """Yield all exact-version packages from lock files in `files`.
+
+    Wave 7-A: every record carries ``version_source: "lockfile"`` — a
+    true lock file is the strongest version provenance the scanner has.
+    """
     for path in files:
         if path.name == "package-lock.json":
             yield from _read_package_lock(path)
@@ -437,6 +470,8 @@ def iter_locked_packages(files):
             yield from _read_poetry_lock(path)
         elif path.name == "Pipfile.lock":
             yield from _read_pipfile_lock(path)
+        elif path.name == "Cargo.lock":
+            yield from _read_cargo_lock(path)
 
 
 def _resolve_installed_version(name):
@@ -449,6 +484,17 @@ def _resolve_installed_version(name):
         return version(name)
     except PackageNotFoundError:
         return None
+
+
+def _env_resolve_enabled():
+    """Wave 7-A (item 7.1): range resolution from the SCANNER's own
+    installed environment was silently applied to every scanned
+    repository — reporting the scanner's dependency versions as the
+    target's (a lie for any external repo). It is now opt-in only, for
+    self-inspection of the environment MIZAN itself runs in; the result
+    is labeled ``manifest-range-resolved`` (best-effort, low confidence)
+    and never mixed with lockfile truth."""
+    return os.environ.get("MIZAN_RESOLVE_FROM_ENV") == "1"
 
 
 def _read_pyproject_dependencies(path):
@@ -482,14 +528,21 @@ def _read_pyproject_dependencies(path):
             return
         match = pin.match(value)
         if match:
-            yield {"name": match.group(1), "version": match.group(2), "ecosystem": "PyPI"}
+            yield {"name": match.group(1), "version": match.group(2),
+                   "ecosystem": "PyPI", "version_source": "manifest-pin"}
             return
         m = name_re.match(value)
         if not m:
             return
-        resolved = _resolve_installed_version(m.group(1))
-        if resolved:
-            yield {"name": m.group(1), "version": resolved, "ecosystem": "PyPI"}
+        if _env_resolve_enabled():
+            resolved = _resolve_installed_version(m.group(1))
+            if resolved:
+                yield {"name": m.group(1), "version": resolved,
+                       "ecosystem": "PyPI",
+                       "version_source": "manifest-range-resolved"}
+                return
+        yield {"name": m.group(1), "version": None, "ecosystem": "PyPI",
+               "version_source": "manifest-range-unresolved"}
 
     project = data.get("project", {})
     if isinstance(project, dict):
@@ -545,8 +598,17 @@ def _read_pyproject_dependencies(path):
                     vmatch = _ver_re.match(cleaned)
                     if vmatch and not any(c in raw for c in "<>*"):
                         # Exact version like "2.0.0"
-                        yield {"name": name, "version": vmatch.group(1), "ecosystem": "PyPI"}
+                        yield {"name": name, "version": vmatch.group(1),
+                               "ecosystem": "PyPI",
+                               "version_source": "manifest-pin"}
                     else:
-                        resolved = _resolve_installed_version(name)
-                        if resolved:
-                            yield {"name": name, "version": resolved, "ecosystem": "PyPI"}
+                        if _env_resolve_enabled():
+                            resolved = _resolve_installed_version(name)
+                            if resolved:
+                                yield {"name": name, "version": resolved,
+                                       "ecosystem": "PyPI",
+                                       "version_source": "manifest-range-resolved"}
+                                continue
+                        yield {"name": name, "version": None,
+                               "ecosystem": "PyPI",
+                               "version_source": "manifest-range-unresolved"}

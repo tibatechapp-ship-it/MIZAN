@@ -54,9 +54,17 @@ def _fake_urlopen(responses):
                 out = []
                 for query in self.payload["queries"]:
                     if query["package"]["name"] == "requests":
-                        out.append({"vuln_ids": ["GHSA-test-1"]})
+                        # Wave 7-A: the REAL OSV querybatch protocol (live-
+                        # measured 2026-11-29) returns minimal records under
+                        # "vulns" — the historical mock encoded a non-existent
+                        # "vuln_ids" key and validated the protocol bug that
+                        # collapsed every vulnerable package to zero findings.
+                        out.append({"vulns": [
+                            {"id": "GHSA-test-1",
+                             "modified": "2026-01-01T00:00:00Z"},
+                        ]})
                     else:
-                        out.append({"vuln_ids": []})
+                        out.append({"vulns": []})
                 return Resp({"results": out})
             if self.path.endswith("query"):
                 if self.payload["package"]["name"] == "requests":
@@ -164,7 +172,10 @@ class CacheTests(_CleanEnv):
         cache_path = Path(".mizan/osv-cache.json")
         self.assertTrue(cache_path.exists())
         data = json.loads(cache_path.read_text(encoding="utf-8"))
-        self.assertEqual(data["version"], 2)
+        # Wave 7-A: cache version bumped to 3 — v2 entries were poisoned
+        # by the querybatch protocol bug (vulnerable packages cached as
+        # empty/clean lists) and must never be trusted again.
+        self.assertEqual(data["version"], 3)
         self.assertTrue(data["entries"])
 
     def test_ttl_expiry_forces_refetch(self):

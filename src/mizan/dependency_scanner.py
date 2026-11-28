@@ -13,7 +13,12 @@ from pathlib import Path
 
 from mizan._version import __version__
 from mizan.reachability import annotate_reachability
-from mizan.vulnerabilities import check_vulnerabilities_batch, severity_of
+from mizan.vulnerabilities import (
+    build_advisory,
+    check_vulnerabilities_batch,
+    fetch_kev_catalog,
+    severity_of,
+)
 
 MAX_MANIFEST_SIZE = 2 * 1024 * 1024
 
@@ -27,6 +32,82 @@ MANIFESTS = {
     "composer.json",
 }
 
+# Wave 7-A (item 7.1): true lock files are dependency sources too — a
+# version read from a lock file is the strongest provenance ("lockfile"),
+# stronger than any manifest pin.
+LOCKFILES = {
+    "Cargo.lock": "crates.io",
+    "package-lock.json": "npm",
+    "poetry.lock": "PyPI",
+    "Pipfile.lock": "PyPI",
+}
+
+_GO_SUM = "go.sum"
+
+
+def _poetry_pin(constraint):
+    """Poetry constraint grammar (documented): a bare full numeric
+    version ("23.1.0") IS an exact pin; "==X" is exact; caret/tilde/
+    comparison/asterisk forms are ranges — honestly unresolved."""
+    raw = str(constraint).strip()
+    if raw.startswith("=="):
+        return _exact_pin(raw, "PyPI")
+    parts = raw.split(".")
+    if raw and not raw.startswith(("^", "~", ">", "<", "=", "!", "*")) \
+            and not any(c in raw for c in "<>*! ,") \
+            and all(p.isdigit() for p in parts):
+        return raw, "manifest-pin"
+    return None, "manifest-range-unresolved"
+
+
+def _exact_pin(constraint, ecosystem):
+    """Wave 7-A (item 7.1): decide whether a manifest constraint pins an
+    EXACT version, per-ecosystem, by documented rules — never by guess.
+
+    Returns (version, version_source): exact pins yield the version with
+    ``manifest-pin``; everything else yields (None,
+    ``manifest-range-unresolved``). Ecosystem semantics honored:
+    Cargo treats a bare ``1.2.3`` as a caret range (only ``=1.2.3`` is
+    exact); npm/composer treat a bare full semver as exact; PyPI needs
+    ``==``; Go requires are exact but MVS may select higher, so they are
+    provenance-"manifest-pin", never "lockfile".
+    """
+    raw = str(constraint).strip()
+    if not raw or raw in ("*", "latest"):
+        return None, "manifest-range-unresolved"
+    if ecosystem == "PyPI":
+        if raw.startswith("=="):
+            version = raw[2:].split(",")[0].split(";")[0].strip()
+            if version:
+                return version, "manifest-pin"
+        return None, "manifest-range-unresolved"
+    if ecosystem == "npm":
+        if raw.startswith(("^", "~", ">", "<", "=", "*")) or \
+                any(c in raw for c in "xX*") or " " in raw:
+            return None, "manifest-range-unresolved"
+        parts = raw.split(".")
+        if len(parts) >= 2 and all(p.isdigit() for p in parts):
+            return raw, "manifest-pin"
+        return None, "manifest-range-unresolved"
+    if ecosystem == "crates.io":
+        if raw.startswith("="):
+            version = raw[1:].strip()
+            if version and "." in version:
+                return version, "manifest-pin"
+        return None, "manifest-range-unresolved"
+    if ecosystem == "Go":
+        if raw.startswith("v") and raw[1:].replace(".", "").isdigit():
+            return raw[1:], "manifest-pin"
+        return None, "manifest-range-unresolved"
+    if ecosystem == "Packagist":
+        if raw.startswith(("^", "~", ">", "<", "=", "*")) or " " in raw:
+            return None, "manifest-range-unresolved"
+        parts = raw.split(".")
+        if len(parts) >= 2 and all(p.isdigit() for p in parts):
+            return raw, "manifest-pin"
+        return None, "manifest-range-unresolved"
+    return None, "manifest-range-unresolved"
+
 
 def _is_requirements_file(name):
     """v0.11.0: requirements*.txt — including requirements-dev.txt — are
@@ -38,7 +119,12 @@ def _is_requirements_file(name):
 
 
 def parse_requirements(path):
-    """Parse a requirements*.txt file into dependency records."""
+    """Parse a requirements*.txt file into dependency records.
+
+    Wave 7-A: only ``==`` pins resolve to a version (``manifest-pin``);
+    every other constraint stays honestly unresolved instead of being
+    matched against a version the scanner never verified.
+    """
     dependencies = []
 
     for line in path.read_text(
@@ -54,9 +140,13 @@ def parse_requirements(path):
         )
 
         if match:
+            constraint = match.group(2).strip()
+            version, provenance = _exact_pin(constraint, "PyPI")
             dependencies.append({
                 "name": match.group(1),
-                "constraint": match.group(2).strip(),
+                "constraint": constraint,
+                "version": version,
+                "version_source": provenance,
                 "source": path.name,
             })
 
@@ -87,22 +177,44 @@ def _poetry_record(package, constraint, scope, section):
     if isinstance(constraint, dict):
         extras = constraint.get("extras") or []
         name = package + ("[" + ",".join(extras) + "]" if extras else "")
+        raw = str(constraint.get("version", "*"))
+        version, provenance = _poetry_pin(raw)
         return {
             "name": name,
-            "constraint": str(constraint.get("version", "*")),
+            "constraint": raw,
+            "version": version,
+            "version_source": provenance,
             "source": "pyproject.toml",
             "ecosystem": "PyPI",
             "scope": scope,
             "section": section,
         }
+    version, provenance = _poetry_pin(str(constraint))
     return {
         "name": package,
         "constraint": str(constraint),
+        "version": version,
+        "version_source": provenance,
         "source": "pyproject.toml",
         "ecosystem": "PyPI",
         "scope": scope,
         "section": section,
     }
+
+
+def _split_requirement(req):
+    """Split a PEP 508-style requirement string into (name, spec).
+
+    "flask[async]==2.0.0 ; python_version>'3.8'" -> ("flask", "==2.0.0").
+    The spec (version part) feeds _exact_pin; the name is already
+    extracted by the caller's splitting rules.
+    """
+    text = str(req).split(";")[0].strip()
+    match = re.match(
+        r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(\[[^\]]*\])?\s*(.*)$", text)
+    if not match:
+        return text, ""
+    return match.group(1), match.group(3).strip()
 
 
 def parse_manifest(path):
@@ -122,9 +234,12 @@ def parse_manifest(path):
             "optionalDependencies",
         ):
             for package, version in data.get(section, {}).items():
+                resolved, provenance = _exact_pin(str(version), "npm")
                 result.append({
                     "name": package,
                     "constraint": str(version),
+                    "version": resolved,
+                    "version_source": provenance,
                     "source": name,
                     "ecosystem": "npm",
                     # v0.11.0: devDependencies never ship to production
@@ -152,10 +267,14 @@ def parse_manifest(path):
 
         def _requirement_record(item, scope, section):
             req = str(item).strip()
+            _name, spec = _split_requirement(req)
+            version, provenance = _exact_pin(spec, "PyPI")
             return {
                 "name": req.split(";")[0].split("[")[0].split("<")[0]
                     .split(">")[0].split("=")[0].strip(),
                 "constraint": req,
+                "version": version,
+                "version_source": provenance,
                 "source": name,
                 "ecosystem": "PyPI",
                 "scope": scope,
@@ -229,9 +348,12 @@ def parse_manifest(path):
             "build-dependencies",
         ):
             for package, constraint in data.get(section, {}).items():
+                resolved, provenance = _exact_pin(str(constraint), "crates.io")
                 result.append({
                     "name": package,
                     "constraint": str(constraint),
+                    "version": resolved,
+                    "version_source": provenance,
                     "source": name,
                     "ecosystem": "crates.io",
                     # dev- AND build-dependencies are not shipped inside
@@ -250,9 +372,12 @@ def parse_manifest(path):
         for section in ("require", "require-dev"):
             for package, version in data.get(section, {}).items():
                 if package != "php":
+                    resolved, provenance = _exact_pin(str(version), "Packagist")
                     result.append({
                         "name": package,
                         "constraint": str(version),
+                        "version": resolved,
+                        "version_source": provenance,
                         "source": name,
                         "ecosystem": "Packagist",
                         "scope": "dev" if section == "require-dev"
@@ -287,9 +412,13 @@ def parse_manifest(path):
                     r"(?:require\s+)?([A-Za-z0-9._/-]+)\s+(v\S+)", line
                 )
             if match:
+                constraint = match.group(2)
+                resolved, provenance = _exact_pin(constraint, "Go")
                 result.append({
                     "name": match.group(1),
-                    "constraint": match.group(2),
+                    "constraint": constraint,
+                    "version": resolved,
+                    "version_source": provenance,
                     "source": name,
                     "ecosystem": "Go",
                     "scope": "runtime",
@@ -303,9 +432,13 @@ def parse_manifest(path):
 
         for section in ("packages", "dev-packages"):
             for package, version in data.get(section, {}).items():
+                constraint = str(version)
+                resolved, provenance = _exact_pin(constraint, "PyPI")
                 result.append({
                     "name": package,
-                    "constraint": str(version),
+                    "constraint": constraint,
+                    "version": resolved,
+                    "version_source": provenance,
                     "source": name,
                     "ecosystem": "PyPI",
                     "scope": "dev" if section == "dev-packages"
@@ -315,6 +448,130 @@ def parse_manifest(path):
         return result
 
     return []
+
+
+def parse_lockfile(path):
+    """Wave 7-A (item 7.1): parse a true lock file into exact-version
+    records with ``version_source: "lockfile"`` — the strongest version
+    provenance. Unparsable lock files raise ValueError like manifests."""
+    name = path.name
+    ecosystem = LOCKFILES[name]
+
+    if name == "poetry.lock":
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        result = []
+        for pkg in data.get("package", []):
+            if not isinstance(pkg, dict):
+                continue
+            pkg_name = pkg.get("name")
+            version = pkg.get("version")
+            if pkg_name and version:
+                result.append({
+                    "name": str(pkg_name),
+                    "version": str(version),
+                    "version_source": "lockfile",
+                    "source": name,
+                    "ecosystem": ecosystem,
+                    # A lock inventory has no dev/runtime split the
+                    # scanner derives — the documented honest scope.
+                    "scope": "lockfile",
+                })
+        return result
+
+    if name == "Pipfile.lock":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        result = []
+        for section in ("default", "develop"):
+            for pkg_name, entry in (data.get(section) or {}).items():
+                if isinstance(entry, dict) and entry.get("version"):
+                    result.append({
+                        "name": str(pkg_name),
+                        "version": str(entry["version"]).lstrip("="),
+                        "version_source": "lockfile",
+                        "source": name,
+                        "ecosystem": ecosystem,
+                        "scope": "dev" if section == "develop" else "runtime",
+                    })
+        return result
+
+    if name == "package-lock.json":
+        data = json.loads(path.read_text(encoding="utf-8"))
+        result = []
+        packages = data.get("packages") or {}
+        if isinstance(packages, dict):
+            for key, entry in packages.items():
+                if not key or not isinstance(entry, dict):
+                    continue
+                pkg_name = key.split("node_modules/")[-1]
+                version = entry.get("version")
+                if pkg_name and version:
+                    result.append({
+                        "name": str(pkg_name),
+                        "version": str(version),
+                        "version_source": "lockfile",
+                        "source": name,
+                        "ecosystem": ecosystem,
+                        "scope": "dev" if entry.get("dev") else "runtime",
+                    })
+        return result
+
+    if name == "Cargo.lock":
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        result = []
+        for pkg in data.get("package", []):
+            if not isinstance(pkg, dict):
+                continue
+            pkg_name = pkg.get("name")
+            version = pkg.get("version")
+            if pkg_name and version:
+                result.append({
+                    "name": str(pkg_name),
+                    "version": str(version),
+                    "version_source": "lockfile",
+                    "source": name,
+                    "ecosystem": ecosystem,
+                    "scope": "lockfile",
+                })
+        return result
+
+    return []
+
+
+def parse_go_sum_candidates(path):
+    """Wave 7-A (item 7.1): inventory the versions go.sum lists.
+
+    go.sum records checksums for every version the build graph may touch
+    — it does NOT encode which version is selected (that is go.mod +
+    MVS). Reading it as a lock would be a lie, so these versions are
+    returned as a NAMED candidate inventory: recorded in the report,
+    never OSV-queried, never claimed as locked.
+    """
+    versions = {}
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            continue
+        module, version = parts[0], parts[1]
+        if version.endswith("/go.mod"):
+            # metadata-only checksum line for the module graph
+            continue
+        versions.setdefault(module, set()).add(version)
+    return [
+        {
+            "name": module,
+            "versions": sorted(candidates),
+            "source": _GO_SUM,
+            "note": (
+                "candidate versions listed in go.sum — go.sum does not "
+                "encode which version the build selects; recorded, not "
+                "OSV-checked, never claimed as locked"
+            ),
+        }
+        for module, candidates in sorted(versions.items())
+    ]
 
 
 def scan_dependencies(directory="."):
@@ -330,6 +587,9 @@ def scan_dependencies(directory="."):
     }
 
     manifests = []
+    lockfiles = []
+    go_sum_candidates = []
+    go_candidate_inventory = []
     dependencies = []
     findings = []
 
@@ -337,9 +597,10 @@ def scan_dependencies(directory="."):
         if any(part in ignored for part in path.parts):
             continue
 
-        if not path.is_file() or not (
-            path.name in MANIFESTS or _is_requirements_file(path.name)
-        ):
+        is_manifest = path.name in MANIFESTS or _is_requirements_file(path.name)
+        is_lockfile = path.name in LOCKFILES
+        is_go_sum = path.name == _GO_SUM
+        if not path.is_file() or not (is_manifest or is_lockfile or is_go_sum):
             continue
 
         if path.stat().st_size > MAX_MANIFEST_SIZE:
@@ -351,9 +612,24 @@ def scan_dependencies(directory="."):
             })
             continue
 
+        if is_go_sum:
+            # item 7.1: go.sum candidates are recorded, never queried.
+            go_sum_candidates.append(str(path.relative_to(root)))
+            try:
+                go_candidate_inventory.extend(parse_go_sum_candidates(path))
+            except (ValueError, OSError) as exc:
+                findings.append({
+                    "file": str(path.relative_to(root)),
+                    "rule": "invalid-dependency-manifest",
+                    "severity": "warning",
+                    "message": str(exc)[:200],
+                })
+            continue
+
         try:
-            items = parse_manifest(path)
-            manifests.append(str(path.relative_to(root)))
+            items = parse_lockfile(path) if is_lockfile else parse_manifest(path)
+            (lockfiles if is_lockfile else manifests).append(
+                str(path.relative_to(root)))
             dependencies.extend(items)
 
         except (ValueError, OSError, json.JSONDecodeError) as exc:
@@ -364,6 +640,14 @@ def scan_dependencies(directory="."):
                 "message": str(exc)[:200],
             })
 
+    # Wave 7-A (item 7.3): dependencies without an exact version are
+    # NAMED in the report — never silently dropped, never matched
+    # against a guessed version, never counted as "checked".
+    unresolved_dependencies = [
+        d for d in dependencies if not d.get("version")
+    ]
+    resolvable = [d for d in dependencies if d.get("version")]
+
     # RW-204: the full-scan gate must see OSV findings. This section
     # previously NEVER queried OSV (`vulnerability_database_checked` was
     # hardcoded False) while the report promised "deps/OSV" gating — a
@@ -371,15 +655,28 @@ def scan_dependencies(directory="."):
     # MIZAN_OFFLINE / MIZAN_OSV_CACHE); failures are surfaced as
     # ``osv_errors`` / ``osv_unchecked`` and drive the gate's
     # "incomplete" decision — never cached as a clean result.
+    #
+    # Wave 7-A additions: (a) only EXACT-version dependencies are queried
+    # (live-measured: OSV answers a versionless query with the union of
+    # every affected version — 16 vulns for requests@"" vs 12 for the
+    # real pin 2.3.0); (b) the querybatch protocol is parsed from its
+    # real "vulns" records (the previous "vuln_ids" read collapsed every
+    # answer to zero findings); (c) one shared CISA KEV lookup (item 7.2)
+    # feeds the per-finding advisory object.
+    #
+    # (c) is lazy: the feed is fetched only when at least one OSV finding
+    # exists to enrich — a clean scan makes no KEV round-trip.
+    use_cache = os.environ.get("MIZAN_OSV_CACHE") == "1"
     osv_results = check_vulnerabilities_batch(
-        dependencies, use_cache=os.environ.get("MIZAN_OSV_CACHE") == "1"
+        resolvable, use_cache=use_cache
     )
     osv_errors = []
     osv_unchecked = []
     dev_capped = 0
     for entry in osv_results:
         dep = {k: v for k, v in entry.items()
-               if k in ("name", "version", "ecosystem", "manifest", "scope")}
+               if k in ("name", "version", "ecosystem", "source", "scope",
+                        "version_source")}
         source = entry.get("source")
         if source in ("scan-error", "detail-error"):
             osv_errors.append({
@@ -392,13 +689,19 @@ def scan_dependencies(directory="."):
         for vuln in entry.get("vulns", []):
             severity = severity_of(vuln)
             finding = {
-                "file": dep.get("manifest") or dep.get("name", ""),
+                "file": dep.get("source") or dep.get("name", ""),
                 "rule": f"osv-{vuln.get('id', 'unknown')}",
                 "severity": severity,
                 "message": f"{dep.get('name', '?')}@{dep.get('version', '?')}: "
                            f"{vuln.get('summary') or vuln.get('id', '')}",
                 "dependency": dep,
                 "vuln": vuln,
+                # Wave 7-A (items 7.2/7.6): unified advisory — source,
+                # update timestamp, KEV status, fixed versions and a
+                # confidence derived from the version provenance. No
+                # score without a recorded source. Filled after the
+                # loop with ONE shared KEV lookup.
+                "advisory": None,
             }
             # v0.11.0 — deterministic dev-dependency cap. devDependencies /
             # dev-packages / require-dev never ship to production runtimes,
@@ -414,6 +717,17 @@ def scan_dependencies(directory="."):
                 dev_capped += 1
             findings.append(finding)
 
+    # Wave 7-A: one shared KEV catalog lookup for the whole scan, only
+    # when findings exist to enrich it.
+    kev_catalog = None
+    if any("vuln" in f for f in findings):
+        kev_catalog = fetch_kev_catalog(use_cache=use_cache)
+        for finding in findings:
+            if "vuln" in finding:
+                finding["advisory"] = build_advisory(
+                    finding["vuln"], finding["dependency"],
+                    kev_catalog=kev_catalog)
+
     # v0.11.0 — shallow reachability annotation (informational ONLY:
     # "not-imported" never downgrades anything; see reachability.py).
     reachability_annotated = annotate_reachability(findings, root)
@@ -424,14 +738,22 @@ def scan_dependencies(directory="."):
         "repository": str(root),
         "manifests_scanned": len(manifests),
         "manifests": manifests,
+        "lockfiles_scanned": len(lockfiles),
+        "lockfiles": lockfiles,
         "dependencies_count": len(dependencies),
         "dependencies": dependencies,
+        "dependencies_checked": len(resolvable),
+        "unresolved_count": len(unresolved_dependencies),
+        "unresolved_dependencies": unresolved_dependencies,
+        "go_sum_candidate_files": go_sum_candidates,
+        "go_sum_candidates": go_candidate_inventory,
         "findings_count": len(findings),
         "findings": findings,
         "dev_severity_capped": dev_capped,
         "reachability_annotated": reachability_annotated,
         "reachability_mode": "shallow import scan — informational, never severity-changing",
         "vulnerability_database_checked": True,
+        "kev_feed_checked": kev_catalog is not None,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,
         "mode": "read-only",

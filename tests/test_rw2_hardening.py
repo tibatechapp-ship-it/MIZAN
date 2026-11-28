@@ -246,7 +246,11 @@ class TestOsvHonesty(unittest.TestCase):
                 return False
 
         def fake_post(url, payload):
-            return {"results": [{"vuln_ids": ["GHSA-1"]}]}
+            # Wave 7-A: the REAL OSV querybatch protocol returns minimal
+            # records under "vulns" (live-measured 2026-11-29); the old
+            # mock's "vuln_ids" key never existed on the wire.
+            return {"results": [{"vulns": [{"id": "GHSA-1",
+                                            "modified": "2026-01-01"}]}]}
 
         with patch("mizan.vulnerabilities._post_json",
                    side_effect=fake_post), \

@@ -911,6 +911,16 @@ def main(argv=None):
                     incomplete.append("osv")
                 if deps.get("osv_unchecked"):
                     incomplete.append("osv-offline")
+                # Wave 7-A (item 7.3): dependencies MIZAN could not resolve
+                # to an exact version were never OSV-checked — the gate
+                # must not certify a clean pass over an unchecked set.
+                if deps.get("unresolved_dependencies"):
+                    incomplete.append("deps-unresolved")
+                # Wave 7-A (item 7.1): go.sum candidate versions are
+                # recorded inventory, deliberately not OSV-checked — an
+                # honest gate refuses to certify them as checked.
+                if deps.get("go_sum_candidates"):
+                    incomplete.append("go-sum-candidates")
                 # v0.11.0: broken .mizan/rules.json = unenforced policies →
                 # the gate may not certify a clean pass (same doctrine as
                 # osv_errors / scanners_failed).
@@ -946,6 +956,12 @@ def main(argv=None):
                 incomplete_sources.append("osv")
             if deps.get("osv_unchecked"):
                 incomplete_sources.append("osv-offline")
+            # Wave 7-A (item 7.3): unresolved dependencies = unchecked set.
+            if deps.get("unresolved_dependencies"):
+                incomplete_sources.append("deps-unresolved")
+            # Wave 7-A (item 7.1): go.sum candidates = recorded, unchecked.
+            if deps.get("go_sum_candidates"):
+                incomplete_sources.append("go-sum-candidates")
             analysis = result.get("analysis") or {}
             if analysis.get("custom_rules_errors"):
                 incomplete_sources.append("custom-rules")

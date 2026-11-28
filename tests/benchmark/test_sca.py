@@ -49,8 +49,23 @@ OSV_LODASH_4_17_0 = {
 
 
 def _mock_osv(vulns):
-    """Context manager: patch the pinned OSV HTTPS client."""
+    """Context manager: patch the pinned OSV HTTPS client.
+
+    Wave 7-A: also answers the CISA KEV feed route (www.cisa.gov GET)
+    with a minimal empty catalog, so the real KEV client runs inside
+    these tests without network.
+    """
     def factory(host, timeout=None, context=None):
+        if host == "www.cisa.gov":
+            connection = MagicMock()
+            response = MagicMock()
+            response.status = 200
+            response.read.return_value = json.dumps({
+                "dateReleased": "2026-01-01T00:00:00Z",
+                "vulnerabilities": [],
+            }).encode()
+            connection.getresponse.return_value = response
+            return connection
         if host != "api.osv.dev":
             raise AssertionError(f"unexpected host {host}")
         connection = MagicMock()

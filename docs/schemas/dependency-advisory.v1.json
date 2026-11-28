@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/dependency-advisory.v1.json",
+  "title": "MIZAN dependency advisory (dependency-advisory.v1)",
+  "description": "Wave 7-A (roadmap items 7.2/7.6): the unified intel object attached to every OSV dependency finding. Every score carries its recorded source (advisory_source, severity_source), update timestamp (intel_updated_at), an honest KEV status (known = listed in the consulted CISA KEV catalog; not-listed = the catalog WAS consulted and none of the CVE aliases appear; unknown = no CVE alias or the feed could not be consulted — never guessed), fixed versions extracted from the OSV record, and a confidence derived from HOW the detected version was established (lockfile > manifest-pin > manifest-range-resolved; an unresolved range is never queried and never produces a finding).",
+  "type": "object",
+  "required": [
+    "schema",
+    "advisory_id",
+    "aliases",
+    "ecosystem",
+    "detected_version",
+    "version_source",
+    "fixed_versions",
+    "advisory_source",
+    "advisory_url",
+    "severity_source",
+    "intel_updated_at",
+    "kev_status",
+    "kev_evidence",
+    "confidence"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "dependency-advisory.v1"},
+    "advisory_id": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The OSV record id (GHSA-*/PYSEC-*/CVE-*/...)."
+    },
+    "aliases": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Alias ids from the OSV record (CVE-, GHSA-, PYSEC-...), carried verbatim."
+    },
+    "ecosystem": {
+      "type": "string",
+      "description": "The OSV ecosystem the dependency was matched in (PyPI, npm, Go, crates.io, Packagist)."
+    },
+    "detected_version": {
+      "type": ["string", "null"],
+      "description": "The exact version the finding was matched against. Always an exact version — range/unresolved dependencies are never queried and never produce findings."
+    },
+    "version_source": {
+      "description": "How the detected version was established (item 7.1): a true lock file, an exact manifest pin, or a range explicitly resolved from the scanner's own environment (opt-in MIZAN_RESOLVE_FROM_ENV=1, low confidence).",
+      "enum": ["lockfile", "manifest-pin", "manifest-range-resolved"]
+    },
+    "fixed_versions": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Versions the OSV record declares as fixes (affected[].ranges[].events[].fix), sorted."
+    },
+    "advisory_source": {
+      "description": "The intel database the record came from. MIZAN queries OSV.dev only.",
+      "enum": ["OSV"]
+    },
+    "advisory_url": {
+      "type": "string",
+      "pattern": "^https://osv\\.dev/vulnerability/",
+      "description": "Canonical advisory URL on OSV.dev."
+    },
+    "severity_source": {
+      "type": "string",
+      "const": "OSV database_specific.severity",
+      "description": "Where the normalized severity came from — a severity is never presented without its source (item 7.6)."
+    },
+    "intel_updated_at": {
+      "type": ["string", "null"],
+      "description": "The OSV record's modified timestamp (published as fallback), carried verbatim."
+    },
+    "kev_status": {
+      "description": "Honest CISA KEV status (item 7.2): known requires the CVE to be listed in the consulted feed; not-listed means the feed WAS consulted and the CVE is absent; unknown means no CVE alias or the feed could not be consulted (offline/fetch failure) — never guessed.",
+      "enum": ["known", "not-listed", "unknown"]
+    },
+    "kev_evidence": {
+      "type": "object",
+      "description": "The recorded evidence behind kev_status: for known, the feed's own metadata (cve, feed, date_added, due_date, known_ransomware_use, vendor_project, product); for unknown/not-listed, a reason (and cves_checked for not-listed).",
+      "required": [],
+      "additionalProperties": true
+    },
+    "confidence": {
+      "description": "Match confidence derived from version provenance (item 7.6) — no confidence is invented for a finding whose version the scanner did not establish.",
+      "enum": ["high", "medium", "low", "unknown"]
+    }
+  }
+}

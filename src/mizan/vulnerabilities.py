@@ -37,7 +37,13 @@ _OSV_RETRY_SLEEP = 0.6
 
 CACHE_DIR = ".mizan"
 CACHE_FILE = "osv-cache.json"
-CACHE_VERSION = 2
+# v3 (2026-11-29, wave 7-A): the querybatch parser read a non-existent
+# "vuln_ids" key instead of the real protocol's "vulns" records, so every
+# vulnerable package was recorded as clean and cached as an EMPTY list
+# (live-measured: api.osv.dev returns 12 vulns for requests@2.3.0 while
+# the client returned 0). Those poisoned entries must never be trusted —
+# bumping the version invalidates every previously written cache file.
+CACHE_VERSION = 3
 DEFAULT_CACHE_TTL = 24 * 3600
 
 _PIN_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*==\s*([^\s;#]+)")
@@ -205,17 +211,37 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
     ``vulns`` (full OSV records) and ``source`` in
     ``cache | batch | batch+detail | offline-miss``.
 
-    Protocol: OSV ``querybatch`` returns only vulnerability IDs, so
-    full records (severity, summary) are fetched with a single per-
-    package query, but ONLY for packages that actually have findings.
+    Protocol: OSV ``querybatch`` returns minimal records (``{"id",
+    "modified"}``) under ``vulns`` for each query, so full records
+    (severity, summary) are fetched with a single per-package query, but
+    ONLY for packages that actually have findings.
     """
     packages = list(packages)
     results = [None] * len(packages)
 
+    # Wave 7-A: a package without an exact version can NEVER be matched
+    # honestly. Live-measured (2026-11-29): OSV answers a query with an
+    # empty or missing version with the UNION of every affected version
+    # (16 vulns for requests with version "" vs 12 for the real pin
+    # 2.3.0) — querying it would manufacture findings for versions the
+    # project never declared. Such packages are returned WITHOUT any
+    # network round-trip and are never cached; callers must surface them
+    # as unresolved dependencies (RW-202: incomplete, never clean).
+    resolvable = []
+    for idx, pkg in enumerate(packages):
+        version = pkg.get("version")
+        if not isinstance(version, str) or not version.strip():
+            results[idx] = {
+                **pkg, "vulns": [], "source": "unresolved-version",
+            }
+        else:
+            resolvable.append(idx)
+
     cache = _cache_load() if use_cache else {"version": CACHE_VERSION, "entries": {}}
 
     misses = []
-    for idx, pkg in enumerate(packages):
+    for idx in resolvable:
+        pkg = packages[idx]
         eco = pkg.get("ecosystem", "PyPI")
         name = pkg.get("name", "")
         version = pkg.get("version", "")
@@ -312,7 +338,19 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
                     idx = misses[pos]
                     entry = (batch_results[pos_in_chunk]
                              if pos_in_chunk < len(batch_results) else {})
-                    vuln_ids = entry.get("vuln_ids", []) if isinstance(entry, dict) else []
+                    # Wave 7-A protocol fix (live-measured 2026-11-29): the
+                    # OSV querybatch API returns each result as minimal
+                    # records under "vulns" ({"id", "modified"}); the
+                    # previous parser read a non-existent "vuln_ids" key,
+                    # so EVERY batch answer — including vulnerable
+                    # packages — collapsed to zero findings and was even
+                    # cached as clean. Parse the real protocol now.
+                    records = entry.get("vulns", []) if isinstance(entry, dict) else []
+                    vuln_ids = []
+                    if isinstance(records, list):
+                        for record in records:
+                            if isinstance(record, dict) and isinstance(record.get("id"), str):
+                                vuln_ids.append(record["id"])
                     pkg = packages[idx]
                     if not vuln_ids:
                         results[idx] = {**pkg, "vulns": [], "source": "batch"}
@@ -354,7 +392,7 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
 
 
 def parse_requirements_txt(path):
-    """Yield {name, version, ecosystem} from exact pins in requirements.txt."""
+    """Yield {name, version, ecosystem, version_source} from exact pins."""
     try:
         content = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
@@ -369,16 +407,27 @@ def parse_requirements_txt(path):
                 "name": match.group(1),
                 "version": match.group(2),
                 "ecosystem": "PyPI",
+                "version_source": "manifest-pin",
             }
 
 
 def parse_dependencies(files):
-    """Extract deduplicated [{name, version, ecosystem, manifest}] from files."""
+    """Extract deduplicated dependency records with version provenance.
+
+    Every record carries ``version_source`` (wave 7-A, item 7.1):
+    ``"lockfile"`` for exact versions read from a true lock file,
+    ``"manifest-pin"`` for exact pins inside a manifest, and
+    ``"manifest-range-unresolved"`` for range specifiers MIZAN refuses
+    to guess (``version`` is None there — the dependency is named in the
+    scan's ``unresolved_dependencies`` instead of being silently matched
+    against a version the scanner never verified).
+    """
     seen = set()
     result = []
 
     for dep in iter_locked_packages(files):
-        key = (dep["name"], dep["ecosystem"], dep["version"])
+        key = (dep["name"], dep["ecosystem"], dep["version"],
+               dep.get("version_source", "lockfile"))
         if key not in seen:
             seen.add(key)
             dep["manifest"] = "<lockfile>"
@@ -387,14 +436,16 @@ def parse_dependencies(files):
     for path in files:
         if path.name == "pyproject.toml":
             for dep in _read_pyproject_dependencies(path):
-                key = (dep["name"], dep["ecosystem"], dep["version"])
+                key = (dep["name"], dep["ecosystem"], dep["version"],
+                       dep.get("version_source", "manifest-pin"))
                 if key not in seen:
                     seen.add(key)
                     dep["manifest"] = path.name
                     result.append(dep)
         elif path.name == "requirements.txt":
             for dep in parse_requirements_txt(path):
-                key = (dep["name"], dep["ecosystem"], dep["version"])
+                key = (dep["name"], dep["ecosystem"], dep["version"],
+                       dep.get("version_source", "manifest-pin"))
                 if key not in seen:
                     seen.add(key)
                     dep["manifest"] = path.name
@@ -412,5 +463,220 @@ def severity_of(vuln):
             upper = sev.upper()
             return _SEVERITY_ALIASES.get(upper, upper)
     return "UNKNOWN"
+
+
+# ---------------------------------------------------------------------
+# Wave 7-A (roadmap items 7.1/7.2/7.3/7.6): honest dependency intel.
+# CISA KEV feed client + the unified advisory object (schema
+# dependency-advisory.v1 in docs/schemas/). Every finding carries its
+# intel source, update timestamp, KEV status and a confidence derived
+# from the version provenance — no score without a recorded source.
+# ---------------------------------------------------------------------
+
+KEV_HOST = "www.cisa.gov"
+KEV_URL_PATH = "/sites/default/files/feeds/known_exploited_vulnerabilities.json"
+KEV_CACHE_FILE = "kev-cache.json"
+KEV_CACHE_VERSION = 1
+KEV_MAX_BYTES = 32 * 1024 * 1024
+
+ADVISORY_SCHEMA = "dependency-advisory.v1"
+
+# Confidence reflects HOW the detected version was established (item
+# 7.6): a true lock file is a high-truth anchor, a manifest pin is
+# medium, a range resolved from the scanner's own environment is low.
+# An unresolved range is never queried at all — no confidence is
+# invented for a finding that does not exist.
+_CONFIDENCE_BY_VERSION_SOURCE = {
+    "lockfile": "high",
+    "manifest-pin": "medium",
+    "manifest-range-resolved": "low",
+}
+
+
+def _get_kev_json():
+    """GET the CISA KEV feed only from the pinned HTTPS feed URL."""
+    connection = http.client.HTTPSConnection(
+        KEV_HOST, timeout=OSV_TIMEOUT, context=ssl.create_default_context())
+    try:
+        connection.request(
+            "GET", KEV_URL_PATH,
+            headers={"Accept": "application/json"},
+        )
+        response = connection.getresponse()
+        raw = response.read(KEV_MAX_BYTES + 1)
+        if response.status != 200:
+            raise OSError(f"KEV feed returned HTTP {response.status}")
+        if len(raw) > KEV_MAX_BYTES:
+            raise OSError("KEV response exceeded the size limit")
+        return json.loads(raw.decode("utf-8"))
+    finally:
+        connection.close()
+
+
+def _kev_cache_load():
+    path = os.path.join(CACHE_DIR, KEV_CACHE_FILE)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict) or data.get("version") != KEV_CACHE_VERSION:
+        return None
+    if not isinstance(data.get("catalog"), dict):
+        return None
+    return data
+
+
+def _kev_cache_save(record):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    path = os.path.join(CACHE_DIR, KEV_CACHE_FILE)
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(record, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except OSError:
+        pass  # cache is best-effort; never fail a scan over it
+
+
+def fetch_kev_catalog(offline=None, use_cache=True):
+    """Return the CISA KEV ``{CVE: metadata}`` catalog, or None.
+
+    None means the feed could not be consulted (offline without a cache
+    file, fetch failure without a cache file) — callers must report
+    ``kev_status: "unknown"`` and never guess. A stale cached catalog is
+    served in offline mode; its ``date_released`` travels inside the
+    per-finding evidence so staleness is visible, never hidden.
+    """
+    cached = _kev_cache_load() if use_cache else None
+    if cached is not None:
+        if (time.time() - cached.get("fetched_at", 0)) < _cache_ttl():
+            return cached["catalog"]
+    if _offline_requested(offline):
+        if cached is not None:
+            return cached["catalog"]  # stale but honestly dated
+        return None
+    try:
+        data = _get_kev_json()
+    except (OSError, http.client.HTTPException,
+            json.JSONDecodeError, ssl.SSLError):
+        if cached is not None:
+            return cached["catalog"]
+        return None
+    if not isinstance(data, dict):
+        return cached["catalog"] if cached is not None else None
+    entries = data.get("vulnerabilities")
+    if not isinstance(entries, list):
+        return cached["catalog"] if cached is not None else None
+    catalog = {}
+    for entry in entries:
+        if isinstance(entry, dict) and isinstance(entry.get("cveID"), str):
+            catalog[entry["cveID"]] = {
+                "date_added": entry.get("dateAdded"),
+                "due_date": entry.get("dueDate"),
+                "known_ransomware_use": entry.get("knownRansomwareUse"),
+                "vendor_project": entry.get("vendorProject"),
+                "product": entry.get("product"),
+            }
+    record = {
+        "version": KEV_CACHE_VERSION,
+        "fetched_at": time.time(),
+        "date_released": data.get("dateReleased"),
+        "count": len(catalog),
+        "catalog": catalog,
+    }
+    if use_cache:
+        _kev_cache_save(record)
+    return catalog
+
+
+def kev_lookup(cve_ids, offline=None, use_cache=True):
+    """Map CVE ids to an honest KEV status (item 7.2).
+
+    Returns ``{"status": ..., "evidence": ...}`` where status is
+    ``"known"`` (listed in the feed — evidence carries the feed's own
+    metadata), ``"not-listed"`` (the feed WAS consulted and none of the
+    ids appear) or ``"unknown"`` (no CVE alias, or the feed could not be
+    consulted — never guessed).
+    """
+    ids = [c for c in (cve_ids or [])
+           if isinstance(c, str) and c.startswith("CVE-")]
+    if not ids:
+        return {"status": "unknown",
+                "evidence": {"reason": "no CVE alias on the advisory"}}
+    catalog = fetch_kev_catalog(offline=offline, use_cache=use_cache)
+    if catalog is None:
+        return {"status": "unknown",
+                "evidence": {"reason": "KEV feed unavailable "
+                                       "(offline or fetch error)"}}
+    matched = [c for c in ids if c in catalog]
+    if matched:
+        evidence = {"cve": matched[0], "feed": "CISA KEV"}
+        evidence.update(catalog[matched[0]])
+        return {"status": "known", "evidence": evidence}
+    return {"status": "not-listed",
+            "evidence": {"reason": "checked against the CISA KEV catalog",
+                         "cves_checked": ids}}
+
+
+def extract_fixed_versions(vuln):
+    """Collect fixed versions from an OSV record's affected ranges."""
+    fixed = set()
+    for affected in (vuln.get("affected") or []):
+        if not isinstance(affected, dict):
+            continue
+        for rng in (affected.get("ranges") or []):
+            if not isinstance(rng, dict):
+                continue
+            for event in (rng.get("events") or []):
+                if isinstance(event, dict) and isinstance(event.get("fixed"), str):
+                    fixed.add(event["fixed"])
+    return sorted(fixed)
+
+
+def build_advisory(vuln, dep, kev_catalog=None, offline=None):
+    """Build the unified advisory object (items 7.2/7.6) for a finding.
+
+    ``kev_catalog`` lets callers share one feed lookup across a whole
+    scan; when omitted, the catalog is fetched lazily per finding.
+    """
+    advisory_id = vuln.get("id", "unknown")
+    aliases = [a for a in (vuln.get("aliases") or []) if isinstance(a, str)]
+    cves = [a for a in aliases if a.startswith("CVE-")]
+    if kev_catalog is None:
+        kev = kev_lookup(cves, offline=offline)
+    else:
+        matched = [c for c in cves if c in kev_catalog]
+        if not cves:
+            kev = {"status": "unknown",
+                   "evidence": {"reason": "no CVE alias on the advisory"}}
+        elif matched:
+            evidence = {"cve": matched[0], "feed": "CISA KEV"}
+            evidence.update(kev_catalog[matched[0]])
+            kev = {"status": "known", "evidence": evidence}
+        else:
+            kev = {"status": "not-listed",
+                   "evidence": {"reason": "checked against the CISA KEV catalog",
+                                "cves_checked": cves}}
+    version_source = dep.get("version_source")
+    return {
+        "schema": ADVISORY_SCHEMA,
+        "advisory_id": advisory_id,
+        "aliases": aliases,
+        "ecosystem": dep.get("ecosystem", ""),
+        "detected_version": dep.get("version"),
+        "version_source": version_source,
+        "fixed_versions": extract_fixed_versions(vuln),
+        "advisory_source": "OSV",
+        "advisory_url": f"https://osv.dev/vulnerability/{advisory_id}",
+        "severity_source": "OSV database_specific.severity",
+        "intel_updated_at": vuln.get("modified") or vuln.get("published"),
+        "kev_status": kev["status"],
+        "kev_evidence": kev["evidence"],
+        "confidence": _CONFIDENCE_BY_VERSION_SOURCE.get(
+            version_source, "unknown"),
+    }
+
+
 class OsvScanError(RuntimeError):
     """Raised when OSV vulnerability scanning cannot be completed."""
