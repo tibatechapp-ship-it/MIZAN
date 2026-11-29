@@ -483,6 +483,11 @@ KEV_MAX_BYTES = 32 * 1024 * 1024
 
 ADVISORY_SCHEMA = "dependency-advisory.v1"
 
+# Sentinel for build_advisory: distinguishes "argument omitted → lazy
+# per-finding fetch" from "kev_catalog=None → the caller consulted the
+# feed and it was unavailable → unknown, no network attempt".
+_UNSET = object()
+
 # Confidence reflects HOW the detected version was established (item
 # 7.6): a true lock file is a high-truth anchor, a manifest pin is
 # medium, a range resolved from the scanner's own environment is low.
@@ -637,23 +642,34 @@ def extract_fixed_versions(vuln):
     return sorted(fixed)
 
 
-def build_advisory(vuln, dep, kev_catalog=None, offline=None):
+def build_advisory(vuln, dep, kev_catalog=_UNSET, offline=None):
     """Build the unified advisory object (items 7.2/7.6) for a finding.
 
     ``kev_catalog`` lets callers share one feed lookup across a whole
-    scan; when omitted, the catalog is fetched lazily per finding.
+    scan; when the argument is OMITTED, the catalog is fetched lazily
+    per finding. Passing ``kev_catalog=None`` explicitly is different
+    and deliberate: the caller DID consult the feed and it was
+    unavailable, so the advisory records ``kev_status: "unknown"``
+    without any network attempt — a scan-level fetch failure must never
+    be silently retried per finding (CI-safe, deterministic).
     """
     advisory_id = vuln.get("id", "unknown")
     aliases = [a for a in (vuln.get("aliases") or []) if isinstance(a, str)]
     cves = [a for a in aliases if a.startswith("CVE-")]
-    if kev_catalog is None:
+    if not cves:
+        # Catalog-independent: without a CVE alias the feed cannot be
+        # consulted at all, whichever way the catalog argument went.
+        kev = {"status": "unknown",
+               "evidence": {"reason": "no CVE alias on the advisory"}}
+    elif kev_catalog is _UNSET:
         kev = kev_lookup(cves, offline=offline)
+    elif kev_catalog is None:
+        kev = {"status": "unknown",
+               "evidence": {"reason": "KEV feed unavailable "
+                                      "(offline or fetch error)"}}
     else:
         matched = [c for c in cves if c in kev_catalog]
-        if not cves:
-            kev = {"status": "unknown",
-                   "evidence": {"reason": "no CVE alias on the advisory"}}
-        elif matched:
+        if matched:
             evidence = {"cve": matched[0], "feed": "CISA KEV"}
             evidence.update(kev_catalog[matched[0]])
             kev = {"status": "known", "evidence": evidence}

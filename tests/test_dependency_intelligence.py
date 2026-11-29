@@ -506,6 +506,31 @@ class AdvisoryTests(_CleanEnv):
         self.assertEqual(advisory["kev_status"], "unknown")
         self.assertIn("unavailable", advisory["kev_evidence"]["reason"])
 
+    def test_advisory_none_catalog_never_touches_the_network(self):
+        # CI regression (2026-11-29): kev_catalog=None used to fall into
+        # the lazy path and re-fetch the real feed — on a networked CI
+        # runner that answered "not-listed" and failed the unknown
+        # contract. The sentinel makes explicit None a recorded
+        # scan-level unavailability: deterministic, zero network.
+        def _forbidden(*args, **kwargs):
+            raise AssertionError("lazy re-fetch must not happen for an "
+                                 "explicitly-None kev_catalog")
+        with patch("mizan.vulnerabilities.kev_lookup", _forbidden):
+            advisory = build_advisory(OSV_RECORD, self.dep_pin,
+                                      kev_catalog=None)
+        self.assertEqual(advisory["kev_status"], "unknown")
+        self.assertIn("unavailable", advisory["kev_evidence"]["reason"])
+
+    def test_advisory_omitted_argument_is_the_lazy_path(self):
+        # The sentinel keeps the original default alive: OMITTING the
+        # argument is the documented lazy fetch, distinct from None.
+        with patch("mizan.vulnerabilities.kev_lookup",
+                   return_value={"status": "unknown",
+                                 "evidence": {"reason": "stubbed"}}) as lazy:
+            advisory = build_advisory(OSV_RECORD, self.dep_pin)
+        lazy.assert_called_once_with(["CVE-2023-32681"], offline=None)
+        self.assertEqual(advisory["kev_status"], "unknown")
+
     def test_advisory_unknown_without_cve_alias(self):
         record = {"id": "GHSA-x", "aliases": ["GHSA-y"]}
         advisory = build_advisory(record, self.dep_pin, kev_catalog=None)
