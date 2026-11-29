@@ -62,6 +62,33 @@ their own notice next to the files.
   MITRE's disclaimers (AS-IS basis, no warranty, ATT&CK does not
   enumerate all possibilities) apply to this embedded metadata.
 
+## MITRE D3FEND™ — wave 7-J-3 (2026-11-29)
+
+- Source: https://d3fend.mitre.org — PINNED to release **1.6.0**:
+  ontology graph
+  https://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.json
+  (4,833,645 bytes, 7,688 objects, SHA-256
+  `e1546d432c6aa64d45b62dd9e9484b0774ae84de7ff3605ff9dd4e20278957bf`)
+  and the official inferred-mapping artifact
+  https://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend-full-mappings.json
+  (60,304,720 bytes, 16,249 SPARQL bindings, SHA-256
+  `098e48e2c6de532ac37be6ecdd532da6bb78e85906927c2bcc78b53c45cfe04f`),
+  both measured live twice on 2026-11-29.
+- What was consumed: the official D3FEND↔ATT&CK countermeasure
+  relationships for the 8 techniques referenced by the 7-J-2 mapping
+  layer (`src/mizan/d3fend_ref.py` — 68 display records with official
+  D3-ids; note `docs/security/notes/2026-11-29_7j3_d3fend_ref.md`;
+  reproduction `scripts/measure_7j3_d3fend_snapshot.py`). The upstream
+  artifacts are NOT vendored.
+- License: MITRE D3FEND Terms of Use — non-exclusive royalty-free for
+  research/development/commercial purposes with attribution (same
+  style as ATT&CK, measured on d3fend.mitre.org 2026-11-29); the
+  ontology repository code is MIT (github.com/d3fend/d3fend-ontology);
+  the release page states: "Copyright © 2025 The MITRE Corporation —
+  Approved for Public Release; Distribution Unlimited #20-2338 and
+  #23-1207". MITRE's disclaimers (AS-IS basis; D3FEND does not
+  enumerate all possibilities) apply to this embedded metadata.
+
 ## Other measured upstream sources (no content ingested)
 
 - CISA KEV — CC0 1.0 (LICENSE fetched live 2026-11-29): consumed live at
