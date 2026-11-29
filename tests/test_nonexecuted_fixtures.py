@@ -19,6 +19,12 @@ Pattern classes covered by EXISTING rules (measured acceptance):
                                      flag-absent default, flag=False
                                      and torch.load(weights_only=True)
                                      as the documented negatives
+  authz_object_access.py          -> unauthorized-object-access-
+                                     candidate (medium, wave 7.5),
+                                     with the identity-scoped fetch,
+                                     the ownership-compare+abort and
+                                     the @login_required handler as
+                                     the documented negatives
   dependency_advisory/            -> the OSV dependency path (7-A):
                                      requests==2.3.0 matches the REAL
                                      GHSA-j8r2-6x86-q33q record
@@ -230,6 +236,36 @@ class ShellFixtureTests(unittest.TestCase):
         findings = [f for f in self._shell_findings()
                     if f.get("line") == 27]
         self.assertEqual(findings, [])
+
+
+class AuthzFixtureTests(unittest.TestCase):
+    """Wave 7.5: the authorization-boundary fixture contract."""
+
+    def _authz_findings(self):
+        result = analyze_repository(FIXTURES)
+        return [f for f in result["findings"]
+                if f.get("file") == "authz_object_access.py"]
+
+    def test_two_unprotected_sites_flag_medium(self):
+        findings = [f for f in self._authz_findings()
+                    if f.get("rule") == "unauthorized-object-access-candidate"]
+        self.assertEqual(
+            sorted(f["line"] for f in findings), [29, 35],
+            "site 1 (S1 query.get) and site 2 (S2 get_or_404) fire; "
+            "the fixture docstring pins the lines")
+        self.assertTrue(all(f["severity"] == "medium" for f in findings))
+
+    def test_identity_scoped_site_stays_silent(self):
+        # the identity_scoped handler (filter_by owner=current_user.id)
+        findings = [f for f in self._authz_findings()
+                    if f.get("line") == 41]
+        self.assertEqual(findings, [])
+
+    def test_ownership_refusal_and_decorator_stay_silent(self):
+        # checked_then_refused (abort(403)) and decorated (@login_required)
+        lines = {f["line"] for f in self._authz_findings()}
+        self.assertNotIn(48, lines)
+        self.assertNotIn(57, lines)
 
 
 class MeasuredGapTests(unittest.TestCase):

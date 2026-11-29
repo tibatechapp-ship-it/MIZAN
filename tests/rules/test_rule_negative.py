@@ -29,6 +29,7 @@ RULES = [
     "request-to-sql", "request-without-timeout", "shell-true",
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
+    "unauthorized-object-access-candidate",
     "unsafe-deserialization", "weak-crypto", "yaml-unsafe-load",
 ]
 

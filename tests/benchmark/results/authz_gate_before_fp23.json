@@ -1,0 +1,316 @@
+{
+ "new_rule": "unauthorized-object-access-candidate",
+ "repos": [
+  {
+   "by_rule": {
+    "hardcoded-bind-all-interfaces": 1,
+    "hardcoded-secret-candidate": 3,
+    "hf-unpinned-download": 2,
+    "python-syntax-error": 35,
+    "sql-injection": 6,
+    "weak-crypto": 1
+   },
+   "digest": "07ff9d3ef0f883c64aba9952e0ab27f3cd00be1616b1a401a8b37ed835e62028",
+   "files": 483,
+   "new_rule_findings": 0,
+   "repo": "Alishahryar1__free-claude-code",
+   "seconds": 2.722,
+   "total_findings": 48,
+   "unanalyzable": 35
+  },
+  {
+   "by_rule": {
+    "dynamic-execution": 2,
+    "request-without-timeout": 1,
+    "unsafe-deserialization": 1
+   },
+   "digest": "5d7a980e6fa5e427a51bd6782c639135539b964efd771f20ca863f0c5ec80f6d",
+   "files": 69,
+   "new_rule_findings": 0,
+   "repo": "D4Vinci__Scrapling",
+   "seconds": 0.507,
+   "total_findings": 4,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 1,
+   "new_rule_findings": 0,
+   "repo": "EbookFoundation__free-programming-books",
+   "seconds": 0.018,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "dynamic-execution": 1,
+    "tarfile-extractall": 1
+   },
+   "digest": "ae0d49d17fa2bfb7212d43df03f406e046fabf8cc024da2c72261e0b6da0cd9c",
+   "files": 86,
+   "new_rule_findings": 0,
+   "repo": "FoundationAgents__OpenManus",
+   "seconds": 0.36,
+   "total_findings": 2,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "tarfile-extractall": 1,
+    "weak-crypto": 1
+   },
+   "digest": "66c817ffad57c2b1b09ea40b61164c6f5ff9fc1ca974707bf241d63aa73dc498",
+   "files": 52,
+   "new_rule_findings": 0,
+   "repo": "Panniantong__Agent-Reach",
+   "seconds": 0.464,
+   "total_findings": 2,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 94,
+   "new_rule_findings": 0,
+   "repo": "TauricResearch__TradingAgents",
+   "seconds": 0.458,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-secret-candidate": 2,
+    "process-execution": 1,
+    "python-syntax-error": 21,
+    "unsafe-deserialization": 1,
+    "weak-crypto": 1
+   },
+   "digest": "49e995261c2d27376cb413b08d65179f929c1cc9fb810e479a9dd83585d39672",
+   "files": 1574,
+   "new_rule_findings": 0,
+   "repo": "TheAlgorithms__Python",
+   "seconds": 3.671,
+   "total_findings": 26,
+   "unanalyzable": 21
+  },
+  {
+   "by_rule": {
+    "sql-injection": 1,
+    "todo": 3
+   },
+   "digest": "56a70fbdd4afead7c48645c50b21a8a32093ef65e60636ce7db42b48b37cbc4e",
+   "files": 212,
+   "new_rule_findings": 0,
+   "repo": "abi__screenshot-to-code",
+   "seconds": 0.555,
+   "total_findings": 4,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "bidi-override-chars": 8,
+    "weak-crypto": 4
+   },
+   "digest": "dc859e506467ff5d501d23bbb352cf2ab4d3a9deaf6332cb0ddc4fb1cfddfeea",
+   "files": 46,
+   "new_rule_findings": 0,
+   "repo": "ai-job-search-dev__ai-job-search",
+   "seconds": 0.246,
+   "total_findings": 12,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-tmp-path": 2,
+    "path-traversal": 5,
+    "shell-true": 1
+   },
+   "digest": "3fdb22870f7881595fdc9c3a8e646ca5c34f85d8f84627c0c828ce0ba3949f85",
+   "files": 73,
+   "new_rule_findings": 0,
+   "repo": "anthropics__skills",
+   "seconds": 0.752,
+   "total_findings": 8,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-secret-candidate": 1,
+    "hardcoded-tmp-path": 1,
+    "input-to-subprocess": 9,
+    "path-traversal": 10,
+    "weak-crypto": 2
+   },
+   "digest": "977935946bb635e58f1335d85d73b00977a0430dc94eff311a2b80d03a9ad1f4",
+   "files": 120,
+   "new_rule_findings": 0,
+   "repo": "asgeirtj__system_prompts_leaks",
+   "seconds": 2.172,
+   "total_findings": 23,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-tmp-path": 3,
+    "shell-true": 1,
+    "todo": 1
+   },
+   "digest": "7d4b6de13ed0e6496589813841a263e5e43013b9d44aae78e48bda864989fd18",
+   "files": 309,
+   "new_rule_findings": 0,
+   "repo": "github__spec-kit",
+   "seconds": 2.708,
+   "total_findings": 5,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-bind-all-interfaces": 2,
+    "hardcoded-secret-candidate": 45,
+    "hf-trust-remote-code": 12,
+    "hf-unpinned-download": 56,
+    "input-to-subprocess": 3,
+    "request-without-timeout": 5,
+    "todo": 10,
+    "torch-unsafe-load": 3
+   },
+   "digest": "4cd78c27434ec1f80809f92753552afcd21a5c3ec866d4096c7e4393dfdb2598",
+   "files": 259,
+   "new_rule_findings": 0,
+   "repo": "hiyouga__LlamaFactory",
+   "seconds": 2.075,
+   "total_findings": 136,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 1,
+   "new_rule_findings": 0,
+   "repo": "josephmisiti__awesome-machine-learning",
+   "seconds": 0.002,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "todo": 5
+   },
+   "digest": "81b072f5e7a9041b6561c8196329d437c75a64e2ecd6d370170c51f4c87c4608",
+   "files": 55,
+   "new_rule_findings": 0,
+   "repo": "microsoft__markitdown",
+   "seconds": 0.272,
+   "total_findings": 5,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-secret-candidate": 2,
+    "input-to-subprocess": 2
+   },
+   "digest": "e734d1544f50d75d6f9cdab9e47fe6b035cb130e258e56da9c77dc0680145a95",
+   "files": 94,
+   "new_rule_findings": 0,
+   "repo": "nextlevelbuilder__ui-ux-pro-max-skill",
+   "seconds": 1.134,
+   "total_findings": 4,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 1,
+   "new_rule_findings": 0,
+   "repo": "practical-tutorials__project-based-learning",
+   "seconds": 0.058,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "path-traversal": 2
+   },
+   "digest": "b4a1052b7764a341b1a71fc69e9cef5c19c45dd11f8f55dc9bbe3554b295394d",
+   "files": 3,
+   "new_rule_findings": 0,
+   "repo": "public-apis__public-apis",
+   "seconds": 0.022,
+   "total_findings": 2,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 8,
+   "new_rule_findings": 0,
+   "repo": "sherlock-project__sherlock",
+   "seconds": 0.044,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "dynamic-execution": 8,
+    "hardcoded-tmp-path": 2,
+    "process-execution": 3,
+    "request-without-timeout": 2,
+    "shell-true": 2,
+    "todo": 4,
+    "torch-unsafe-load": 2,
+    "yaml-unsafe-load": 1
+   },
+   "digest": "7e87f2b478938c98fc6e2cc98b799165463beb7e2b86df18c44501e6e36ae099",
+   "files": 49,
+   "new_rule_findings": 0,
+   "repo": "ultralytics__yolov5",
+   "seconds": 0.795,
+   "total_findings": 24,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "dynamic-execution": 1,
+    "hardcoded-secret-candidate": 3,
+    "jinja2-autoescape-false": 1
+   },
+   "digest": "8b92dfe9438e34bcca8614221a0452e365fba14788f66ac848da3a749a8e82b4",
+   "files": 261,
+   "new_rule_findings": 0,
+   "repo": "usestrix__strix",
+   "seconds": 1.783,
+   "total_findings": 5,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "jinja2-autoescape-false": 1
+   },
+   "digest": "4db81ef106e1c5305bc7bf10a17b4967ab5a2233ab6aeee2fa7b8a439de440e1",
+   "files": 9,
+   "new_rule_findings": 0,
+   "repo": "vinta__awesome-python",
+   "seconds": 0.104,
+   "total_findings": 1,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 84,
+   "new_rule_findings": 0,
+   "repo": "virattt__ai-hedge-fund",
+   "seconds": 0.564,
+   "total_findings": 0,
+   "unanalyzable": 0
+  }
+ ],
+ "sample": "fp23",
+ "totals": {
+  "files": 3943,
+  "new_rule_findings": 0,
+  "total_findings": 311,
+  "unanalyzable": 56
+ }
+}

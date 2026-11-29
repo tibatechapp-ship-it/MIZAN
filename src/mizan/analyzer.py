@@ -87,6 +87,21 @@ v0.14.0-dev — taint-analysis proof of concept (docs/ROADMAP.md P1.2):
   _collect_input_taints is replaced by the fixpoint engine (path-traversal
   recall deepens; behavior remains additive — no existing finding is
   removed).
+
+v0.15.0-dev — wave 7.5 (docs/ROADMAP.md; OWASP API Security #1 —
+  BOLA/IDOR family): ``authz.py`` analyzes route handlers with FUNCTION
+  isolation (the 7-H written decision applied: per-handler identifier
+  scope, nested defs skipped, no module-scope name collisions). The
+  rule ``unauthorized-object-access-candidate`` (medium, non-blocking
+  by design — it asks for verification, never asserts a breach) fires
+  once per route handler that fetches an object keyed by a
+  client-controlled identifier with NO authorization signal: no authz
+  decorator, no identity-scoped fetch, no ownership comparison against
+  the requesting identity, no abort(4xx)/refusal raise. Mandatory 0-FP
+  gate measured before publication (MEASUREMENT.md §10): zero
+  new-rule hits and byte-identical digests for every pre-existing
+  finding across BOTH frozen samples — the 7-E quintet (54 findings)
+  and the 23-repo fp_gate sample (311 findings).
 """
 
 import ast
@@ -97,6 +112,7 @@ from pathlib import Path
 
 from ._version import __version__
 from . import taint as _taint
+from . import authz as _authz
 from .custom_rules import apply_custom_rules, load_custom_rules
 
 IGNORED_DIRS = {
@@ -1437,6 +1453,17 @@ def analyze_file(path, root, custom_rules=()):
             visitor.visit(tree)
 
             for item in visitor.findings:
+                findings.append({
+                    "file": str(path.relative_to(root)),
+                    **item,
+                })
+
+            # Wave 7.5 (docs/ROADMAP.md): object-level authorization
+            # boundary pass — function-isolated AST/dataflow, ONE
+            # candidate finding per unprotected route handler. Runs as
+            # its own post-pass so the golden visitor contract above is
+            # untouched (measured 0-FP gate before publishing).
+            for item in _authz.collect_findings(tree):
                 findings.append({
                     "file": str(path.relative_to(root)),
                     **item,

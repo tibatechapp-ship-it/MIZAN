@@ -1,0 +1,81 @@
+{
+ "new_rule": "unauthorized-object-access-candidate",
+ "repos": [
+  {
+   "by_rule": {
+    "dynamic-execution": 8,
+    "hardcoded-tmp-path": 2,
+    "process-execution": 3,
+    "request-without-timeout": 2,
+    "shell-true": 2,
+    "todo": 4,
+    "torch-unsafe-load": 2,
+    "yaml-unsafe-load": 1
+   },
+   "digest": "7e87f2b478938c98fc6e2cc98b799165463beb7e2b86df18c44501e6e36ae099",
+   "files": 49,
+   "new_rule_findings": 0,
+   "repo": "ultralytics__yolov5",
+   "seconds": 0.779,
+   "total_findings": 24,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 94,
+   "new_rule_findings": 0,
+   "repo": "TauricResearch__TradingAgents",
+   "seconds": 0.446,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {},
+   "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+   "files": 84,
+   "new_rule_findings": 0,
+   "repo": "virattt__ai-hedge-fund",
+   "seconds": 0.554,
+   "total_findings": 0,
+   "unanalyzable": 0
+  },
+  {
+   "by_rule": {
+    "hardcoded-secret-candidate": 2,
+    "process-execution": 1,
+    "python-syntax-error": 21,
+    "unsafe-deserialization": 1,
+    "weak-crypto": 1
+   },
+   "digest": "49e995261c2d27376cb413b08d65179f929c1cc9fb810e479a9dd83585d39672",
+   "files": 1574,
+   "new_rule_findings": 0,
+   "repo": "TheAlgorithms__Python",
+   "seconds": 3.638,
+   "total_findings": 26,
+   "unanalyzable": 21
+  },
+  {
+   "by_rule": {
+    "dynamic-execution": 2,
+    "request-without-timeout": 1,
+    "unsafe-deserialization": 1
+   },
+   "digest": "5d7a980e6fa5e427a51bd6782c639135539b964efd771f20ca863f0c5ec80f6d",
+   "files": 69,
+   "new_rule_findings": 0,
+   "repo": "D4Vinci__Scrapling",
+   "seconds": 0.503,
+   "total_findings": 4,
+   "unanalyzable": 0
+  }
+ ],
+ "sample": "quintet",
+ "totals": {
+  "files": 1870,
+  "new_rule_findings": 0,
+  "total_findings": 54,
+  "unanalyzable": 21
+ }
+}

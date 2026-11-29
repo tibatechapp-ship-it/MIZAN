@@ -13,7 +13,7 @@ from mizan.analyzer import analyze_file
 
 RULES_DIR = Path(__file__).resolve().parent / "fixtures" / "positive"
 
-# The 21 measured security rules (mizan plugins list, security plugin).
+# The 22 measured security rules (mizan plugins list, security plugin).
 RULES = [
     "ai-dangerous-deserialization", "django-mark-safe",
     "dynamic-execution", "hardcoded-secret-candidate",
@@ -22,6 +22,7 @@ RULES = [
     "request-to-sql", "request-without-timeout", "shell-true",
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
+    "unauthorized-object-access-candidate",
     "unsafe-deserialization", "weak-crypto", "yaml-unsafe-load",
 ]
 

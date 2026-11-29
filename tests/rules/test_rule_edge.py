@@ -78,6 +78,11 @@ EXPECT = {
         "shell-true", True,
         "constant-command shell=True still fires — AND exactly once "
         "(dedicated count test below)"),
+    "17_authz_boundaries.py": (
+        "unauthorized-object-access-candidate", True,
+        "wave 7.5 boundaries: the non-handler helper and the fetch it "
+        "contains stay silent, the real POST route keyed by its path "
+        "parameter fires exactly once (function isolation, 7-H)"),
 }
 
 
