@@ -82,6 +82,7 @@ PROXY_HEADERS = [
 
 
 def dotted_name(node):
+    """Return the dotted call name for an AST node, or None."""
     parts = []
     while isinstance(node, ast.Attribute):
         parts.append(node.attr)
@@ -93,6 +94,7 @@ def dotted_name(node):
 
 
 def probe_file(path: Path, hits: dict):
+    """Collect call names, parser kwargs and header constants from one file."""
     try:
         tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"),
                          filename=str(path))
@@ -124,11 +126,13 @@ def _const_repr(v):
 
 
 def probe_repo(repo: Path, agg: dict):
+    """Aggregate probe_file results over every Python file in one repo."""
     for py in sorted(repo.rglob("*.py")):
         probe_file(py, agg)
 
 
 def main():
+    """Probe both frozen samples and print the measured vocabulary counts."""
     samples = {"quintet": QUINTET, "fp23": FP23}
     out = {}
     for label, names in samples.items():

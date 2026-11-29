@@ -120,6 +120,7 @@ def run_sample(repos: list) -> dict:
 
 
 def main() -> None:
+    """Measure one sample before/after the 7.4 rules with a pinned baseline."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", choices=["quintet", "fp23"], required=True)
     ap.add_argument("--json", default=None,

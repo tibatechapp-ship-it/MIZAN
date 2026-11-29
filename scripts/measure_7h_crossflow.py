@@ -64,6 +64,7 @@ def poc_findings(rel, text):
 
 
 def main():
+    """Run the frozen 23-repo corpus on both engines and print the decision record."""
     results = {"repos": [], "totals": {}}
     total_poc = total_cf = 0
     total_poc_t = total_cf_t = 0.0
