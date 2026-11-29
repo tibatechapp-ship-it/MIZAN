@@ -50,6 +50,11 @@ PLUGINS = (
             # v0.15.0-dev Bandit-parity wave 3 (docs/BANDIT_PARITY.md)
             "weak-crypto-key-size",
             "bidi-override-chars",
+            # v0.17.0-dev wave 7.4 completion (docs/ROADMAP.md 7.4):
+            # the measured gap categories behind the 0-FP gate.
+            "xml-external-entity-parser",
+            "xml-parser-dangerous-settings",
+            "untrusted-proxy-header-trust",
             # v0.14.0-dev taint-analysis PoC (docs/ROADMAP.md P1.2):
             # dataflow rules — fire only on a confirmed source->sink path.
             "request-to-sql",

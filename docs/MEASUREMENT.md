@@ -13,8 +13,8 @@
 
 ### العينة الثابتة
 
-- **22 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
-  220 عينة + **17 حالة حدية** في `tests/rules/fixtures/edge/`
+- **25 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
+  250 عينة + **19 حالة حدية** في `tests/rules/fixtures/edge/`
   (تعليقات `# nosec`، طيّ ثوابت، أسماء مستعارة للاستيراد، أسرار موزعة
   على أسطر متعددة، حدود المسارات، حدود بوابة التفويض 7.5).
 - السلبيات **مشابهة شكليًا** للإيجابيات عن قصد: نفس التراكيب اللغوية
@@ -45,7 +45,7 @@ python3 -m unittest tests.benchmark.test_measurement_gate -v
 
 ## 2) الأرقام المقاسة (يفرض البوابة مطابقة هذا الجدول)
 
-<!-- measured-json begin -->{"corpus":{"security_rules":22,"positive_samples":110,"negative_samples":110,"edge_samples":17},"totals":{"true_positives":110,"false_positives":0,"false_negatives":0,"precision":1.0,"recall":1.0},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unauthorized-object-access-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]},{"sample":"17_authz_boundaries.py","rules_fired":["unauthorized-object-access-candidate"]}],"informational_firings":[]}<!-- measured-json end -->
+<!-- measured-json begin -->{"corpus":{"security_rules":25,"positive_samples":125,"negative_samples":125,"edge_samples":19},"totals":{"true_positives":125,"false_positives":0,"false_negatives":0,"precision":1.0,"recall":1.0},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unauthorized-object-access-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"untrusted-proxy-header-trust":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"xml-external-entity-parser":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"xml-parser-dangerous-settings":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]},{"sample":"17_authz_boundaries.py","rules_fired":["unauthorized-object-access-candidate"]},{"sample":"18_xee_alias_boundary.py","rules_fired":["xml-external-entity-parser"]},{"sample":"19_proxy_header_boundary.py","rules_fired":["untrusted-proxy-header-trust"]}],"informational_firings":[]}<!-- measured-json end -->
 
 - **القواعد الأمنية**: precision 110/110 وrecall 110/110 — صفر إيجابية
   كاذبة على السلبيات الذهبية، وصفر صمت على الإيجابيات، والـ17 حالة
@@ -276,8 +276,8 @@ SHA) — أُصلح الفحص بعفا المحلي `./` مع تسجيل الم
 - **العقد الذهبي**: 5 إيجابيات + 5 سلبيات (الافتراضي الآمن، العلم
   False، العلم متغير، كلمة مفتاحية أخرى، وtorch.load(weights_only=True)
   الشكل الآمن الموثق) — **دقة 1.0 واستدعاء 1.0** (مجموع المشترك
-  الذهبي الآن: 22 قاعدة، 110 TP، 0 FP، 0 FN — كتلة measured-json
-  أعيد توليدها وبوابة القياس خضراء).
+  الذهبي الآن (بعد إكمال 7.4): 25 قاعدة، 125 TP، 0 FP، 0 FN — كتلة
+  measured-json أعيد توليدها وبوابة القياس خضراء).
 - **بوابة FP الإلزامية — مقاسة قبل النشر**: صفر إنذار للقاعدة الجديدة
   عبر المشترك المجمد الخمسي (54 نتيجة إجمالًا — نفس رقم تشغيل 7-E
   قبل القاعدة، اتساق بايت-ببايت للجرّد نفسه).
@@ -350,7 +350,8 @@ handler مسار (مزخرف بـ`route`/أفعال HTTP في Flask/FastAPI/APIR
   session.get بتلوث / S3 filter_by / S4 filter-Compare) + 5 سلبيات
   (نطاق بالهوية في الجلب، مقارنة ملكية + abort، مزخرف login_required،
   مقارنة هوية في filter، مفتاح ثابت + دالة بلا مزخرف) — **دقة 1.0
-  واستدعاء 1.0** (المجموع الآن: 22 قاعدة، 110 TP، 0 FP، 0 FN).
+  واستدعاء 1.0** (المجموع الآن، بعد إكمال 7.4: 25 قاعدة، 125 TP،
+  0 FP، 0 FN).
 - **الشدة medium وغير حاجبة بالتصميم**: القاعدة مرشّحة (`-candidate`)
   لأن التحليل الساكن لا يثبت غياب التفويض — تفويض middleware أو غلاف
   view خارج الدالة غير مرئي له؛ النتيجة تطلب تحققًا ولا تدّعي اختراقًا.
@@ -380,3 +381,82 @@ handler مسار (مزخرف بـ`route`/أفعال HTTP في Flask/FastAPI/APIR
   **خارج النطاق المقاس اليوم** — التوسيع خلف بوابة FP نفسها؛
 - `g` بلا خاصية مستخدم ليست هوية (حالة حكمية عشوائية) — العينة
   الحدية 17 تثبت الحد؛ `abort(<400)` ليس رفضًا (اختبار مقاس).
+
+## 11) الموجة 7.4 — إكمال فئات الفجوة المقاسة: XXE وإعدادات المحلل وثقة ترويسات الـproxy (2026-11-29)
+
+### أ) القياس قبل أي قاعدة — الاستقصاء (العقيدة: قِس ثم انشر)
+
+الاستقصاء `scripts/measure_74_gap_probe.py` قاس مفردات القواعد المرشحة
+على المجمعين المجمّدين **قبل كتابة أي قاعدة**: عائلة XML القياسية
+(sax/minidom/pulldom/ElementTree/lxml + إعدادات المُحلِّل الصريحة) وعائلة
+ترويسات الـproxy (14 اسم ترويسة). النتائج المفصلية:
+
+| المرشح | الخمسي | الـ23 | الحكم |
+|---|---|---|---|
+| `xml.sax.parse/parseString`، `xml.dom.minidom.*`، `xml.dom.pulldom.*` (dot-chains كاملة) | 0 | 0 | قاعدة قابلة للنشر خلف البوابة |
+| `lxml.etree.parse/fromstring/XMLParser` (كل استخدام) | 0 | 18+6+6 (anthropics__skills، markitdown) | **فجوة مسجّلة**: كل-الاستخدام يحتاج taint — استخدامات موثقة مشروعة |
+| `resolve_entities=True` صريح / `no_network=False` صريح | 0 | 0 | قاعدة قابلة للنشر (القيم الافتراضية من وثائق lxml: no_network=True افتراضيًا، resolve_entities انتقل من True إلى 'internal') |
+| `huge_tree=True` | **2** (Scrapling benchmarks + tests) | 2 | **فجوة مسجّلة**: استخدامات مشروعة مقاسة — لا قاعدة بلا taint/سياق |
+| `X-Original-URL` / `X-Rewrite-URL` (قراءة في سياق headers/META) | 0 | 0 | قاعدة قابلة للنشر |
+| عائلة `X-Forwarded-For` الواسعة | 0 | 7 (payment_proxy.py، store.py…) | **فجوة مسجّلة**: نشرات proxy مشروعة — تحتاج سياق قرار/taint |
+| `resolve_entities=False` / `no_network=True` (النمط الآمن) | 0 | 2 (markitdown) | نفي موثق — لا تُطلق |
+
+الاكتشاف المقاس الإضافي أثناء بوابة الدخان: `xml.sax.make_parser()`
+يليه `setFeature(feature_external_ges, False)` هو **النمط الآمن الموثق**
+ولم يكن مميزًا بلا تتبع عبارات — قُصص `make_parser` من مجموعة الإطلاق
+دون تضحية بالاستدعاء (نقاط الدخول وقت التحليل هي parse/parseString)،
+مقيسًا وموثقًا كانحراف.
+
+### ب) القواعد الثلاث المنشورة (medium، مرشّحة غير حاجبة بالتصميم)
+
+1. **`xml-external-entity-parser`** (منهجية Bandit B316–B319): عائلة
+   sax/minidom/pulldom القياسية تحل الكيانات الخارجية افتراضيًا — تعرض
+   XXE لـXML غير موثوق. سلاسل dot كاملة + جذور الأسماء المستعارة الموثقة؛
+   الأسماء المجردة المستوردة (parse/parseString المجردة) خارج النطاق
+   (عائلة الاسم العام — انحراف موثق كـB113/torch)؛ ElementTree لا تُعلَّم
+   (لا تجلب كيانات خارجية افتراضيًا — حد موثق).
+2. **`xml-parser-dangerous-settings`** (وثائق lxml API مُتحقق منها):
+   `resolve_entities=True` / `no_network=False` صريحتان على مُنشئ مُحلِّل
+   lxml تعودان إلى حل الكيانات وجلب DTD عبر الشبكة. `huge_tree=True`
+   لا تُعلَّم عمدًا (فجوة مسجّلة أعلاه).
+3. **`untrusted-proxy-header-trust`** (منهجية PortSwigger/OWASP): قراءة
+   `X-Original-URL`/`X-Rewrite-URL` في سياق وصول الترويسات (subscript
+   أو .get على headers/META/environ) — ترويسات توجيه قابلة للتزوير خلف
+   تجاوزات تحكم وصول موثقة. العائلة الواسعة فجوة مسجّلة.
+
+### ج) بوابة FP الإلزامية — مقاسة قبل النشر (قبل ← بعد، مع حكم يدوي على الدلتا)
+
+الأداة: `scripts/measure_74_gate.py` على مسار المنتج نفسه
+(`iter_source_files` + `analyze_file`)، بأساس مثبّت قبل التغيير
+(`git stash` للمحلل) وبصمة SHA-256 لكل (rule, file, line) مرتبة.
+
+| العينة المجمدة | ملفات | نتائج قبل | نتائج بعد | إصابات القواعد الجديدة | حكم الدلتا |
+|---|---|---|---|---|---|
+| المشترك الخمسي (7-E) | 1,870 | 54 | 54 | **0** | لا دلتا — بصمة متطابقة بايت-ببايت لكل المستودعات الخمسة |
+| عينة fp_gate الـ23 (7-H) | 3,943 | 311 | 315 | **4** (كلها `xml-external-entity-parser` في microsoft__markitdown) | **حكم يدوي 4/4 إيجابية مرشّحة حقيقية** — صفر إيجابيات كاذبة |
+
+حكم الدلتا اليدوي (موقعًا بموقع، 2026-11-29):
+- `packages/markitdown/src/markitdown/converters/_epub_converter.py:65`
+  — `minidom.parse(z.open("META-INF/container.xml"))`: تحليل XML من
+  ملف EPUB مرفوع من مستخدم — سطح XXE نموذجي (container.xml). **مرشّح حقيقي**.
+- `_epub_converter.py:71` — `minidom.parse(z.open(opf_path))`: مسار OPF
+  مشتق من XML المرفوع. **مرشّح حقيقي**.
+- `_rss_converter.py:121` و`:151` — `minidom.parse(file_stream)` على
+  تغذيات RSS/XML من المستخدم. **مرشّحان حقيقيان**.
+
+هذا انضباط عينة-ب الموثق في منهجية البوابة نفسها («كل إصابة للقاعدة
+الجديدة تُبلَّغ للحكم اليدوي، ولا شيء يُدمج تلقائيًا») على سابقة
+الحكم اليدوي للدلتا في 7-H. الإجماليات المثبتة الجديدة: **54 (الخمسي)
+و315 (الـ23)** — أساس الموجات التالية. الأدلة:
+`tests/benchmark/results/` — gate74_before_quintet.json, gate74_after_quintet.json, gate74_before_fp23.json, gate74_after_fp23.json.
+
+### د) العقود الذهبية والعداد
+
+- ثلاثة عقود ذهبية 5+5 جديدة (شكلية-مميزة) + حالتان حدّيتان (18: حدود
+  الاسم المستعار لـXXE، 19: حدود قراءة الترويسة مقابل ذكرها) — المشترك
+  الذهبي الآن: **25 قاعدة، 125 TP، 0 FP، 0 FN** (دقة 1.0، استدعاء 1.0)،
+  كتلة measured-json أعيد توليدها وبوابة القياس خضراء.
+- المركبات غير المنفذة (نمط 7-B) للقواعد الثلاث بـ7 مواضع إيجابية و12
+  نفيًا موثقًا، محروسة بـ40 اختبار قبول، والمجموعة تبقى مطابقة بايت-ببايت
+  تحت المسح.
+- **الاختبارات: 966 → 987 أخضر** — عدّاد README مُجبر بوابة الاتساق.

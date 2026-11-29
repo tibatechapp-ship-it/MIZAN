@@ -83,6 +83,15 @@ EXPECT = {
         "wave 7.5 boundaries: the non-handler helper and the fetch it "
         "contains stay silent, the real POST route keyed by its path "
         "parameter fires exactly once (function isolation, 7-H)"),
+    "18_xee_alias_boundary.py": (
+        "xml-external-entity-parser", True,
+        "wave 7.4 completion: the alias-root minidom form is inside the "
+        "measured trigger surface (one finding)"),
+    "19_proxy_header_boundary.py": (
+        "untrusted-proxy-header-trust", True,
+        "wave 7.4 completion: the CGI-style META key is a header READ; "
+        "the canonical Host header and the bare list mention stay "
+        "silent"),
 }
 
 

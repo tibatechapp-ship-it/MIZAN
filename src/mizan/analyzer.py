@@ -62,6 +62,45 @@ fire high; os.environ/os.getenv access stays silent). Mandatory 0-FP
 gate measured before publication: zero new-rule hits across the frozen
 five-repo corpus, 54 total findings unchanged.
 
+v0.17.0-dev — wave 7.4 completion (docs/ROADMAP.md item 7.4): the
+measured gap categories get their narrow high-precision rules behind
+the mandatory measured 0-FP gate. The 7.4 probe (scripts/
+measure_74_gap_probe.py) measured candidate vocabulary across BOTH
+frozen corpora first — the governing doctrine is measure-then-publish:
+  * xml-external-entity-parser (Bandit B316-B319 methodology): the
+    stdlib sax/minidom/pulldom parser family resolves external
+    entities by default — XXE exposure for untrusted XML. Parse-time
+    entry points only: xml.sax.make_parser is out of scope (the
+    documented safe setFeature(feature_external_ges, False) config is
+    indistinguishable without cross-statement tracking — smoke-proven
+    2026-11-29); bare from-imported parse/parseString names are out of
+    scope too (generic-name FP family, same deviation as B113/torch).
+    ElementTree is NOT flagged (no external-entity fetch by default —
+    documented boundary).
+  * xml-parser-dangerous-settings (lxml API docs verified: no_network
+    default True, resolve_entities default moved True -> 'internal'):
+    explicit resolve_entities=True / no_network=False on an lxml
+    parser constructor opts back INTO external entity resolution and
+    network DTD fetch. huge_tree=True is deliberately NOT flagged:
+    the probe measured 2 legitimate benchmark/test uses on the frozen
+    quintet (Scrapling) — named taint-gap, recorded in ROADMAP 7.4.
+  * untrusted-proxy-header-trust (PortSwigger/OWASP methodology):
+    reading X-Original-URL / X-Rewrite-URL in header-access context
+    — spoofable routing headers behind documented access-control
+    bypasses. The broader X-Forwarded-For family measured real
+    legitimate uses (payment_proxy.py et al.) and stays a recorded
+    taint-gap; the request-parameter DoS category needs taint +
+    complexity analysis and is recorded, not faked.
+  Gate result published in MEASUREMENT.md section 11: the quintet
+  sample A stays ZERO new-rule hits with every prior finding
+  fingerprint-identical (54 findings, byte-consistent inventory);
+  the 23-repo sample B produced 4 new-rule hits — every one manually
+  adjudicated BEFORE publication (markitdown: minidom.parse on
+  user-uploaded EPUB container.xml/opf and RSS/XML streams, 4/4
+  true-positive candidates, 0 false positives) — the sample-B
+  adjudicated-delta discipline (7-H precedent), new pinned totals
+  54/315.
+
 v0.15.0-dev — Bandit-parity wave 3 (docs/BANDIT_PARITY.md):
   Adopted through the same measured pipeline (severity/semantics
   verified verbatim from the per-check pages and plugin sources):
@@ -308,6 +347,56 @@ BIDI_CHARS_RE = re.compile("[\u202a-\u202e\u2066-\u2069\u200f]")
 #   builder name as the first argument does not reach the Hub.
 HF_NON_HUB_RECEIVERS = frozenset({"sns", "seaborn"})
 LOCAL_DATASET_BUILDERS = frozenset({"json", "csv", "text", "parquet"})
+
+# -- v0.17.0-dev wave 7.4 completion (docs/ROADMAP.md item 7.4) ------
+
+# Bandit B316-B319 methodology (the deferred XXE family, adopted after
+# the 7.4 probe measured ZERO hits across BOTH frozen FP corpora):
+# stdlib parsers whose external-entity handling is on by default —
+# XXE exposure when fed untrusted XML. Parse-TIME entry points only:
+# xml.sax.make_parser is deliberately out of scope — the documented
+# safe setFeature(feature_external_ges, False) configuration is
+# indistinguishable from the dangerous one without cross-statement
+# tracking (measured deviation, smoke-proven 2026-11-29), and bare
+# from-imported parse/parseString names are out of scope too (generic-
+# name FP family — same deviation as B113/torch). stdlib ElementTree
+# is NOT flagged: it does not fetch external entities by default
+# (documented boundary, docs/ROADMAP.md 7.4). defusedxml is the
+# documented safe alternative for all of them.
+XML_EXTERNAL_ENTITY_CALLS = frozenset({
+    "xml.sax.parse", "xml.sax.parseString",
+    "xml.dom.minidom.parse", "xml.dom.minidom.parseString",
+    "xml.dom.pulldom.parse", "xml.dom.pulldom.parseString",
+})
+XML_EXTERNAL_ENTITY_ALIAS_ATTRS = {
+    "minidom": frozenset({"parse", "parseString"}),
+    "pulldom": frozenset({"parse", "parseString"}),
+    "sax": frozenset({"parse", "parseString"}),
+}
+
+# lxml parser constructors (verified from the lxml API documentation):
+# no_network defaults True and resolve_entities' default moved from
+# True to 'internal' — so an explicit resolve_entities=True or
+# no_network=False opts back INTO external entity resolution and
+# network DTD fetch (XXE/SSRF exposure for untrusted XML).
+# huge_tree=True is deliberately NOT flagged — the 7.4 probe measured
+# 2 legitimate benchmark/test uses on the frozen quintet (named
+# taint-gap in ROADMAP 7.4).
+XML_PARSER_CONSTRUCTORS = frozenset({"XMLParser", "iterparse"})
+
+# PortSwigger/OWASP methodology: X-Original-URL / X-Rewrite-URL are
+# spoofable proxy routing headers — reading them in application code
+# is the documented access-control bypass shape. Header-access
+# context only (headers subscript/.get, CGI-style META/environ keys):
+# a bare mention of the name is NOT flagged (measured scope, and the
+# analyzer's own rule text must never self-fire). The broader
+# X-Forwarded-For family measured real legitimate uses and stays a
+# recorded taint-gap (docs/ROADMAP.md 7.4).
+PROXY_HEADER_TRUST_NAMES = frozenset({"x-original-url", "x-rewrite-url"})
+PROXY_HEADER_META_NAMES = frozenset({
+    "http_x_original_url", "http_x_rewrite_url",
+})
+PROXY_HEADER_META_RECEIVERS = frozenset({"META", "environ"})
 
 
 def _is_placeholder(value: str) -> bool:
@@ -1126,7 +1215,90 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # key sizes below the verified Bandit thresholds.
         self._check_weak_key_size(node)
 
+        # -- v0.17.0-dev wave 7.4 completion (docs/ROADMAP.md 7.4) ----
+
+        # xml-external-entity-parser (Bandit B316-B319 methodology —
+        # the deferred XXE family, adopted after the 7.4 probe measured
+        # ZERO hits across BOTH frozen FP corpora): xml.sax /
+        # xml.dom.minidom / xml.dom.pulldom resolve external entities
+        # by default — XXE exposure for untrusted XML (defusedxml is
+        # the documented safe alternative). ElementTree is deliberately
+        # not flagged: no external-entity fetch by default (documented
+        # boundary).
+        dotted = self._dotted_name(node.func)
+        xml_entity_hit = (
+            dotted is not None and dotted in XML_EXTERNAL_ENTITY_CALLS)
+        if not xml_entity_hit and isinstance(node.func, ast.Attribute):
+            alias_root = self._root_name(node.func.value)
+            if alias_root in XML_EXTERNAL_ENTITY_ALIAS_ATTRS and \
+                    node.func.attr in \
+                    XML_EXTERNAL_ENTITY_ALIAS_ATTRS[alias_root]:
+                xml_entity_hit = True
+        if xml_entity_hit:
+            self.add(
+                node, "xml-external-entity-parser", "medium",
+                "%s resolves external entities by default — XXE "
+                "exposure for untrusted XML (use defusedxml)."
+                % (dotted or node.func.attr)
+            )
+
+        # xml-parser-dangerous-settings (lxml API docs verified):
+        # explicit resolve_entities=True / no_network=False on an lxml
+        # parser constructor opts back INTO external entity resolution
+        # and network DTD fetch. huge_tree=True deliberately not
+        # flagged (measured legitimate uses — named taint-gap, 7.4).
+        if isinstance(node.func, ast.Attribute) and \
+                node.func.attr in XML_PARSER_CONSTRUCTORS:
+            res = self._kwarg(node, "resolve_entities")
+            no_net = self._kwarg(node, "no_network")
+            res_on = isinstance(res, ast.Constant) and res.value is True
+            net_on = isinstance(no_net, ast.Constant) and \
+                no_net.value is False
+            if res_on or net_on:
+                self.add(
+                    node, "xml-parser-dangerous-settings", "medium",
+                    "lxml parser re-enables entity resolution and/or "
+                    "network DTD fetch (resolve_entities=True / "
+                    "no_network=False) — XXE/SSRF exposure for "
+                    "untrusted XML."
+                )
+
+        # untrusted-proxy-header-trust (PortSwigger/OWASP methodology):
+        # X-Original-URL / X-Rewrite-URL read in header-access context
+        # — spoofable routing headers behind documented access-control
+        # bypasses. Measured ZERO on both frozen corpora; the broader
+        # X-Forwarded-For family stays a recorded taint-gap.
+        self._check_proxy_header_trust(node)
+
         self.generic_visit(node)
+
+    def _check_proxy_header_trust(self, node):
+        """.get() form: request.headers.get("X-Original-URL") and the
+        CGI-style environ form. The subscript form lives in
+        visit_Subscript."""
+        if not (isinstance(node.func, ast.Attribute)
+                and node.func.attr == "get"):
+            return
+        base = node.func.value
+        base_attr = base.attr if isinstance(base, ast.Attribute) else None
+        base_name = base.id if isinstance(base, ast.Name) else None
+        arg0 = node.args[0] if node.args else None
+        if not (isinstance(arg0, ast.Constant)
+                and isinstance(arg0.value, str)):
+            return
+        low = arg0.value.lower().strip()
+        header_ctx = base_attr == "headers" or base_name == "headers"
+        meta_ctx = (base_attr in PROXY_HEADER_META_RECEIVERS
+                    or base_name in PROXY_HEADER_META_RECEIVERS)
+        if (header_ctx and low in PROXY_HEADER_TRUST_NAMES) or \
+                (meta_ctx and low in PROXY_HEADER_META_NAMES):
+            self.add(
+                node, "untrusted-proxy-header-trust", "medium",
+                "X-Original-URL / X-Rewrite-URL are spoofable proxy "
+                "routing headers — access-control decisions built on "
+                "them are bypassable (validate against the trusted "
+                "router instead)."
+            )
 
     def visit_Attribute(self, node):
         # ssl-insecure-version (B502/B503-equiv, HIGH/HIGH + MEDIUM/
@@ -1143,6 +1315,32 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 "Weak SSL/TLS protocol version — downgrade and "
                 "decryption exposure (use modern defaults)."
             )
+        self.generic_visit(node)
+
+    def visit_Subscript(self, node):
+        # untrusted-proxy-header-trust subscript form:
+        # request.headers["X-Original-URL"] and the CGI-style
+        # environ/META key. The .get() form lives in
+        # _check_proxy_header_trust (visit_Call).
+        key = node.slice
+        if isinstance(key, ast.Constant) and isinstance(key.value, str):
+            base = node.value
+            base_attr = base.attr if isinstance(base, ast.Attribute) \
+                else None
+            base_name = base.id if isinstance(base, ast.Name) else None
+            low = key.value.lower().strip()
+            header_ctx = base_attr == "headers" or base_name == "headers"
+            meta_ctx = (base_attr in PROXY_HEADER_META_RECEIVERS
+                        or base_name in PROXY_HEADER_META_RECEIVERS)
+            if (header_ctx and low in PROXY_HEADER_TRUST_NAMES) or \
+                    (meta_ctx and low in PROXY_HEADER_META_NAMES):
+                self.add(
+                    node, "untrusted-proxy-header-trust", "medium",
+                    "X-Original-URL / X-Rewrite-URL are spoofable proxy "
+                    "routing headers — access-control decisions built "
+                    "on them are bypassable (validate against the "
+                    "trusted router instead)."
+                )
         self.generic_visit(node)
 
     def visit_Import(self, node):

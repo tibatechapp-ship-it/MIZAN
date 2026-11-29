@@ -111,7 +111,7 @@ recorded decision.
 | B603/B606 (subprocess without shell) | — | — | **rejected** | every subprocess call is not a finding; receiver-blind noise | 2026-11 |
 | B604 (`shell=True` on any function) | — | — | **rejected** | `obj.run(shell=True)` on arbitrary objects is not a shell — MIZAN's `shell-true` is subprocess-rooted (documented deviation, negative-tested) | 2026-11 |
 | B609 (linux wildcard) | — | — | **rejected** | same noise family as B607 (wave-1 rejection) | 2026-11 |
-| B313–B320 (XML/XXE family) | — | — | **deferred** | fires on ALL XML parsing regardless of input trust — needs the v0.15 taint engine for precision; revisit when taint covers file paths | 2026-11 |
+| B313–B320 (XML/XXE family) | xml-external-entity-parser + xml-parser-dangerous-settings | MEDIUM | **partially adopted (7.4 completion)** | the parse-time stdlib family (sax/minidom/pulldom) and the explicit lxml opt-ins (resolve_entities=True / no_network=False) adopted after the 7.4 probe+gate measured the corpus first; the "every use" ElementTree/lxml class stays deferred (needs taint — real validator/converter uses measured in the frozen corpus); make_parser out of scope (safe setFeature indistinguishable) | 2026-11-29 |
 | B505 (weak key sizes) | `weak-crypto-key-size` | high/medium | **adopted** (wave 3, 2026-11-11) | the wave-2 deferred candidate adopted through the measured wave-3 pipeline — see the Wave 3 sections | 2026-11 |
 | B508/B509 (SNMP) | — | — | **deferred** | niche protocol surface; revisit if field demand measured | 2026-11 |
 | B610/B611 (Django ORM raw) | — | — | **deferred** | receiver-based `.extra(`/`.raw(` — needs receiver-type tracking; wave-3 candidate with taint | 2026-11 |

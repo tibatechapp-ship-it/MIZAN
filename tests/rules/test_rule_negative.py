@@ -30,7 +30,9 @@ RULES = [
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
     "unauthorized-object-access-candidate",
-    "unsafe-deserialization", "weak-crypto", "yaml-unsafe-load",
+    "untrusted-proxy-header-trust", "unsafe-deserialization",
+    "weak-crypto", "xml-external-entity-parser",
+    "xml-parser-dangerous-settings", "yaml-unsafe-load",
 ]
 
 

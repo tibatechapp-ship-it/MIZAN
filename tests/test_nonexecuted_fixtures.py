@@ -268,12 +268,140 @@ class AuthzFixtureTests(unittest.TestCase):
         self.assertNotIn(57, lines)
 
 
-class MeasuredGapTests(unittest.TestCase):
-    """Classes the roadmap names for 7.4 that have NO rule today.
+class XmlEntityParsersFixtureTests(unittest.TestCase):
+    """Wave 7.4 completion: the stdlib external-entity parser rule on
+    the non-executed fixture."""
 
-    This test locks the honest gap: when a rule for one of these
-    classes is added later, this test must be consciously updated with
-    the FP-gate story — never silently flipped into claimed coverage.
+    def _xml_entity(self):
+        result = analyze_repository(FIXTURES)
+        return [f for f in result["findings"]
+                if f.get("file") == "xml_entity_parsers.py"
+                and f["rule"] == "xml-external-entity-parser"]
+
+    def test_three_parse_sites_flag_medium(self):
+        hits = self._xml_entity()
+        self.assertEqual(sorted(f["line"] for f in hits), [31, 35, 39])
+        self.assertTrue(all(f["severity"] == "medium" for f in hits))
+
+    def test_defusedxml_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_entity_parsers.py"
+                and f.get("line") == 43]
+        self.assertEqual(hits, [], "defusedxml is the documented safe "
+                        "library and must never fire")
+
+    def test_elementtree_boundary_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_entity_parsers.py"
+                and f.get("line") == 47]
+        self.assertEqual(hits, [], "stdlib ET does not fetch external "
+                        "entities by default — documented boundary")
+
+    def test_safe_sax_configuration_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_entity_parsers.py"
+                and f.get("line") in (51, 52)]
+        self.assertEqual(hits, [], "make_parser + setFeature(...)False "
+                        "is the safe configuration — make_parser is "
+                        "deliberately out of scope")
+
+
+class XmlParserSettingsFixtureTests(unittest.TestCase):
+    """Wave 7.4 completion: the lxml parser dangerous-settings rule."""
+
+    def _settings(self):
+        result = analyze_repository(FIXTURES)
+        return [f for f in result["findings"]
+                if f.get("file") == "xml_parser_settings.py"
+                and f["rule"] == "xml-parser-dangerous-settings"]
+
+    def test_two_explicit_optins_flag_medium(self):
+        hits = self._settings()
+        self.assertEqual(sorted(f["line"] for f in hits), [28, 33])
+        self.assertTrue(all(f["severity"] == "medium" for f in hits))
+
+    def test_defaults_stay_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_parser_settings.py"
+                and f.get("line") == 38]
+        self.assertEqual(hits, [], "no kwargs = documented safe defaults")
+
+    def test_explicit_safe_pattern_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_parser_settings.py"
+                and f.get("line") == 43]
+        self.assertEqual(hits, [], "resolve_entities=False + "
+                        "no_network=True is the measured safe pattern")
+
+    def test_huge_tree_nonpublication_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "xml_parser_settings.py"
+                and f.get("line") == 48]
+        self.assertEqual(hits, [], "huge_tree=True is the measured "
+                        "non-publication (2 legitimate quintet uses) — "
+                        "recorded taint-gap, never fires")
+
+
+class ProxyHeaderTrustFixtureTests(unittest.TestCase):
+    """Wave 7.4 completion: the proxy routing-header rule."""
+
+    def _proxy(self):
+        result = analyze_repository(FIXTURES)
+        return [f for f in result["findings"]
+                if f.get("file") == "proxy_header_trust.py"
+                and f["rule"] == "untrusted-proxy-header-trust"]
+
+    def test_two_header_reads_flag_medium(self):
+        hits = self._proxy()
+        self.assertEqual(sorted(f["line"] for f in hits), [25, 29])
+        self.assertTrue(all(f["severity"] == "medium" for f in hits))
+
+    def test_forwarded_for_family_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "proxy_header_trust.py"
+                and f.get("line") == 33]
+        self.assertEqual(hits, [], "X-Forwarded-For is the recorded "
+                        "taint-gap — legitimate proxy deployments "
+                        "read it")
+
+    def test_bare_mention_is_not_a_read(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "proxy_header_trust.py"
+                and f.get("line") == 36]
+        self.assertEqual(hits, [], "a name in a list literal is not a "
+                        "header READ — measured scope")
+
+    def test_canonical_host_stays_silent(self):
+        result = analyze_repository(FIXTURES)
+        hits = [f for f in result["findings"]
+                if f.get("file") == "proxy_header_trust.py"
+                and f.get("line") == 40]
+        self.assertEqual(hits, [], "Host is the trusted router input — "
+                        "the documented fix shape")
+
+
+class MeasuredGapTests(unittest.TestCase):
+    """Gap-status ledger for the 7.4 categories.
+
+    Updated CONSCIOUSLY at wave 7.4 completion (2026-11-29): the XXE
+    and proxy-header categories got their narrow rules behind the
+    measured FP gate (probe scripts/measure_74_gap_probe.py, gate
+    scripts/measure_74_gate.py, MEASUREMENT.md section 11) — the
+    ledger flipped from "no rule" to "rule + recorded residuals", and
+    the residuals below stay locked: ElementTree/lxml every-use (needs
+    taint), huge_tree=True (2 measured legitimate quintet uses), the
+    broader X-Forwarded-For family (legitimate proxy deployments),
+    and the request-parameter DoS class (needs taint + complexity
+    analysis). The residuals flip only with their own measured gates —
+    never silently into claimed coverage.
     """
 
     def _rule_vocabulary(self):
@@ -283,15 +411,39 @@ class MeasuredGapTests(unittest.TestCase):
         return set(re.findall(
             r'self\.add\(\s*\w+,\s*"([a-z0-9-]+)"', source))
 
-    def test_no_xxe_rule_exists(self):
-        self.assertNotIn("xxe", self._rule_vocabulary())
-        self.assertNotIn("xml-external-entity", self._rule_vocabulary())
+    def test_xxe_narrow_rules_now_exist(self):
+        # flipped consciously at 7.4 completion — the FP-gate story is
+        # MEASUREMENT.md section 11 + scripts/measure_74_gate.py.
+        vocab = self._rule_vocabulary()
+        self.assertIn("xml-external-entity-parser", vocab)
+        self.assertIn("xml-parser-dangerous-settings", vocab)
 
-    def test_no_proxy_header_trust_rule_exists(self):
-        self.assertNotIn("proxy-header-trust", self._rule_vocabulary())
-        self.assertNotIn("forwarded-header-trust", self._rule_vocabulary())
+    def test_proxy_header_rule_now_exists(self):
+        self.assertIn("untrusted-proxy-header-trust",
+                      self._rule_vocabulary())
+
+    def test_residual_elementtree_and_lxml_every_use_stay_unruled(self):
+        # stdlib ElementTree does not fetch external entities by
+        # default (documented boundary); lxml/ET "every use" needs
+        # taint — the frozen corpus measured real validator/converter
+        # uses (anthropics__skills, markitdown). No rule until taint.
+        self.assertNotIn("xml-every-use", self._rule_vocabulary())
+
+    def test_residual_huge_tree_stays_unruled(self):
+        # 2 measured legitimate uses on the frozen quintet (Scrapling
+        # benchmarks + tests). No rule until taint/context.
+        self.assertNotIn("huge-tree", self._rule_vocabulary())
+
+    def test_residual_forwarded_family_stays_unruled(self):
+        # measured legitimate uses: usestrix__strix payment_proxy.py,
+        # abi__screenshot-to-code store.py. No rule until decision
+        # context / taint.
+        self.assertNotIn("forwarded-header-trust",
+                         self._rule_vocabulary())
 
     def test_no_request_parameter_dos_rule_exists(self):
+        # the quadratic request-param class needs taint + complexity
+        # analysis — recorded, not faked (ROADMAP 7.4).
         self.assertNotIn("request-parameter-dos", self._rule_vocabulary())
         self.assertNotIn("quadratic-processing", self._rule_vocabulary())
 

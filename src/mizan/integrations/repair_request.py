@@ -101,12 +101,25 @@ RULE_GUIDANCE: dict[str, str] = {
     "torch-unsafe-load": (
         "use weights_only=True or a safetensors loader"
     ),
+    "untrusted-proxy-header-trust": (
+        "do not build access-control decisions on spoofable proxy "
+        "routing headers (X-Original-URL/X-Rewrite-URL); use the "
+        "trusted router's canonical URL"
+    ),
     "unsafe-deserialization": (
         "replace pickle-style loads with a data format that cannot "
         "execute code"
     ),
     "weak-crypto": (
         "move to a modern primitive (SHA-256+, no ECB, no MD5/SHA1)"
+    ),
+    "xml-external-entity-parser": (
+        "parse untrusted XML with defusedxml or disable external "
+        "entity resolution"
+    ),
+    "xml-parser-dangerous-settings": (
+        "keep resolve_entities='internal' (default) and "
+        "no_network=True (default) for untrusted XML"
     ),
     "yaml-unsafe-load": (
         "use yaml.safe_load instead of yaml.unsafe_load/load"
