@@ -31,6 +31,37 @@ their own notice next to the files.
   terms; redistribution of the corpus itself is governed by those terms,
   not by this repository's license.
 
+## MITRE ATT&CK® — wave 7-J-2 (2026-11-29)
+
+- Source: https://github.com/mitre-attack/attack-stix-data — PINNED to
+  tag `v20.1`, file
+  https://github.com/mitre-attack/attack-stix-data/blob/v20.1/enterprise-attack/enterprise-attack-20.1.json
+  (55,277,605 bytes, 26,699 STIX objects, SHA-256
+  `539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5`,
+  measured live twice).
+- What was consumed: technique metadata for the 8 techniques referenced
+  by the categorical mapping layer (`src/mizan/attack_ref.py` — id,
+  name, tactics, URL) and a display-only mapping of MIZAN security
+  rules to those techniques
+  (`docs/MEASUREMENT.md` §13, note
+  `docs/security/notes/2026-11-29_7j2_attack_ref.md`, reproduction:
+  `scripts/measure_7j2_attack_snapshot.py`). The upstream bundle is NOT
+  vendored; only the 8 technique records are embedded in the module.
+- License reproduced per the license's own condition ("you reproduce
+  MITRE's copyright designation and this license in any such copy"):
+
+  > The MITRE Corporation (MITRE) hereby grants you a non-exclusive,
+  > royalty-free license to use ATT&CK® for research, development, and
+  > commercial purposes. Any copy you make for such purposes is
+  > authorized provided that you reproduce MITRE's copyright designation
+  > and this license in any such copy.
+  >
+  > "© 2026 The MITRE Corporation. This work is reproduced and
+  > distributed with the permission of The MITRE Corporation."
+
+  MITRE's disclaimers (AS-IS basis, no warranty, ATT&CK does not
+  enumerate all possibilities) apply to this embedded metadata.
+
 ## Other measured upstream sources (no content ingested)
 
 - CISA KEV — CC0 1.0 (LICENSE fetched live 2026-11-29): consumed live at

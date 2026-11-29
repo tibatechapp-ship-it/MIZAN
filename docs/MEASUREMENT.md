@@ -505,3 +505,44 @@ NOTICE.md الجذري؛ المذكرة: `docs/security/notes/2026-11-29_7k_arvo
 المرآة 1,358 ⊂ الرسمي 4,993 — **تغطية المرآة للرسمي 0.272، وتغطية الرسمي
 للمرآة 1.000**: المرآة مجموعة جزئية قديمة حرفيًا؛ لا قيمة فريدة في كتلة
 ARVO، وقناة المصدر الرسمي تعلوها كليًا.
+
+## 13) الموجة 7-J-2 — مرجع ATT&CK التصنيفي فوق النتائج، لقطة مثبتة بالأدلة (2026-11-29)
+
+طبقة عرض مرجعية بلا أي قاعدة جديدة (بوابة FP باقية — بصمات الكشف المجمّدة
+محروسة باختباراتها ضمن المجموعة الخضراء). المصدر: `mitre-attack/attack-stix-data`
+علامة **v20.1**، ملف Enterprise بحجم 55,277,605 بايت و**26,699** كائنًا،
+SHA-256 `539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5`
+مقاس حيًا مرتين متطابقتين (`scripts/measure_7j2_attack_snapshot.py`؛
+المذكرة: `docs/security/notes/2026-11-29_7j2_attack_ref.md`؛ الوحدة:
+`src/mizan/attack_ref.py`؛ الإسناد: NOTICE.md الجذري بنص رخصة MITRE وفق شرطها).
+
+### أ) السطح المقاس
+
+| المقاس | القيمة |
+|---|---|
+| قواعد النطاق | 34 = 32 (سجل المكون الأمني) + 2 (مُصدَرتان من المحلل — 7-G و7.5) |
+| مربوطة بتقنية / مسجلة بلا تقنية | **31 / 3** (بسبب صريح لكل حالة: robustness، race محلي، سلامة قراءة الكود) |
+| التقنيات المستخدمة | 8 (T1059, T1059.004, T1190, T1552.001, T1110.002, T1557, T1040, T1195.002) — كلها موجودة بالاسم/التكتيك/الرابط في اللقطة بلا انحراف |
+| provenance | كل سجل يحمل `source + license + fetched_at` حرفيًا |
+
+### ب) التوزيع المقاس
+
+| التقنية | القواعد |
+|---|---|
+| T1190 Exploit Public-Facing Application | 17 (sql-injection, request-to-sql, path-traversal, unsafe-deserialization, yaml-unsafe-load, tarfile-extractall, jinja2-autoescape-false, django-mark-safe, xml-external-entity-parser, xml-parser-dangerous-settings, untrusted-proxy-header-trust, unauthorized-object-access-candidate, flask-debug-enabled, torch-unsafe-load, hf-trust-remote-code, ai-dangerous-deserialization, hardcoded-bind-all-interfaces بتحفظ exposure-enabling) |
+| T1059 Command and Scripting Interpreter | 4 (dynamic-execution, process-execution, paramiko-exec-command, input-to-subprocess) |
+| T1557 Adversary-in-the-Middle | 3 (ssl-unverified-context, tls-verification-disabled, ssl-insecure-version) |
+| T1040 Network Sniffing | 2 (telnetlib-import, ftplib-import) |
+| T1110.002 Password Cracking | 2 (weak-crypto, weak-crypto-key-size) |
+| T1552.001 Credentials In Files | 1 (hardcoded-secret-candidate) |
+| T1059.004 Unix Shell | 1 (shell-true) |
+| T1195.002 Compromise Software Supply Chain | 1 (hf-unpinned-download) |
+| بلا تقنية — مسجل | 3 (request-without-timeout, hardcoded-tmp-path, bidi-override-chars) |
+
+### ج) العقد الحروس
+
+الإثراء **إضافي فقط** (`attach_attack_reference`) — الأصل لا يُمس (اختبار
+عدم التعديل)، وأي rule_id غير معروف يُعرض `mapped: false` بلا تقنية مُخترَعة؛
+18 اختبارًا جديدًا (992 → 1010 أخضر + 152 subtest)، وعدّاد README المُلزام
+مُحدّث. العرض فقط: لا قرارات حجب، لا ادعاء امتثال، ولا بوابات FP جديدة —
+والدمج في مخرجات المسح خطوة تالية مسجلة خلف قبولية شكلها.
