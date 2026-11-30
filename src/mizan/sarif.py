@@ -76,6 +76,27 @@ def build_sarif(scan_result):
             },
         })
 
+    # P0 truthfulness (2026-11-30): the SARIF document alone must never
+    # read as a clean scan when the scan was INCOMPLETE. The run carries
+    # its state explicitly in run-level properties (schema-valid SARIF
+    # PropertyBag); a consumer that only counts results still sees the
+    # real verification story in the same document.
+    incomplete_sources = []
+    if scan_result.get("osv_errors"):
+        incomplete_sources.append("osv")
+    if scan_result.get("osv_unchecked"):
+        incomplete_sources.append("osv-offline")
+    if scan_result.get("unresolved_dependencies"):
+        incomplete_sources.append("deps-unresolved")
+    run_properties = {
+        "scan_state": "incomplete" if incomplete_sources else "completed",
+        "incomplete_sources": incomplete_sources,
+        "osv_error_count": len(scan_result.get("osv_errors") or []),
+        "osv_unchecked_count": len(scan_result.get("osv_unchecked") or []),
+        "unresolved_dependency_count": len(
+            scan_result.get("unresolved_dependencies") or []),
+    }
+
     document = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": SARIF_VERSION,
@@ -88,6 +109,7 @@ def build_sarif(scan_result):
                     "rules": list(rules.values()),
                 }
             },
+            "properties": run_properties,
             "results": results,
         }],
     }

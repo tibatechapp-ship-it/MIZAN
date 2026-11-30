@@ -114,6 +114,49 @@ def save_or_print(content, output=None):
         print(content)
 
 
+def _collect_incomplete_sources(result):
+    """Single source of truth for RW-202 incomplete-source detection.
+
+    Consumed by `scan` and `full-scan` — with and without --gate — so
+    the exit contract cannot drift between the paths. Handles both
+    result shapes: full-scan nests the dependency and analysis sections
+    (``dependencies``, ``analysis``) while single-scan results carry the
+    same keys at the top level. Returns named sources: scanner names,
+    ``osv``, ``osv-offline``, ``deps-unresolved``, ``go-sum-candidates``,
+    ``custom-rules`` — any non-empty list forces the ``incomplete``
+    decision (exit 2), never a silent clean pass.
+    """
+    incomplete = [
+        str(s) for s in (result.get("scanners_failed") or [])
+    ]
+    deps = result.get("dependencies")
+    deps = deps if isinstance(deps, dict) else result
+    analysis = result.get("analysis")
+    analysis = analysis if isinstance(analysis, dict) else result
+    # RW-203: a failed OSV verification is NOT a clean result.
+    if deps.get("osv_errors"):
+        incomplete.append("osv")
+    # RW-203: an offline cache miss means the dependency was never
+    # checked — never "checked, clean".
+    if deps.get("osv_unchecked"):
+        incomplete.append("osv-offline")
+    # Wave 7-A (item 7.3): dependencies MIZAN could not resolve to an
+    # exact version were never OSV-checked — the gate must not certify
+    # a clean pass over an unchecked set.
+    if deps.get("unresolved_dependencies"):
+        incomplete.append("deps-unresolved")
+    # Wave 7-A (item 7.1): go.sum candidate versions are recorded
+    # inventory, deliberately not OSV-checked — an honest gate refuses
+    # to certify them as checked.
+    if deps.get("go_sum_candidates"):
+        incomplete.append("go-sum-candidates")
+    # v0.11.0: broken .mizan/rules.json = unenforced policies — a
+    # partial scan of the repo's own rules must fail loud.
+    if analysis.get("custom_rules_errors"):
+        incomplete.append("custom-rules")
+    return incomplete
+
+
 def main(argv=None):
     """Parse arguments and dispatch the requested MIZAN subcommand.
 
@@ -835,17 +878,11 @@ def main(argv=None):
                     severities = list(validate_blocking(severities))
                 except ValueError as exc:
                     parser.error(str(exc))
-                # RW-202/203: dependency verification that could not complete
-                # (OSV outage or offline cache miss) is not a clean result.
-                incomplete = []
-                if result.get("osv_errors"):
-                    incomplete.append("osv")
-                if result.get("osv_unchecked"):
-                    incomplete.append("osv-offline")
-                # v0.11.0: a policies file that could not be loaded is a
-                # partial scan of the repo's own rules — fail loud.
-                if result.get("custom_rules_errors"):
-                    incomplete.append("custom-rules")
+                # RW-202/203 + P0 unification (2026-11-30): ONE collector
+                # decides the incomplete sources for every gated path —
+                # OSV failures, offline cache misses, unresolved versions
+                # and unloadable policies are never a clean result.
+                incomplete = _collect_incomplete_sources(result)
                 result["gate"] = apply_gate(
                     result.get("findings", []),
                     blocking=severities,
@@ -867,11 +904,10 @@ def main(argv=None):
                 if decision == "incomplete":
                     return 2
                 return 0
-            # Exit contract without --gate: unloadable custom policies make
-            # the scan incomplete — never a silent clean pass.
-            if result.get("custom_rules_errors"):
-                return 2
-            return 0
+            # Exit contract without --gate: any unverifiable source (unloadable
+            # custom policies, OSV failures, offline misses) makes the scan
+            # incomplete — never a silent clean pass.
+            return 2 if _collect_incomplete_sources(result) else 0
 
         elif args.command == "scan-remote":
             # P1.3 field-measurement path: GitHub Tarball API + strict safe
@@ -951,29 +987,10 @@ def main(argv=None):
                 # RW-202: a PARTIAL scan must never certify a clean pass —
                 # failed scanners and unverifiable OSV deps force the
                 # "incomplete" decision (exit 2), still overridden by real
-                # blocking findings (exit 1).
-                incomplete = list(result.get("scanners_failed") or [])
-                deps = result.get("dependencies") or {}
-                if deps.get("osv_errors"):
-                    incomplete.append("osv")
-                if deps.get("osv_unchecked"):
-                    incomplete.append("osv-offline")
-                # Wave 7-A (item 7.3): dependencies MIZAN could not resolve
-                # to an exact version were never OSV-checked — the gate
-                # must not certify a clean pass over an unchecked set.
-                if deps.get("unresolved_dependencies"):
-                    incomplete.append("deps-unresolved")
-                # Wave 7-A (item 7.1): go.sum candidate versions are
-                # recorded inventory, deliberately not OSV-checked — an
-                # honest gate refuses to certify them as checked.
-                if deps.get("go_sum_candidates"):
-                    incomplete.append("go-sum-candidates")
-                # v0.11.0: broken .mizan/rules.json = unenforced policies →
-                # the gate may not certify a clean pass (same doctrine as
-                # osv_errors / scanners_failed).
-                analysis = result.get("analysis") or {}
-                if analysis.get("custom_rules_errors"):
-                    incomplete.append("custom-rules")
+                # blocking findings (exit 1). P0 unification (2026-11-30):
+                # the incomplete sources come from the SAME collector the
+                # `scan` path uses — the contract cannot drift.
+                incomplete = _collect_incomplete_sources(result)
                 result["gate"] = apply_gate(
                     collect_findings(result),
                     blocking=severities,
@@ -996,22 +1013,9 @@ def main(argv=None):
             # a scanner failed, OSV verification was impossible, or custom
             # policies could not load. This holds WITHOUT --gate too: a
             # report-only run must never present a happy exit 0 for an
-            # incomplete scan ("never a silent clean pass").
-            incomplete_sources = list(result.get("scanners_failed") or [])
-            deps = result.get("dependencies") or {}
-            if deps.get("osv_errors"):
-                incomplete_sources.append("osv")
-            if deps.get("osv_unchecked"):
-                incomplete_sources.append("osv-offline")
-            # Wave 7-A (item 7.3): unresolved dependencies = unchecked set.
-            if deps.get("unresolved_dependencies"):
-                incomplete_sources.append("deps-unresolved")
-            # Wave 7-A (item 7.1): go.sum candidates = recorded, unchecked.
-            if deps.get("go_sum_candidates"):
-                incomplete_sources.append("go-sum-candidates")
-            analysis = result.get("analysis") or {}
-            if analysis.get("custom_rules_errors"):
-                incomplete_sources.append("custom-rules")
+            # incomplete scan ("never a silent clean pass"). P0
+            # unification: same collector as the gated paths.
+            incomplete_sources = _collect_incomplete_sources(result)
             if incomplete_sources:
                 return 2
             return 0

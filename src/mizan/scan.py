@@ -125,4 +125,25 @@ def main(argv=None):
     else:
         print(content)
 
-    return 1 if result["findings"] else 0
+    # P0 exit contract (2026-11-30, aligned with the action.yml contract
+    # text at "Run MIZAN vuln-scan"): exit 0 must mean the scan COMPLETED
+    # — every declared dependency was actually verified against OSV.
+    #   0 = completed: no findings AND nothing left unverifiable
+    #   1 = findings present (real findings override incompleteness —
+    #       the same doctrine as the full-scan gate; the incomplete
+    #       sources still travel in the JSON and in the SARIF run
+    #       properties, so "1" never hides a partial verification)
+    #   2 = incomplete: osv_errors (RW-203 verification failed),
+    #       osv_unchecked (offline cache miss), or unresolved_dependencies
+    #       (Wave 7-A: no exact version) — a partial verification is
+    #       NEVER a clean pass.
+    incomplete_sources = []
+    if result["osv_errors"]:
+        incomplete_sources.append("osv")
+    if result["osv_unchecked"]:
+        incomplete_sources.append("osv-offline")
+    if result["unresolved_dependencies"]:
+        incomplete_sources.append("deps-unresolved")
+    if result["findings"]:
+        return 1
+    return 2 if incomplete_sources else 0

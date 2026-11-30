@@ -123,6 +123,11 @@ jobs:
       - name: Comment on PR
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # P0/R7 hardening (2026-11-30): expression values travel through
+          # env vars, never through the script text — defense in depth
+          # even though both values are runner-controlled here.
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_REPO: ${{ github.repository }}
         run: |
           # --repo is REQUIRED: this job intentionally has no checkout,
           # so gh cannot infer the repository from a git remote.
@@ -131,8 +136,8 @@ jobs:
           if [ ! -f mizan_report.md ]; then
             echo "⚠️ **MIZAN**: تعذّر إنتاج التقرير — راجع سجلات الـ run." > mizan_report.md
           fi
-          gh pr comment "${{ github.event.pull_request.number }}" \
-            --repo "${{ github.repository }}" \
+          gh pr comment "$PR_NUMBER" \
+            --repo "$PR_REPO" \
             --body-file mizan_report.md
 
   # ---------------------------------------------------------------------------
@@ -185,19 +190,46 @@ jobs:
 
       - name: GitGuardian Secret Scan (trusted context)
         if: always()
-        # v0.12.1: continue-on-error removed — the script already skips
-        # cleanly when the key is absent; infrastructure failures (pip,
-        # ggshield install) must now be visible instead of swallowed.
+        # P0 fail-open fix (2026-11-30): the previous `|| true` turned
+        # "secrets FOUND" (ggshield exit 1) into a green job AND dropped
+        # the results file — the exact fail-open class this workflow
+        # exists to prevent. Now the ggshield contract is honored
+        # explicitly: 0 = verified clean, 1 = secrets found (results
+        # uploaded, job FAILS), >= 2 = execution error (job FAILS —
+        # a scan failure is never a clean result).
         env:
           GITGUARDIAN_API_KEY: ${{ secrets.GITGUARDIAN_API_KEY }}
         run: |
           if [ -z "$GITGUARDIAN_API_KEY" ]; then
             echo "GITGUARDIAN_API_KEY not configured; skipping GitGuardian scan."
-          else
-            pip install "ggshield==1.57.0"
-            ggshield secret scan repo --json --output ggshield-results.json || true
-            echo "GitGuardian scan completed. Results: ggshield-results.json"
+            exit 0
           fi
+          pip install "ggshield==1.57.0"
+          set +e
+          ggshield secret scan repo --json --output ggshield-results.json
+          GG_RC=$?
+          set -e
+          if [ "$GG_RC" -eq 1 ]; then
+            echo "::error::GitGuardian FOUND committed secrets (exit 1). The full results are in the ggshield-results artifact — remediate before merging."
+            exit 1
+          fi
+          if [ "$GG_RC" -ge 2 ]; then
+            echo "::error::GitGuardian scan FAILED (exit $GG_RC) — this is a scan failure, not 'no secrets found'."
+            exit 1
+          fi
+          echo "GitGuardian scan completed: no secrets found (verified clean)."
+
+      - name: Upload GitGuardian results (on findings)
+        # P0 (2026-11-30): the results file was previously written and
+        # never surfaced. With `always()` it uploads on findings AND on
+        # execution errors, so the evidence always outlives the job.
+        if: always() && hashFiles('ggshield-results.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ggshield-results
+          path: ggshield-results.json
+          retention-days: 7
+          if-no-files-found: ignore
 
       - name: Send Email Report (trusted context)
         if: always()
