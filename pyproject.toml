@@ -10,7 +10,12 @@ requires-python = ">=3.11"
 # SEC-06: version is derived from src/mizan/_version.py — single source of truth.
 dynamic = ["version"]
 dependencies = [
-    "PyYAML>=6.0.4",
+    # P0 (2026-11-30): pinned exactly per the project's own verifiable-
+    # dependency doctrine (wave 7.x: lockfiles first, exact versions; the
+    # self-test extra is exactly pinned too). A range declaration can
+    # never be OSV-verified — the vuln-scan exit contract now refuses to
+    # certify it clean, and the repo's own Security Scan job surfaced it.
+    "PyYAML==6.0.4",
 ]
 license = "MIT"
 authors = [{name = "MIZAN Security Contributors"}]
