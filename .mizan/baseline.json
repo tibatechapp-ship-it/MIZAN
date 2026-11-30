@@ -3,27 +3,51 @@
   "fingerprint_scheme": "content-anchored",
   "tool": "MIZAN Security",
   "version": "0.17.0-dev",
-  "created_at": "2026-11-26T15:50:50Z",
-  "count": 42,
-  "note": "Accepted self-scan suppressions (live-audit wave 5 regen, 2026-11-26): content-anchored fingerprints (F-03) — code findings anchor on the offending line's TEXT, so pure line shifts no longer re-fire suppressed findings; the text itself changing re-fires honestly. The four live reproductions of the line-anchored fragility (audit insert-shift, wave-3 insert re-fire, wave-3 regen off-by-one, wave-4 insert re-fire) are the measured case this scheme closes. Line-0 findings and unreadable files degrade to the historical line-anchored formula. Consciously accepted NEW entry: doc-needs-review on docs/DEV_PLAN_V0150.md:80 (info) — the wave-5 gate.py/cli.py changes post-date the plan doc's last update; the plan-doc refresh is a separate docs task, not silently swallowed. 40 other entries are the same findings re-keyed under the content-anchored formula.",
+  "created_at": "2026-11-30T10:21:20Z",
+  "count": 45,
+  "note": "",
   "fingerprints": {
+    "464009660c498608": {
+      "rule": "hardcoded-tmp-path",
+      "file": "scripts/measure_7h_crossflow.py",
+      "line": 28,
+      "severity": "low"
+    },
+    "272f68fec1fb51f6": {
+      "rule": "hardcoded-tmp-path",
+      "file": "scripts/measure_7i_dataset_inventory.py",
+      "line": 35,
+      "severity": "low"
+    },
     "a7504032870ed57a": {
       "rule": "hardcoded-bind-all-interfaces",
       "file": "src/mizan/analyzer.py",
-      "line": 200,
+      "line": 267,
       "severity": "medium"
     },
     "f03c196057cba908": {
       "rule": "hardcoded-tmp-path",
       "file": "src/mizan/analyzer.py",
-      "line": 1256,
+      "line": 1500,
       "severity": "low"
     },
     "9a14bc47ca402a50": {
       "rule": "hardcoded-tmp-path",
       "file": "src/mizan/analyzer.py",
-      "line": 1257,
+      "line": 1501,
       "severity": "low"
+    },
+    "4612a13753960cd2": {
+      "rule": "security-component-changed",
+      "file": "docs/security/RESEARCH_COMPETITIVE_PLAN_2026-11-29.md",
+      "line": 0,
+      "severity": "medium"
+    },
+    "0dad87172000e011": {
+      "rule": "security-component-changed",
+      "file": "docs/security/notes/2026-11-30_7j4_atlas_ref.md",
+      "line": 0,
+      "severity": "medium"
     },
     "844d491819a6e263": {
       "rule": "doc-missing-docstring",
@@ -121,12 +145,6 @@
       "line": 61,
       "severity": "info"
     },
-    "71fc4938f1bda9ed": {
-      "rule": "doc-needs-review",
-      "file": "docs/DEV_PLAN_V0150.md",
-      "line": 80,
-      "severity": "info"
-    },
     "dd158aa523a7aa35": {
       "rule": "doc-orphan-code",
       "file": "eslint.config.js",
@@ -217,15 +235,15 @@
       "line": 0,
       "severity": "info"
     },
-    "a871130cea75a3e3": {
+    "86ce009843163e87": {
       "rule": "doc-orphan-code",
-      "file": "src/mizan/ledger.py",
+      "file": "src/mizan/intel_verify.py",
       "line": 0,
       "severity": "info"
     },
-    "ed097de9acc11566": {
+    "a871130cea75a3e3": {
       "rule": "doc-orphan-code",
-      "file": "src/mizan/plugins.py",
+      "file": "src/mizan/ledger.py",
       "line": 0,
       "severity": "info"
     },
@@ -241,16 +259,16 @@
       "line": 0,
       "severity": "info"
     },
-    "22308d8e45f19c14": {
+    "561fe468fc479bb3": {
       "rule": "doc-orphan-code",
-      "file": "src/mizan/report/cli.py",
+      "file": "src/mizan/repo_health.py",
       "line": 0,
       "severity": "info"
     },
     "70ee4b631b43ad33": {
       "rule": "doc-stale-reference",
       "file": "CHANGELOG.md",
-      "line": 165,
+      "line": 258,
       "severity": "medium"
     },
     "ef94c868d4f66627": {

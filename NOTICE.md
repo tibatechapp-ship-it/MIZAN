@@ -89,6 +89,36 @@ their own notice next to the files.
   #23-1207". MITRE's disclaimers (AS-IS basis; D3FEND does not
   enumerate all possibilities) apply to this embedded metadata.
 
+## MITRE ATLAS (wave 7-J-4, measured 2026-11-30)
+
+- Source: https://atlas.mitre.org — data repository mitre-atlas/atlas-data,
+  PINNED to release **v2026.11** (published 2026-11-27): the official
+  STIX bundle
+  https://github.com/mitre-atlas/atlas-data/releases/download/v2026.11/stix-atlas.json
+  (1,732,828 bytes, 2,030 STIX objects, SHA-256
+  `ca6374bf2872b9869239bb6d0b75090d0cdd5e76dfb11338cab12523d86af3e4`),
+  measured live twice on 2026-11-30.
+- License gate measured BEFORE ingestion (the wave's recorded acceptance
+  criterion): the LICENSE files of the four ATLAS component repositories —
+  atlas-data, atlas-navigator-data, atlas-website, ai-risk-database —
+  each state Apache-2.0 verbatim ("Licensed under the Apache License,
+  Version 2.0"; "Copyright 2021-2026 MITRE"), turning the earlier
+  website-footer-only yellow verdict into green-with-attribution.
+- What was consumed: technique and mitigation metadata for THREE official
+  ATLAS techniques (AML.T0010.003, AML.T0011.000, AML.T0012) and the 13
+  official mitigations resolved from the bundle's own `mitigates`
+  relationships, embedded as display reference records in
+  `src/mizan/atlas_ref.py` (note
+  `docs/security/notes/2026-11-30_7j4_atlas_ref.md`; reproduction
+  `scripts/measure_7j4_atlas_snapshot.py`). The upstream bundle is NOT
+  vendored.
+- ATT&CK® content inside ATLAS artifacts remains governed by the ATT&CK
+  Terms of Use with attribution (see the MITRE ATT&CK section above).
+- The Apache-2.0 license text requirement (license reproduction) is
+  satisfied by this NOTICE.md section plus the license text at
+  http://www.apache.org/licenses/LICENSE-2.0; MITRE's disclaimers (AS-IS
+  basis) apply to this embedded metadata.
+
 ## Other measured upstream sources (no content ingested)
 
 - CISA KEV — CC0 1.0 (LICENSE fetched live 2026-11-29): consumed live at
