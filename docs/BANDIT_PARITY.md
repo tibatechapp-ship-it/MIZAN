@@ -355,3 +355,13 @@ losing sovereignty over MIZAN's own rule set.
   parity session re-verifies per-check semantics.
 - This document records what was measured and decided; it does not certify
   MIZAN as equivalent to Bandit in coverage.
+
+---
+
+**إضافة مراجعة مؤرَّخة 2026-12-01 (الموجة W-1)**: موجة W-1 أضافت استبعادات
+نية القاعدة الموثقة في المحرك (النثر التعليقي للقيمة السرية، شكل المعرِّف،
+رموز الأقواس الزاوية، ربط المعرفات/الثوابت في sql، شكل ثوابت كشف bidi،
+وأسطح .d.ts وstatic/assets وe2e وconftest.py) — القياس الكامل والإعادة
+إلى الشكل في docs/MEASUREMENT.md §17. عيّنات التكافؤ ومحارف كل فحص في
+هذا المستند لم تُمَس، وتكافؤ Bandit لا يتأثر باستبعادات FP-intent داخل
+القواعد نفسها؛ المجموعة المقاسة على الشجرة بعد الموجة: 1111 خضراء.

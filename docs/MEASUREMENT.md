@@ -670,3 +670,78 @@ sha256 `bf7d92bd45225e96…`).
 
 25 اختبارًا جديدًا بنمط TestCase في `tests/test_p1_gate.py` (1044 → **1069
 أخضر** + 152 subtest، العدّادان متطابقان، عدّاد README المُلزام مُحدّث).
+
+## 17) الموجة W-1 — إغلاق فئات الدقة الأربع المقاسة في المحرك (2026-12-01)
+
+الموجه التنفيذي: «اكمل ورفع جيت هوب اولا باول وقم بمراجعة الأخطاء والضعف
+بعد التقيم ومعالجه مباشره». الفئات الأربع المقاسة في §16 (72 موقع FP على
+العينة المجمّدة) نُفِّذت في المحرك كاستبعادات نية القاعدة الموثقة —
+القاعدة الحاكمة بقيت حرفيًا: لا قواعد جديدة ولا رفع شدة.
+
+### أ) الاستبعادات المنفَّذة في المحرك
+
+| الفئة المقاسة (§16) | الاستبعاد الموثق | الأشكال المقاسة |
+|---|---|---|
+| hardcoded-secret-candidate — رموز قوالب المُرمِّزات | قيمة محاطة بأقواس زاوية في `_is_placeholder` | `<\|image_pad\|>`، `<image_soft_token>` |
+| hardcoded-secret-candidate — نصوص مساعدة | `SECRET_PROSE_RE` على القيمة | «YOUR API KEY»، «your-key» |
+| hardcoded-secret-candidate — اسم متغير بيئة | `IDENTIFIER_VALUE_RE` (ALL_CAPS بشرطات سفلية) | FCC_DSH_DESKTOP_API_KEY |
+| hardcoded-secret-candidate — نثر تعليقي | `_line_carries_placeholder_marker`: الجزء التعليقي فقط بعد `#` | codex.py:374 «# placeholder; …» |
+| sql-injection — ربط معرفات/ثوابت | `_binop_is_constant_bound_sql` + `_is_placeholder_slot` (join مولدات فتحات ربط) + `_fstring_is_pragma` | «CREATE TABLE …» + أعمدة، «SELECT * FROM code_sessions» + where، «PRAGMA user_version={n}» |
+| bidi-override-chars — ثوابت كشف | `_is_bidi_detection_shape`: صنف محرف regex يعدّد المدى، أو اسم ثابت يعلن نية الكشف | helpers.ts:276، posting_guard.py:73/:74 |
+| dynamic-execution — أصل JS مدمج | شجرة `static/assets/` لأصول الـJS المدمجة في `EXCLUDE_GLOBS` | index-B1JzV4Vu.js:452 |
+| سطح — ملفات إعلان النوع | `*.d.ts` في `EXCLUDE_GLOBS` | claude-code.d.ts:22774 |
+| سطح — ملفات اختبار | `e2e` في `IGNORED_DIRS` + `conftest.py` و`*/e2e/*` في `EXCLUDE_GLOBS` | e2e/conftest.py:69/:258 |
+
+**حد العقيدة المقاس — القمع في نطاق التعليق فقط**: النثر التعليقي يُفحص
+في الجزء التعليقي بعد `#` وحده؛ كلمة علامة داخل المفتاح أو القيمة تبقى
+تُطلق. عقد FP10 الموثق (في `tests/rules/test_documented_fp_status.py` —
+`FAKE_SAMPLE = "api_key = 'sk-abc123deadbeef'"` يجب أن يُطلق) بقي أخضر،
+والمحاولة الأولى بنطاق السطر كاملًا خضّلت هذا العقد فشلًا مسمّى عند
+التنفيذ فصُحِّح النطاق إلى التعليق فقط — العقد المكتوبة تُمسك الانزلاق
+أولًا، والقياس أسمى التصميم. القيم المُعاملة كمعاملات ربط، والمتلوثة
+بالطلب (عبر قاعدة request-to-sql)، والأشكال المجهولة، وأشكال
+التنفيذ-الديناميكي الحقيقية كلها تبقى تُطلق كما هي.
+
+### ب) القياس قبل/بعد على العينة المجمّدة (بروتوكول §16 نفسه)
+
+السطح الحالي: **315 → 243 موقعًا** (دلتا 72 بالضبط = مجموع الفئات)،
+**FP الإجمالي 72 → 0**، ومعدل FP لكل قاعدة **0.0 لكل قاعدة** (معيار
+الموجة W-1: أقل من 10%). خط الأساس المثبّت لم يُمَس: 423 موقعًا / 321 FP
+بنفس الأرقام. المجموعات الذهبية كاملة (125 موجبًا / 125، صفر إصابة
+خاسرة على الخمسي والـ23).
+
+**الحلقة الحاكمة في العقد**: قائمة `ENGINE_CLOSED_W1` (72 موقعًا،
+مفاتيحها: قاعدة/مستودع/ملف/سطر، مستخرجة قياسيًا من تشغيل part B على
+المحرك الأب `dbde3ef`) مزروعة في `scripts/measure_p1_gate.py` مع تأكيد
+غياب فاشل بصوت عالٍ في part D — أي موقع من الـ72 يعود للإطلاق يعني
+انكسار استبعاد أو انجراف عينة، ويُفشل التشغيل مسمّى (العقيدة نفسها التي
+تحرس الـoverrides). الـoverride الموقعي `Alishahryar1__free-claude-code#cur#18`
+أُزيل لأن الإغلاق المحركي أحل محله؛ و`ultralytics__yolov5#cur#16` بقي
+مُستهلكًا بالقياس (الموقع ما زال يُطلق كما يجب).
+
+### ج) الاختبارات والبوابات على الشجرة بعد التغيير
+
+22 اختبارًا جديدًا بنمط TestCase، كلها في `tests/test_analyzer.py`
+(`W1PrecisionClosureTests` — كل فئة باتجاهين: الشكل المقاس يُقمع، وقيمة
+حقيقية بنفس القاعدة تبقى تُطلق، ومنها اختبار حد FP10 للمفتاح الحامل
+لعلامة)، مع إعادة كتابة اختبار العقد في `tests/test_p1_gate.py`
+(`test_env_var_name_site_engine_closed`) محل الـoverride القديم 1:1. **1089 → 1111 أخضر**، العدّادان
+متطابقان (pytest = unittest discover = 1111/1111)، وعدّاد README المُلزام
+مُحدَّث. البوابات: doc-scan exit 0 بتركيبة مقفلة (docs_found 36،
+findings 38 = 16 + 20 + 2، 16 مقياسًا، broken_links 0)، وself-scan
+(`scan .`) exit 0، وبوابة P1 part D ناجحة: 243 موقعًا / صفر FP / 72
+موقعًا مغلقًا بلا إطلاق عائد.
+
+### د) إعادة الإنتاج
+
+```
+cd <المستودع>
+python3 -m pytest tests/ -q                          # 1111 أخضر
+PYTHONPATH=src python3 -m unittest discover -s tests -t . 2>&1 | tail -1
+python3 scripts/measure_p1_gate.py --part A --json /tmp/p1_A.json
+python3 scripts/measure_p1_gate.py --part B --json /tmp/p1_B.json
+python3 scripts/measure_p1_gate.py --part D --part-a-json /tmp/p1_A.json --part-b-json /tmp/p1_B.json --json /tmp/p1_D.json
+python3 -c "import json; d=json.load(open('/tmp/p1_D.json'))['D']; print(d['current']['locations'], d['current']['fp_total'], d['w1_engine_closure'])"
+python -m mizan.cli doc-scan                         # exit 0
+python -m mizan.cli scan .                           # exit 0
+```
