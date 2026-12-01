@@ -44,13 +44,18 @@ class SecretRuleTests(unittest.TestCase):
         v, reason, _ = _p1.adjudicate_finding(f, "current")
         self.assertEqual((v, reason), (_p1.VERDICT_FP, "type-declaration"))
 
-    def test_env_var_name_override_is_fp(self):
-        f = _finding("hardcoded-secret-candidate",
-                     'DSH_DESKTOP_API_KEY = "FCC_DSH_DESKTOP_API_KEY"',
-                     loc="Alishahryar1__free-claude-code#cur#18")
-        v, reason, _ = _p1.adjudicate_finding(f, "current")
-        self.assertEqual(
-            (v, reason), (_p1.VERDICT_FP, "identifier-not-credential"))
+    def test_env_var_name_site_engine_closed(self):
+        # W-1 (2026-12-01, MEASUREMENT.md §17): the identifier-shape
+        # class is implemented in the ENGINE (analyzer._is_placeholder) —
+        # the per-location override is superseded and removed; the gate
+        # asserts the site's ABSENCE via ENGINE_CLOSED_W1 (fail-loudly
+        # on re-firing) instead of consuming an override.
+        self.assertNotIn("Alishahryar1__free-claude-code#cur#18",
+                         _p1.LOC_OVERRIDES)
+        self.assertIn(
+            ("hardcoded-secret-candidate", "Alishahryar1__free-claude-code",
+             "src/free_claude_code/harnesses/dsh_desktop_integration.py", 17),
+            _p1.ENGINE_CLOSED_W1)
 
 
 class DynamicExecutionTests(unittest.TestCase):

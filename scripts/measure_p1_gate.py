@@ -511,6 +511,88 @@ ADJUDICATORS = {
     "input-to-subprocess": taint_flow_verdict,
 }
 
+ENGINE_CLOSED_W1 = frozenset({
+    # (rule, repo, file, line) — the 72 frozen-sample sites adjudicated FP
+    # on 2026-11-30 (secrets 56, sql-injection 7, bidi-override-chars 8,
+    # dynamic-execution vendor-bundle 1 — docs/MEASUREMENT.md §16 rates
+    # table) and closed in the engine by the W-1 wave as documented
+    # rule-intent exclusions (MEASUREMENT.md §17). The gate asserts
+    # ABSENCE below: a re-firing site means an exclusion broke and
+    # fails the run loudly (same fail-loudly doctrine as overrides).
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/freehire-search/cli/src/helpers.ts', 276),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/jobbank-search/cli/src/helpers.ts', 195),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/jobdanmark-search/cli/src/helpers.ts', 120),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/jobindex-search/cli/src/helpers.ts', 224),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/jobnet-search/cli/src/helpers.ts', 56),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', '.agents/skills/linkedin-search/cli/src/helpers.ts', 133),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', 'tools/posting_guard.py', 73),
+    ('bidi-override-chars', 'ai-job-search-dev__ai-job-search', 'tools/posting_guard.py', 74),
+    ('dynamic-execution', 'usestrix__strix', 'strix/interface/viewer/static/assets/index-B1JzV4Vu.js', 452),
+    ('hardcoded-secret-candidate', 'Alishahryar1__free-claude-code', 'e2e/conftest.py', 69),
+    ('hardcoded-secret-candidate', 'Alishahryar1__free-claude-code', 'e2e/conftest.py', 258),
+    ('hardcoded-secret-candidate', 'Alishahryar1__free-claude-code', 'src/free_claude_code/harnesses/dsh_desktop_integration.py', 17),
+    ('hardcoded-secret-candidate', 'TheAlgorithms__Python', 'web_programming/fetch_bbc_news.py', 24),
+    ('hardcoded-secret-candidate', 'TheAlgorithms__Python', 'web_programming/giphy.py', 12),
+    ('hardcoded-secret-candidate', 'asgeirtj__system_prompts_leaks', 'Anthropic/claude-code/skills/plugin-authoring/types/claude-code.d.ts', 22774),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/processor/pretrain.py', 29),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 206),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1137),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1138),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1140),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1265),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1281),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1305),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1306),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1329),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1330),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1331),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1349),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1396),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1413),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1430),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1629),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1644),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1753),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1783),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1815),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1816),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1817),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1818),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1819),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 1820),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2013),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2343),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2363),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2364),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2365),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2366),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2367),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2368),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2369),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2387),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2406),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2425),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2442),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2460),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2476),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2493),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2510),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2528),
+    ('hardcoded-secret-candidate', 'hiyouga__LlamaFactory', 'src/llamafactory/data/template.py', 2723),
+    ('hardcoded-secret-candidate', 'nextlevelbuilder__ui-ux-pro-max-skill', '.claude/skills/design/scripts/icon/generate.py', 245),
+    ('hardcoded-secret-candidate', 'nextlevelbuilder__ui-ux-pro-max-skill', 'cli/assets/skills/design/scripts/icon/generate.py', 245),
+    ('hardcoded-secret-candidate', 'usestrix__strix', 'strix/config/codex.py', 374),
+    ('hardcoded-secret-candidate', 'usestrix__strix', 'strix/interface/environment.py', 136),
+    ('hardcoded-secret-candidate', 'usestrix__strix', 'strix/interface/environment.py', 139),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/code_sessions_sqlite.py', 75),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/code_sessions_sqlite.py', 88),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/code_sessions_sqlite.py', 123),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/code_sessions_sqlite.py', 476),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/sqlite_database.py', 184),
+    ('sql-injection', 'Alishahryar1__free-claude-code', 'src/free_claude_code/runtime/sqlite_migrations/v0001_code_schema.py', 91),
+    ('sql-injection', 'abi__screenshot-to-code', 'backend/routes/eval_sets.py', 303),
+})
+
 # Per-location overrides, keyed by loc_id — ONLY for locations whose family
 # function alone cannot decide them (each reviewed verbatim, 2026-11-30).
 # Every entry carries its expected rule; run_part_d asserts all entries were
@@ -530,8 +612,10 @@ LOC_OVERRIDES = {
     "ultralytics__yolov5#29": ("process-execution", VERDICT_TP_MITIGATED, "mitigated-documented", "os.system('pip install -U ultralytics') constant"),
     # shell-true: parsed bash command string
     "ultralytics__yolov5#32": ("shell-true", VERDICT_TP_CONTEXT, "context-dependent", "subprocess.run(s, shell=True) parsed bash command"),
-    # current secret: value is the NAME of the env var read at runtime
-    "Alishahryar1__free-claude-code#cur#18": ("hardcoded-secret-candidate", VERDICT_FP, "identifier-not-credential", "value is env-var name FCC_DSH_DESKTOP_API_KEY"),
+    # (superseded 2026-12-01) the identifier-not-credential secret site
+    # Alishahryar1__free-claude-code harnesses/dsh_desktop_integration.py:17
+    # is ENGINE-CLOSED by the W-1 wave (identifier-shape class) and now
+    # lives in ENGINE_CLOSED_W1 — asserted absent, not override-consumed.
     # current shell-true: constant git command
     "ultralytics__yolov5#cur#16": ("shell-true", VERDICT_TP_MITIGATED, "mitigated-documented", "check_output('git tag', shell=True) constant"),
 }
@@ -647,6 +731,19 @@ def run_part_d(path_a: str, path_b: str) -> dict:
     baseline_rows = adjudicate_surface(baseline_findings, "baseline")
     current_rows = adjudicate_surface(current_findings, "current")
 
+    # W-1 engine-closure assertion (2026-12-01, MEASUREMENT.md §17): the
+    # 72 frozen-sample FP sites (secrets 56, sql-injection 7,
+    # bidi-override-chars 8, dynamic-execution vendor-bundle 1) are
+    # implemented in the engine as documented rule-intent exclusions.
+    # The gate asserts ABSENCE — a re-firing site means an exclusion
+    # broke (or the corpus drifted) and fails the run loudly.
+    current_keys = {(r["rule"], r["repo"], r["file"], r["line"])
+                    for r in current_rows}
+    refired = sorted(site for site in ENGINE_CLOSED_W1 if site in current_keys)
+    if refired:
+        raise SystemExit(
+            f"W-1 engine closure broken (sites re-fired): {refired[:10]}")
+
     consumed = {r["loc_id"] for r in baseline_rows + current_rows
                 if r["loc_id"] in LOC_OVERRIDES}
     unused = set(LOC_OVERRIDES) - consumed
@@ -684,6 +781,13 @@ def run_part_d(path_a: str, path_b: str) -> dict:
             "locations": len(current_rows),
             "per_rule": current_rates,
             "fp_total": sum(r["verdict"] == VERDICT_FP for r in current_rows),
+        },
+        "w1_engine_closure": {
+            "sites_asserted_absent": len(ENGINE_CLOSED_W1),
+            "sites_refired": len(refired),
+            "note": "frozen-sample FP sites closed in the engine by the "
+                    "W-1 wave (MEASUREMENT.md §17); absence asserted "
+                    "fail-loudly above",
         },
         "rows": {"baseline": baseline_rows, "current": current_rows},
     }
