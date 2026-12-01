@@ -35,6 +35,14 @@ Three measured parts, all through frozen evidence:
 stdlib-only, tokenless, deterministic (sorted traversal, sorted findings).
 Full JSON goes to $MIZAN_P1_OUT when set.
 
+Version note (M-3, 2026-12-01 comprehensive review): the per-repo
+"engine_version" recorded inside Part A rows (e.g. 0.8.3) is the FROZEN
+SAMPLE's metadata — it was written into the sample's raw scan records when
+the sample was frozen and is reproduced verbatim by the pinned historical
+analyzer. It is NOT the live engine version. The live engine and the
+adjudication provenance stamp is _ENGINE_VERSION (see _current_provenance,
+F-2 fix); part D refuses any input whose provenance stamp disagrees with it.
+
 Usage:
     python3 scripts/measure_p1_gate.py --part A [--pilot REPO_DIR_NAME] [--json PATH]
     python3 scripts/measure_p1_gate.py --part ABC [--json PATH]
@@ -51,6 +59,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import warnings
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -198,6 +207,9 @@ def scan_baseline_repo(engine, repo_path: Path):
         runs.append({
             "repo": repo_path.name,
             "head_sha": repo_head_sha(repo_path),
+            # M-3 note: frozen-sample metadata written at freeze time (see
+            # the module docstring version note) — NOT the live engine
+            # version, which travels in the provenance stamp instead.
             "engine_version": raw.get("version"),
             "files_scanned": raw.get("files_scanned"),
             "total": len(findings),
@@ -872,6 +884,15 @@ def main():
     ap.add_argument("--part-b-json", default="/tmp/p1_B.json",
                     help="Part B JSON for Part D adjudication")
     args = ap.parse_args()
+
+    # M-1 fix (2026-12-01 review note): parts A/B compile the frozen sample
+    # repositories' own source, and some sample files carry SyntaxWarning
+    # material (invalid escape sequences). When the JSON file is the output
+    # channel, that stdout noise pollutes the interface — suppress it for
+    # this run only; findings, verdicts and the JSON content are untouched
+    # (the warnings are display noise, not adjudication input).
+    if args.json:
+        warnings.filterwarnings("ignore", category=SyntaxWarning)
 
     out = {}
     if "A" in args.part:
