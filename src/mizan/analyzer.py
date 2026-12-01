@@ -161,6 +161,12 @@ IGNORED_DIRS = {
     # v0.9.0 P0: non-source trees — fixtures/vendored/i18n are not your
     # attack surface (external FP audit: 20 real repositories).
     "__tests__", "tests", "vendor", "i18n", "locales", "translations",
+    # W-1 test-fixture closure (2026-12-01, MEASUREMENT.md §17): e2e trees
+    # hold end-to-end fixtures by the same convention as tests/ — the
+    # frozen P1-gate adjudication keys the test-fixture class on the
+    # ruler regex (^|/)(tests?|e2e|conftest) (2 measured sites:
+    # Alishahryar1__free-claude-code e2e/conftest.py:69,:258).
+    "e2e",
 }
 
 # v0.9.0 P0: file-level exclusions (relative posix path or basename).
@@ -170,6 +176,23 @@ EXCLUDE_GLOBS = (
     "*/i18n/*", "*/locales/*", "*/translations/*",
     "*/docs/legacy/*", "docs/legacy/*",
     "*.min.js", "*.bundle.js",
+    # W-1 vendor-bundle closure (2026-12-01, MEASUREMENT.md §17):
+    # content-hashed bundle assets under static/assets/ are build
+    # artifacts, not authored source — the same doctrine as *.min.js /
+    # *.bundle.js (v0.9.0 P0). Measured FP class: bare eval/exec inside
+    # static/assets/index-*.js bundles (P1 gate sample, 1 site).
+    "*/static/assets/*.js",
+    # W-1 type-declaration closure (2026-12-01, MEASUREMENT.md §17):
+    # .d.ts files carry type annotations only — no runtime values, so a
+    # quoted literal there is a type/union member, never a usable
+    # credential (ruler class type-declaration, frozen basis
+    # scripts/measure_p1_gate.py; 1 measured site:
+    # claude-code.d.ts:22774). Same doctrine as build artifacts.
+    "*.d.ts",
+    # W-1 test-fixture closure: pytest fixture files by NAME anywhere in
+    # the tree, and e2e trees by path — the ruler's test-fixture class
+    # regex (^|/)(tests?|e2e|conftest), now mirrored in the engine.
+    "conftest.py", "*/e2e/*",
 )
 
 SOURCE_EXTENSIONS = {
@@ -223,6 +246,34 @@ NONPY_EVAL_PATTERN = re.compile(r"(?<![A-Za-z0-9_.$])(eval|exec)\s*\(")
 # Substrings that mark a value as obviously non-secret.
 PLACEHOLDER_MARKERS = ("example", "sample", "dummy", "fake",
                        "placeholder", "smoke", "lorem", "redact")
+
+# W-1 placeholder-prose class (2026-12-01, MEASUREMENT.md §17): values
+# written as instructions ("YOUR API KEY", "your-key") are
+# documentation, not credentials. Mirrors the frozen P1-gate
+# adjudication basis (scripts/measure_p1_gate.py SECRET_PLACEHOLDER_RE)
+# so the engine and the ruler agree.
+SECRET_PROSE_RE = re.compile(r"your[-\s]|\bgoes here\b")
+
+# W-1 identifier-shape class (2026-12-01): an ALL_CAPS underscore value
+# is a code identifier — the name of the env var read at runtime — never
+# a usable credential. Measured site:
+# harnesses/dsh_desktop_integration.py:17, value FCC_DSH_DESKTOP_API_KEY
+# (P1 gate override #cur#18).
+IDENTIFIER_VALUE_RE = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9_]+)+")
+
+# W-1 detection-constant class (2026-12-01): defense/detection code
+# DEFINES the bidi set instead of hiding it. Measured shapes (8/8 of
+# the frozen-sample bidi FPs): a regex character class enumerating the
+# control range (sanitizer helpers.ts) and a constant whose name
+# declares bidi/trojan intent (posting_guard.py BIDI / BIDI_TAMPER).
+BIDI_CLASS_RE = re.compile(
+    r"/\[[^\]]*[\u202a-\u202e\u2066-\u2069\u200f][^\]]*\]/"
+    r"|\[[^\]]*(?:\\u20[0-9a-fA-F]{2}|\\u00[0-9a-fA-F]{2})[^\]]*\]"
+)
+BIDI_INTENT_NAME_RE = re.compile(
+    r"(?i)\b[a-z_0-9]*(?:bidi|trojan|directional|zero.?width|invisible"
+    r"|override[sd]?|isolat)[a-z_0-9]*\s*=\s*[\"']"
+)
 
 # v0.9.0 P1: modules whose (de)serializers yield arbitrary code execution.
 UNSAFE_DESERIALIZERS = frozenset({
@@ -338,6 +389,21 @@ EC_CURVE_KEY_SIZES = {
 # High/Medium per the per-check page; CWE-838.
 BIDI_CHARS_RE = re.compile("[\u202a-\u202e\u2066-\u2069\u200f]")
 
+
+def _is_bidi_detection_shape(line):
+    """W-1 detection-constant exclusion (2026-12-01, MEASUREMENT.md
+    §17): True when the bidi characters on this line belong to a
+    detection / defense DEFINITION — the documented rule-intent
+    exclusion. Two measured shapes (8/8 frozen-sample bidi FPs): a
+    regex character class enumerating the control range (sanitizer
+    helpers.ts), and a constant whose name declares bidi/trojan intent
+    (posting_guard.py BIDI / BIDI_TAMPER). Attack-shaped lines — bidi
+    hidden in ordinary strings or comments — match neither shape and
+    keep firing."""
+    if BIDI_CLASS_RE.search(line):
+        return True
+    return bool(BIDI_INTENT_NAME_RE.search(line))
+
 # B615: measured wave-2 precision carve-outs (24-repo FP gate):
 # - seaborn's sns.load_dataset / seaborn.load_dataset is a local CSV
 #   loader, not a Hub download (2 measured false positives) — receivers
@@ -411,7 +477,21 @@ def _is_placeholder(value: str) -> bool:
     if (norm.startswith("{{") and norm.endswith("}}")) or (
             norm.startswith("{") and norm.endswith("}")):
         return True
+    # W-1 template-token class (2026-12-01, MEASUREMENT.md §17): tokenizer
+    # /chat-template special tokens are angle-bracket slots
+    # ("<|image_pad|>", "<image_soft_token>") and instruction
+    # placeholders ("<Your BBC News API key goes here>"). A credential
+    # is never emitted as an angle-bracket token.
+    if norm.startswith("<") and norm.endswith(">"):
+        return True
+    # W-1 placeholder-prose class: "YOUR API KEY" / "your-key".
+    if SECRET_PROSE_RE.search(norm):
+        return True
     if any(marker in norm for marker in PLACEHOLDER_MARKERS):
+        return True
+    # W-1 identifier-shape class (measured 1/56): value is the env-var
+    # NAME itself — a code identifier, not a credential.
+    if IDENTIFIER_VALUE_RE.fullmatch(value.strip()):
         return True
     # v0.17.0-dev wave 1 field-measured (nexus-core evidence scan, PR #95,
     # scan commit 1371c54 — tech_targets.py:49): 'sk-abc123...' inside a
@@ -443,6 +523,30 @@ def _is_env_reference(value: str) -> bool:
     return bool(ENV_REFERENCE_PATTERN.fullmatch(value.strip()))
 
 
+def _line_carries_placeholder_marker(line: str) -> bool:
+    """W-1 comment-prose class (2026-12-01, MEASUREMENT.md §17): a quoted
+    value on a line whose COMMENT declares a placeholder (``api_key=
+    "strix-codex-oauth",  # placeholder; the hook overwrites
+    Authorization``, the measured codex.py:374 site) is documentation,
+    not a credential. Scope is deliberately the comment portion only
+    (text after the first ``#``): marker words inside the KEY or value
+    keep firing — the documented FP10 self-referential contract
+    (tests/rules/test_documented_fp_status.py,
+    FAKE_SAMPLE = "api_key = 'sk-abc123deadbeef'") must not be
+    suppressed, and a real credential whose key or comment-free line
+    carries a marker word is a false negative this engine refuses.
+    Vocabulary is the frozen PLACEHOLDER_MARKERS (the same 8 words the
+    value-level check uses); value-level matches are already handled by
+    _is_placeholder. Both directions are name-tested: a
+    placeholder-declaring comment is suppressed, a real-entropy value on
+    a marker-free line and a KEY-carried marker (FP10) keep firing."""
+    _, _, comment = line.partition("#")
+    if not comment:
+        return False
+    lowered = comment.lower()
+    return any(marker in lowered for marker in PLACEHOLDER_MARKERS)
+
+
 # A f-string interpolation sitting AFTER one of these tails is in a VALUE
 # position (comparable / assignable) — that is where injection happens.
 # Interpolation in identifier positions (FROM {table}, INTO {tbl}) is the
@@ -450,6 +554,88 @@ def _is_env_reference(value: str) -> bool:
 _SQL_VALUE_TAIL = re.compile(
     r"(?:=|==|!=|<>|\bLIKE\s|\bIN\s*\(|\bVALUES\s*\(|\bSET\s|,)\s*[\"']?\s*$"
 )
+
+
+def _is_placeholder_slot(expr):
+    """W-1 (2026-12-01, MEASUREMENT.md §17): one bind-slot element of a
+    join() argument — ``'?'``-only text or a slot pair like
+    ``f"{key} = ?"`` whose literal parts are bind punctuation and whose
+    interpolations are plain identifier references (column names).
+    Values arrive as bind parameters, so the joined text can never carry
+    injected SQL. Request-tainted variants stay covered by the
+    request-to-sql dataflow rule."""
+    if isinstance(expr, ast.Constant):
+        return (isinstance(expr.value, str)
+                and set(expr.value) <= {"?", ","})
+    if isinstance(expr, ast.JoinedStr):
+        for part in expr.values:
+            if isinstance(part, ast.Constant):
+                if not (isinstance(part.value, str)
+                        and set(part.value)
+                        <= {"?", "=", "(", ")", ",", " "}):
+                    return False
+            elif isinstance(part, ast.FormattedValue):
+                if not isinstance(part.value, (ast.Name, ast.Attribute)):
+                    return False
+            else:
+                return False
+        return True
+    return False
+
+
+def _binop_is_constant_bound_sql(node):
+    """W-1 (2026-12-01, MEASUREMENT.md §17): a concatenated SQL argument
+    is identifier/constant binding when EVERY dynamic operand is a plain
+    Name/Attribute (module constant or clause-builder binding) and no
+    literal segment before a dynamic operand ends in a SQL value
+    position. Measured classes (frozen P1 sample):
+    ``"CREATE TABLE code_prompts_new" + _PROMPT_COLUMNS`` and
+    ``"SELECT * FROM code_sessions" + where``. Percent-format
+    (ast.Mod) is ALWAYS a value substitution and never constant-bound;
+    request-tainted operands stay covered by the request-to-sql rule;
+    any unknown operand shape (call, subscript, non-add binop) keeps
+    the site flagged."""
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        return False
+    parts = []
+
+    def _flatten(n):
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Add):
+            _flatten(n.left)
+            _flatten(n.right)
+        else:
+            parts.append(n)
+
+    _flatten(node)
+    prev_literal = ""
+    for part in parts:
+        if isinstance(part, ast.Constant):
+            if not isinstance(part.value, str):
+                return False
+            prev_literal += str(part.value)
+            continue
+        if isinstance(part, (ast.Name, ast.Attribute)):
+            if _SQL_VALUE_TAIL.search(prev_literal):
+                return False
+            prev_literal = ""
+            continue
+        return False
+    return True
+
+
+def _fstring_is_pragma(node):
+    """W-1 constant-binding class: PRAGMA statements accept no bind
+    parameters (SQLite semantics) — interpolating a counter into
+    ``f"PRAGMA user_version={n}"`` is the documented idiom, not value
+    injection. Measured site: sqlite_database.py:184 (P1 gate)."""
+    for part in node.values:
+        if isinstance(part, ast.Constant):
+            text = str(part.value).lstrip()
+            if text:
+                return text.upper().startswith("PRAGMA")
+            continue
+        return False
+    return False
 
 
 def _is_placeholder_builder(node):
@@ -474,7 +660,23 @@ def _is_placeholder_builder(node):
                 and isinstance(func.value.value, str)
                 and all(_is_placeholder_builder(a) for a in node.args)):
             return True
+        # W-1 (2026-12-01, MEASUREMENT.md §17): join() over a
+        # generator/comprehension of bind slots —
+        #   `",".join("?" for _ in values)`
+        #   `",".join(f"{key} = ?" for key in values)`
+        # The join can only produce placeholder text; values arrive as
+        # bind parameters (both are measured P1-gate identifier-binding
+        # shapes). Tainted variants stay covered by request-to-sql.
+        if (isinstance(func, ast.Attribute) and func.attr == "join"
+                and isinstance(func.value, ast.Constant)
+                and isinstance(func.value.value, str)
+                and all(_is_placeholder_slot(a) or _is_placeholder_builder(a)
+                        for a in node.args)):
+            return True
         return False
+    if isinstance(node, (ast.GeneratorExp, ast.ListComp)):
+        return (_is_placeholder_slot(node.elt)
+                or _is_placeholder_builder(node.elt))
     if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mult):
         left_q = (isinstance(node.left, ast.Constant)
                   and isinstance(node.left.value, str)
@@ -938,6 +1140,15 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # sql-injection: execute() with concatenated / f-string SQL.
         # Golden-set wave: "...{}".format(x) on a string literal added —
         # the identical value-injection shape as concat/f-string.
+        # W-1 (2026-12-01, MEASUREMENT.md §17): the documented
+        # identifier/constant-binding exclusions are now implemented in
+        # the engine — (a) concatenated SQL where every dynamic operand
+        # is a plain identifier binding and no literal ends in a value
+        # position; (b) PRAGMA skeletons, which accept no bind
+        # parameters (SQLite semantics). Measured classes: 6
+        # identifier-binding + 1 constant-binding sites on the frozen
+        # P1 sample. Value-position tails, tainted operands and unknown
+        # operand shapes keep firing unchanged.
         if (
             name in {"execute", "executemany", "executescript"}
             and isinstance(node.func, ast.Attribute)
@@ -951,10 +1162,14 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 and isinstance(arg0.func.value, ast.Constant)
                 and isinstance(arg0.func.value.value, str)
             )
-            injectable = isinstance(arg0, ast.BinOp) or format_call or (
-                isinstance(arg0, ast.JoinedStr)
-                and _fstring_has_value_interpolation(
-                    arg0, self.placeholder_vars)
+            injectable = (
+                (isinstance(arg0, ast.BinOp)
+                 and not _binop_is_constant_bound_sql(arg0))
+                or format_call
+                or (isinstance(arg0, ast.JoinedStr)
+                    and not _fstring_is_pragma(arg0)
+                    and _fstring_has_value_interpolation(
+                        arg0, self.placeholder_vars))
             )
             if injectable and not (
                 len(node.args) >= 2
@@ -1693,8 +1908,14 @@ def analyze_file(path, root, custom_rules=()):
     for number, line in enumerate(content.splitlines(), 1):
         match = (SECRET_PATTERN.search(line)
                  or SECRET_PATTERN_BARE.search(line))
+        # W-1 (2026-12-01, MEASUREMENT.md §17): the measured
+        # comment-prose class — a value on a line whose COMMENT declares
+        # a placeholder is documentation (codex.py:374). KEY/value
+        # markers keep firing (FP10 contract); marker-free real-entropy
+        # values keep firing (both directions name-tested).
         if (match and not _is_placeholder(match.group("value"))
-                and not _is_env_reference(match.group("value"))):
+                and not _is_env_reference(match.group("value"))
+                and not _line_carries_placeholder_marker(line)):
             findings.append({
                 "file": str(path.relative_to(root)),
                 "line": number,
@@ -1721,7 +1942,8 @@ def analyze_file(path, root, custom_rules=()):
         # scannable language (documented extension) and reports every
         # affected line instead of only the first (Bandit returns after
         # one issue per file).
-        if BIDI_CHARS_RE.search(line):
+        if BIDI_CHARS_RE.search(line) and not _is_bidi_detection_shape(
+                line):
             findings.append({
                 "file": str(path.relative_to(root)),
                 "line": number,
