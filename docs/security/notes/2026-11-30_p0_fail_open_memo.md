@@ -71,7 +71,7 @@ exit 0 وscan_state=completed وصفر incomplete — فحص المشروع لن
 test_rw2_hardening): عقد خروج vuln-scan بخمس حالات (خطأ OSV جزئي، offline
 miss، نسخ غير محلولة، تفوق النتائج، نظيف مكتمل) + انقطاع كلي محفوظ؛ رؤية
 الحالة في SARIF بأربع حالات مع بقاء شكل المخطط؛ الجامع الموحد بالشكلين +
-sلوك report-only؛ وحرس الـworkflows بتحليل YAML الحقيقي للملف المشحون:
+سلوك report-only؛ وحرس الـworkflows بتحليل YAML الحقيقي للملف المشحون:
 صفر `eval`، صفر `|| true` بجوار ماسح/رفع، فرعا فشل ggshield موجودان، رفع
 النتائج موجود، مدخلات PR عبر env، وصفر `pull_request_target`. المجموعة
 **1069 → 1089 أخضر** (pytest وunittest discover بالتوازي: 1089/1089) وعدّاد
