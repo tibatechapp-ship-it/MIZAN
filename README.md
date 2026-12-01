@@ -256,6 +256,20 @@ finding) no longer re-fire a suppressed finding — the text itself
 changing re-fires honestly. Historical `mizan-baseline/1` files keep
 working unchanged; regenerate to opt into content anchoring.
 
+**Path-level exclusions (dated disclosure, W-1 wave 2026-12-01): some
+paths are never scanned at all.** Files under `tests/`, `__tests__/`,
+`e2e/`, any `conftest.py`, `vendor/`, `node_modules/`, `dist/`, `build/`,
+i18n trees, `*.d.ts` type declarations and bundled JS under the
+`static/assets/` build tree are rule-intent exclusions (documented in
+`docs/MEASUREMENT.md` §17 and
+the v0.9.0 P0 note) — not severity downgrades — so a real credential
+committed under those paths is invisible to every MIZAN scanner. This is
+the same build-artifact/test-fixture doctrine measured since v0.9.0,
+stated here plainly so it is a read trade-off, not a silent one; where
+committable secrets in test trees are a live risk for you, pair MIZAN
+with a history-scanning backstop for the excluded trees. Everything the
+engine does scan keeps the fail-loud exit contract unchanged.
+
 ## Evolution
 
 - **v0.16.0** — isolated repair verification (2026-11-14): `mizan verify-repair` — the agent's patch applied only inside an isolated git worktree (detached HEAD), secret-stripped test environment, no network unless `--allow-network` is passed explicitly, before/after fingerprint re-measurement on the changed files only, `mizan.repair-verification.v1` report with a published JSON schema (`docs/schemas/repair-verification.v1.json`) and a drift test, exit contract 0/1/2 (documented patch / measured failure / refusal naming path and reason), transfer only with explicit `--approve` of a documented patch, the worktree disposed after the report unless `--keep` — 36 new tests, 727 green at the tag; plus the CI-honesty fix measured on push: `unittest discover` on Python 3.10/3.11 exits 0 on a zero-test collection (exit 5 was 3.12-only), so the honest signal is the `Ran 0 tests` output and the new `tests.zero_tests_detected` field — 727 green across 3.10/3.11/3.12.

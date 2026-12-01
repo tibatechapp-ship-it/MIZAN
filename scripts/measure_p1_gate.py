@@ -51,6 +51,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -59,6 +60,7 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from mizan.analyzer import analyze_file, iter_source_files  # noqa: E402
+from mizan._version import __version__ as _ENGINE_VERSION  # noqa: E402
 from mizan import taint as _taint  # noqa: E402
 
 FP_GATE_ROOT = Path("/home/z/my-project/fp_gate_repos")
@@ -717,14 +719,79 @@ def per_rule_rates(rows):
     return out
 
 
-def run_part_d(path_a: str, path_b: str) -> dict:
+def _current_provenance():
+    """F-2 fix (2026-12-01 comprehensive review): the provenance stamp
+    written into every part A/B JSON and asserted by part D before any
+    verdict is published. The stamp pins the engine version and the exact
+    repository tree the measurement ran on, so a stale /tmp adjudication
+    input fails the gate loudly instead of silently flipping the verdict
+    in either direction (the failure was measured live on 2026-12-01:
+    part D adjudicated against a mid-wave part B two hours older than the
+    engine and reported a false 'closure broken')."""
+    tree = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "rev-parse", "HEAD^{tree}"],
+        capture_output=True, text=True, check=True).stdout.strip()
+    return {
+        "engine_version": _ENGINE_VERSION,
+        "repo_tree": tree,
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+
+
+def run_part_d(path_a: str, path_b: str, a_raw=None, b_raw=None) -> dict:
     """Part D: adjudicate A and B findings; verify coverage; per-rule rates.
 
-    Fails loudly on any unmatched shape, any rule-mismatched override, and
-    any unconsumed override (corpus drift) — no silent verdicts.
+    Fails loudly on any unmatched shape, any rule-mismatched override, any
+    unconsumed override (corpus drift), and — F-2 fix (2026-12-01 review) —
+    on any adjudication input missing a provenance stamp or carrying one
+    that does not match the current engine version and repository tree:
+    stale inputs must never publish a verdict. When the caller regenerates
+    parts A/B in the same invocation, the fresh in-memory structures are
+    adjudicated directly (a_raw/b_raw) — a combined ABCD run then judges
+    its own fresh outputs, never the files a previous run left behind.
     """
-    A = json.load(open(path_a))["A"]
-    B = json.load(open(path_b))["B"]
+    A_raw = a_raw if a_raw is not None else json.load(open(path_a))
+    B_raw = b_raw if b_raw is not None else json.load(open(path_b))
+    current = _current_provenance()
+    A = B = None
+    for label, raw, path in (("A", A_raw, path_a), ("B", B_raw, path_b)):
+        # The on-disk format wraps the part dict as {"A": ...}/{"B": ...};
+        # in-memory ABCD inputs arrive unwrapped. The provenance stamp sits
+        # at the part-structure level in both formats. A file carrying the
+        # OTHER part's wrapper is a wrong-file error, not a silent mismatch.
+        if not isinstance(raw, dict):
+            raise SystemExit(
+                f"stale adjudication input part {label} ({path}): not a "
+                "JSON object — regenerate parts A/B fresh (fail-loud, F-2)")
+        other = "B" if label == "A" else "A"
+        if label in raw:
+            part = raw[label]
+        elif other in raw:
+            raise SystemExit(
+                f"stale adjudication input part {label} ({path}): this file "
+                f"holds part {other} — wrong file pairing (fail-loud, F-2)")
+        else:
+            part = raw
+        prov = raw.get("provenance")
+        if not isinstance(prov, dict) and isinstance(part, dict):
+            prov = part.get("provenance")
+        if not isinstance(prov, dict):
+            raise SystemExit(
+                f"stale adjudication input part {label} ({path}): no "
+                "provenance stamp — regenerate parts A/B fresh from the "
+                "current tree (fail-loud, F-2 2026-12-01)")
+        if (prov.get("engine_version") != current["engine_version"]
+                or prov.get("repo_tree") != current["repo_tree"]):
+            raise SystemExit(
+                f"stale adjudication input part {label} ({path}): provenance "
+                f"mismatch — stamp {prov.get('engine_version')}/"
+                f"{str(prov.get('repo_tree'))[:12]} vs current "
+                f"{current['engine_version']}/{current['repo_tree'][:12]} — "
+                "regenerate parts A/B before adjudicating (fail-loud, F-2)")
+        if label == "A":
+            A = part
+        else:
+            B = part
     baseline_findings = [f for r in A["repos"] for f in r["findings"]]
     current_findings = [f for r in B["repos"] for f in r["findings"]]
 
@@ -807,12 +874,13 @@ def main():
     args = ap.parse_args()
 
     out = {}
-    if "D" in args.part:
-        out["D"] = run_part_d(args.part_a_json, args.part_b_json)
     if "A" in args.part:
-        out["A"] = run_part_a(args.pilot)
+        out["A"] = {**run_part_a(args.pilot),
+                    "provenance": _current_provenance()}
     if "B" in args.part:
-        out["B"] = {"part": "B-current-engine", "repos": [
+        out["B"] = {"part": "B-current-engine",
+                    "provenance": _current_provenance(),
+                    "repos": [
             scan_current_repo(FP_GATE_ROOT / n)
             for n in ([args.pilot] if args.pilot else KEPT_20)
         ]}
@@ -821,6 +889,13 @@ def main():
             taint_report_repo(FP_GATE_ROOT / n)
             for n in ([args.pilot] if args.pilot else KEPT_20)
         ]}
+    if "D" in args.part:
+        # F-2 fix (2026-12-01): adjudication runs LAST, and judges the
+        # fresh in-memory A/B when they were regenerated in this same
+        # invocation — the pre-fix order ran D FIRST against whatever
+        # stale files the previous invocation left behind.
+        out["D"] = run_part_d(args.part_a_json, args.part_b_json,
+                              a_raw=out.get("A"), b_raw=out.get("B"))
 
     text = json.dumps(out, indent=1, ensure_ascii=False)
     if args.json:

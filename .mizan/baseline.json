@@ -3,9 +3,9 @@
   "fingerprint_scheme": "content-anchored",
   "tool": "MIZAN Security",
   "version": "0.17.0-dev",
-  "created_at": "2026-11-30T10:21:20Z",
-  "count": 45,
-  "note": "",
+  "created_at": "2026-12-01T15:55:31Z",
+  "count": 46,
+  "note": "reviewed & accepted set (2026-12-01 comprehensive review, F-1 fix): the W-1 docstring rewrite (analyzer.py, the documented FP10 contract sample FAKE_SAMPLE) re-fired the content-anchored fingerprint of the self-referential hardcoded-secret-candidate docstring line 535 — accepted explicitly here per the documented delta-scanning mechanism, never silently; 7 prior accepted findings re-measured on the same tree",
   "fingerprints": {
     "464009660c498608": {
       "rule": "hardcoded-tmp-path",
@@ -19,35 +19,41 @@
       "line": 35,
       "severity": "low"
     },
+    "85ba573c3a9142a9": {
+      "rule": "hardcoded-tmp-path",
+      "file": "scripts/measure_p1_gate.py",
+      "line": 845,
+      "severity": "low"
+    },
+    "641b2bd7d1746190": {
+      "rule": "hardcoded-tmp-path",
+      "file": "scripts/measure_p1_gate.py",
+      "line": 847,
+      "severity": "low"
+    },
     "a7504032870ed57a": {
       "rule": "hardcoded-bind-all-interfaces",
       "file": "src/mizan/analyzer.py",
-      "line": 267,
+      "line": 318,
       "severity": "medium"
     },
     "f03c196057cba908": {
       "rule": "hardcoded-tmp-path",
       "file": "src/mizan/analyzer.py",
-      "line": 1500,
+      "line": 1715,
       "severity": "low"
     },
     "9a14bc47ca402a50": {
       "rule": "hardcoded-tmp-path",
       "file": "src/mizan/analyzer.py",
-      "line": 1501,
+      "line": 1716,
       "severity": "low"
     },
-    "4612a13753960cd2": {
-      "rule": "security-component-changed",
-      "file": "docs/security/RESEARCH_COMPETITIVE_PLAN_2026-11-29.md",
-      "line": 0,
-      "severity": "medium"
-    },
-    "0dad87172000e011": {
-      "rule": "security-component-changed",
-      "file": "docs/security/notes/2026-11-30_7j4_atlas_ref.md",
-      "line": 0,
-      "severity": "medium"
+    "f39c498f74f613b3": {
+      "rule": "hardcoded-secret-candidate",
+      "file": "src/mizan/analyzer.py",
+      "line": 535,
+      "severity": "high"
     },
     "844d491819a6e263": {
       "rule": "doc-missing-docstring",
@@ -181,12 +187,6 @@
       "line": 0,
       "severity": "info"
     },
-    "ebe590db68da0e27": {
-      "rule": "doc-orphan-code",
-      "file": "src/mizan/cli.py",
-      "line": 0,
-      "severity": "info"
-    },
     "185364e3dead27ef": {
       "rule": "doc-orphan-code",
       "file": "src/mizan/code_quality.py",
@@ -202,12 +202,6 @@
     "875eb2f41342212c": {
       "rule": "doc-orphan-code",
       "file": "src/mizan/detector.py",
-      "line": 0,
-      "severity": "info"
-    },
-    "cf309a2edbdd46d4": {
-      "rule": "doc-orphan-code",
-      "file": "src/mizan/doc_intel.py",
       "line": 0,
       "severity": "info"
     },
@@ -265,10 +259,22 @@
       "line": 0,
       "severity": "info"
     },
+    "22308d8e45f19c14": {
+      "rule": "doc-orphan-code",
+      "file": "src/mizan/report/cli.py",
+      "line": 0,
+      "severity": "info"
+    },
+    "3d219655f7beb55a": {
+      "rule": "doc-orphan-code",
+      "file": "src/mizan/report/cvss.py",
+      "line": 0,
+      "severity": "info"
+    },
     "70ee4b631b43ad33": {
       "rule": "doc-stale-reference",
       "file": "CHANGELOG.md",
-      "line": 258,
+      "line": 283,
       "severity": "medium"
     },
     "ef94c868d4f66627": {
