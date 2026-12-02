@@ -106,7 +106,12 @@ class PyprojectTests(unittest.TestCase):
 
 
 class RequirementsTxtTests(unittest.TestCase):
-    def test_extracts_exact_pins_only(self):
+    def test_extracts_exact_pins_and_names_everything_else(self):
+        # Updated 2026-12-03 (review 3ad1cd4 #1): the OLD assertion here
+        # proved the deceptive behavior — ranges and -r includes were
+        # silently dropped, so a partial verification could pass as
+        # clean. The honest contract: exact pins are checkable records;
+        # everything else is a NAMED version-less record.
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "requirements.txt"
             path.write_text(
@@ -117,8 +122,15 @@ class RequirementsTxtTests(unittest.TestCase):
                 "django==3.2.0  # pinned\n",
                 encoding="utf-8",
             )
-            deps = {(d["name"], d["version"]) for d in parse_requirements_txt(path)}
+            records = list(parse_requirements_txt(path))
+            deps = {(d["name"], d["version"]) for d in records if d["version"]}
             self.assertEqual(deps, {("requests", "2.0.0"), ("django", "3.2.0")})
+            unresolved = {(d["name"], d["version_source"])
+                          for d in records if not d["version"]}
+            self.assertEqual(unresolved, {
+                ("flask", "manifest-range-unresolved"),
+                ("-r base.txt", "manifest-include-unresolved"),
+            })
 
 
 class OsvClientTests(unittest.TestCase):

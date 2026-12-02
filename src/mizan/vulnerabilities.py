@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from mizan._version import __version__
@@ -393,15 +394,107 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
     return results
 
 
+# Review 3ad1cd4 #1: requirements analysis must be honest about its
+# coverage. A dropped line used to turn "partially scanned" into a clean
+# pass — so every statement this analyzer cannot resolve to an exact
+# version is NAMED as a version-less record that flows into the scan's
+# ``unresolved_dependencies`` (and therefore into the incomplete exit),
+# never silently skipped.
+_INCLUDE_RE = re.compile(r"^-(?:r|--requirement)\s+(.+)$", re.IGNORECASE)
+_CONSTRAINT_RE = re.compile(r"^-(?:c|--constraint)\s+(.+)$", re.IGNORECASE)
+_OPTION_RE = re.compile(r"^(-{1,2}[A-Za-z][\w-]*)")
+_RANGE_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)")
+
+# Bounds for following local ``-r`` includes (review #1: cycle detection
+# AND explicit read limits — a hostile include tree must terminate).
+MAX_INCLUDE_DEPTH = 16
+MAX_INCLUDE_FILES = 64
+
+
+def _unresolved(name, source, reason=None):
+    record = {"name": name, "version": None, "ecosystem": "PyPI",
+              "version_source": source}
+    if reason:
+        record["reason"] = reason
+    return record
+
+
 def parse_requirements_txt(path):
-    """Yield {name, version, ecosystem, version_source} from exact pins."""
+    """Yield honest dependency records from a requirements file tree.
+
+    * Exact ``==`` pins → checkable records (unchanged contract).
+    * Version ranges (``>=``, ``~=``, ``!=``, ``<``, ``>``) → records
+      with ``version=None`` / ``manifest-range-unresolved``: named, but
+      never matched against a version the scanner never verified.
+    * Local ``-r`` includes → followed recursively (relative to the
+      including file), with cycle detection via the ancestor stack and
+      explicit depth/file-count limits; a missing or looping include is
+      diagnosed with a ``reason``.
+    * ``-c`` constraint files → a missing file is diagnosed; present
+      constraint pins are NOT yielded as installed versions (a
+      constraints file restricts resolution, it is never a dependency
+      list — review acceptance criterion).
+    * Other options (``-e``, ``--index-url``, ...) → records with
+      ``manifest-option-unresolved`` instead of silent skips.
+    """
+    yield from _parse_requirements_file(
+        Path(path), stack={Path(path).resolve()}, depth=0,
+        budget=[MAX_INCLUDE_FILES])
+
+
+def _parse_requirements_file(path, stack, depth, budget):
     try:
         content = path.read_text(encoding="utf-8", errors="ignore")
     except OSError:
+        yield _unresolved(f"<unreadable: {path.name}>",
+                          "manifest-include-unresolved", reason="unreadable")
         return
     for line in content.splitlines():
         line = line.strip()
-        if not line or line.startswith("#") or line.startswith("-"):
+        if not line or line.startswith("#"):
+            continue
+        include = _INCLUDE_RE.match(line)
+        if include:
+            target = include.group(1).strip().strip("'\"")
+            label = f"-r {target}"
+            if budget[0] <= 0:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="include-limit")
+                continue
+            budget[0] -= 1
+            if depth >= MAX_INCLUDE_DEPTH:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="include-depth")
+                continue
+            resolved = (path.parent / target).resolve()
+            if resolved in stack:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="cycle")
+                continue
+            if not resolved.is_file():
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="missing")
+                continue
+            stack.add(resolved)
+            try:
+                yield from _parse_requirements_file(
+                    resolved, stack, depth + 1, budget)
+            finally:
+                stack.discard(resolved)
+            continue
+        constraint = _CONSTRAINT_RE.match(line)
+        if constraint:
+            target = constraint.group(1).strip().strip("'\"")
+            if not (path.parent / target).resolve().is_file():
+                yield _unresolved(f"-c {target}",
+                                  "manifest-include-unresolved",
+                                  reason="missing")
+            continue
+        if line.startswith("-"):
+            option = _OPTION_RE.match(line)
+            name = option.group(1) if option else line.split()[0]
+            yield _unresolved(name, "manifest-option-unresolved",
+                              reason="unsupported-option")
             continue
         match = _PIN_RE.match(line)
         if match:
@@ -410,6 +503,15 @@ def parse_requirements_txt(path):
                 "version": match.group(2),
                 "ecosystem": "PyPI",
                 "version_source": "manifest-pin",
+            }
+            continue
+        name_match = _RANGE_NAME_RE.match(line)
+        if name_match:
+            yield {
+                "name": name_match.group(1),
+                "version": None,
+                "ecosystem": "PyPI",
+                "version_source": "manifest-range-unresolved",
             }
 
 

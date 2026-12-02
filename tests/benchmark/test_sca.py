@@ -198,8 +198,13 @@ class ScaDetectionBenchmark(unittest.TestCase):
             self.assertIn(("requests", "2.0.0"), names)
             self.assertIn(("click", "8.0.0"), names)
 
-    def test_08_requirements_exact_pins_only(self):
-        """BM-08: requirements.txt -> only exact pins, not ranges/comments."""
+    def test_08_requirements_pins_checked_ranges_named(self):
+        """BM-08: requirements.txt -> exact pins are checkable; ranges and
+        -r includes are NAMED unresolved records, never dropped.
+
+        Updated 2026-12-03 (review 3ad1cd4 #1): the old assertion proved
+        the deceptive behavior (a range silently vanished from the scan);
+        the honest benchmark demands the range stay visible."""
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             _write_requirements(root, (
@@ -211,10 +216,14 @@ class ScaDetectionBenchmark(unittest.TestCase):
             ))
             files, _ = collect_files(root)
             deps = parse_dependencies(files)
-            names = {d["name"] for d in deps}
-            self.assertIn("requests", names)
-            self.assertIn("django", names)
-            self.assertNotIn("flask", names)
+            checked = {d["name"] for d in deps if d["version"]}
+            unresolved = {(d["name"], d["version_source"])
+                          for d in deps if not d["version"]}
+            self.assertIn("requests", checked)
+            self.assertIn("django", checked)
+            self.assertIn(("flask", "manifest-range-unresolved"), unresolved)
+            self.assertIn(("-r base.txt", "manifest-include-unresolved"),
+                          unresolved)
 
     def test_09_mizan_backup_ignored(self):
         """BM-09: .mizan/backup/ must not produce phantom findings."""

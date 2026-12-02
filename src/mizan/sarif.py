@@ -76,18 +76,28 @@ def build_sarif(scan_result):
             },
         })
 
-    # P0 truthfulness (2026-11-30): the SARIF document alone must never
-    # read as a clean scan when the scan was INCOMPLETE. The run carries
-    # its state explicitly in run-level properties (schema-valid SARIF
-    # PropertyBag); a consumer that only counts results still sees the
-    # real verification story in the same document.
-    incomplete_sources = []
-    if scan_result.get("osv_errors"):
-        incomplete_sources.append("osv")
-    if scan_result.get("osv_unchecked"):
-        incomplete_sources.append("osv-offline")
-    if scan_result.get("unresolved_dependencies"):
-        incomplete_sources.append("deps-unresolved")
+    # P0 truthfulness (2026-11-30), unified 2026-12-03 (review 3ad1cd4
+    # #1): the SARIF document alone must never read as a clean scan when
+    # the scan was INCOMPLETE. The run carries its state explicitly in
+    # run-level properties (schema-valid SARIF PropertyBag); a consumer
+    # that only counts results still sees the real verification story in
+    # the same document. The incomplete-source list comes from the scan
+    # result's OWN single-source-of-truth collector when present; legacy
+    # / synthetic shapes fall back to the shape check below.
+    incomplete_sources = [
+        str(s) for s in (scan_result.get("incomplete_sources") or [])
+    ]
+    if not incomplete_sources:
+        if scan_result.get("osv_errors"):
+            incomplete_sources.append("osv")
+        if scan_result.get("osv_unchecked"):
+            incomplete_sources.append("osv-offline")
+        if scan_result.get("unresolved_dependencies"):
+            incomplete_sources.append("deps-unresolved")
+        # Review 3ad1cd4 #3: truncation / unreadable paths are coverage
+        # gaps — they make the SARIF run incomplete too.
+        if scan_result.get("truncated") or scan_result.get("unreadable_paths"):
+            incomplete_sources.append("file-collection")
     run_properties = {
         "scan_state": "incomplete" if incomplete_sources else "completed",
         "incomplete_sources": incomplete_sources,
