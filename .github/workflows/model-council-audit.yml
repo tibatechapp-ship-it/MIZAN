@@ -1,4 +1,5 @@
 name: MIZAN — MODEL-COUNCIL branch audit
+# Re-run audit against the latest target branch heads (2026-12-02).
 
 on:
   push:
