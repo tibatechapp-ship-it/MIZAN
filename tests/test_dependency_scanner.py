@@ -191,7 +191,10 @@ if __name__ == "__main__":
 
 class UvLockfileCoverageTests(unittest.TestCase):
     """uv.lock registry entries are OSV-queryable; non-registry sources
-    stay visible but are never misrepresented as PyPI releases."""
+    stay visible but are never misrepresented as PyPI releases.
+
+    Regression contract: unsupported origins remain unresolved, not clean.
+    """
 
     def setUp(self):
         _offline_env(self)
