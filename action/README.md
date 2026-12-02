@@ -108,6 +108,9 @@ emitted in every case; the inputs only control hard failure.
 A fix is retained only when MIZAN discovers a test command and that command
 exits successfully. If no test command is available, the test runner errors,
 or tests fail, the manifest changes are rolled back and no fix PR is created.
+If restoring a backup itself fails, MIZAN reports the affected manifest, marks
+rollback as incomplete, and exits with code 2; manual recovery is required and
+the result must never be treated as a successful rollback.
 A dirty Git workspace is rejected before auto-fix so pre-existing user
 changes cannot be swept into the generated commit. `create-pr: true`
 implies `auto-fix: true`, but PR creation still requires an applied,
