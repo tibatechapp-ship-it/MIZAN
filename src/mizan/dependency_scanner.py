@@ -82,7 +82,9 @@ def _pypi_constraint_matches_numeric_release(constraint, version):
 
     def compare(left, right):
         width = max(len(left), len(right))
-        return (left + (0,) * (width - len(left))) - (right + (0,) * (width - len(right)))
+        left_padded = left + (0,) * (width - len(left))
+        right_padded = right + (0,) * (width - len(right))
+        return (left_padded > right_padded) - (left_padded < right_padded)
 
     for match in re.finditer(r"(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)", specifier):
         operator, required = match.groups()
