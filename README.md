@@ -41,9 +41,17 @@ your terms.
   could not load its policies never certifies a pass.
 - **SARIF-native** — SARIF 2.1.0 output wired directly into GitHub code
   scanning, plus JSON and self-contained HTML reports.
-- **Works offline** — dependency vulnerability checks run against OSV.dev
-  with batched queries and a local cache. No cloud account, no data leaves
-  your machine.
+- **Works offline** — code, secrets, CI and quality analysis (including
+  `sbom`) never touch the network. Exactly two outbound calls exist, both
+  in the dependency-intelligence path: batched queries to OSV.dev with a
+  local cache (24h TTL, `MIZAN_OSV_CACHE_TTL`-configurable), and — only
+  when findings need enrichment — a download-only GET of the CISA KEV
+  feed. The OSV request carries a package **name, version and ecosystem,
+  nothing else** — no source code, no file contents, no paths, no
+  repository identity; the KEV request sends nothing beyond the fetch
+  itself. `MIZAN_OFFLINE=1` disables both (offline cache misses are then
+  reported as unchecked — never as "checked, clean"), and a scan with
+  unverifiable dependencies never presents itself as complete.
 - **Your policies, declaratively** — custom rules in `.mizan/rules.json`
   (plain regex per line, no new query language). Invalid rules are rejected
   loudly, not silently dropped.
@@ -153,7 +161,16 @@ between a green build and a false one:
 |---|---|
 | `0` | complete scan — no blocking findings |
 | `1` | complete scan — blocking findings present |
-| `2` | **incomplete** — a scanner failed, or OSV verification was impossible; never a silent clean pass |
+| `2` | **incomplete** — a scanner failed, OSV verification was impossible, a dependency stayed unresolved, OR file collection was truncated/hit unreadable paths; never a silent clean pass |
+
+Every `vuln-scan` JSON payload additionally carries the four-state
+completion contract (`scan_state`): `complete-clean`,
+`complete-with-findings`, `incomplete` (with the named
+`incomplete_sources` list — `osv`, `osv-offline`, `deps-unresolved`,
+`file-collection`) and `run-failure` (process-level, stderr reason, exit
+2 per the contract above). The SARIF run properties carry the same
+state, so a consumer that only counts results still sees the real
+verification story.
 
 ### Baseline (delta) scanning — kill alert fatigue, not signal
 
