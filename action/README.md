@@ -89,7 +89,8 @@ A missing or malformed SARIF file also fails the step instead of counting
 as zero findings. Before auto-fix, the Action requires SARIF run properties
 to report complete coverage with an empty `incomplete_sources` list. The
 post-fix JSON report is validated the same way; missing, malformed, or
-incomplete reports block PR creation.
+incomplete reports block PR creation. Exit 2 covers incomplete scans (even
+when findings are present) and process-level run failures.
 
 ## Fix and PR failure semantics (E-01, 2026-11-17 review)
 
