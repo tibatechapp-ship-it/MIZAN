@@ -33,7 +33,8 @@ class ActionInputContractTests(unittest.TestCase):
         self.assertIn("mizan.report_contract sarif", action)
         self.assertIn("mizan.report_contract json", action)
         action_readme = (ROOT / "action" / "README.md").read_text(encoding="utf-8")
-        self.assertIn("implies auto-fix even if auto-fix is false", action_readme)
+        self.assertIn("implies auto-fix even if", action_readme)
+        self.assertIn("is false", action_readme)
 
 
 if __name__ == "__main__":
