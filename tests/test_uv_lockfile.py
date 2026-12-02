@@ -1,0 +1,114 @@
+"""Regression tests for uv.lock dependency coverage."""
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from mizan.dependency_scanner import parse_lockfile, scan_dependencies  # noqa: E402
+
+
+class UvLockfileTests(unittest.TestCase):
+    def test_uv_lock_registry_packages_are_exact_lockfile_records(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "uv.lock"
+            path.write_text(
+                'version = 1\n'
+                'revision = 1\n'
+                'requires-python = ">=3.11"\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.115.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n'
+                '\n'
+                '[[package]]\n'
+                'name = "starlette"\n'
+                'version = "0.40.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
+                encoding="utf-8",
+            )
+            records = parse_lockfile(path)
+
+        self.assertEqual(
+            records,
+            [
+                {
+                    "name": "fastapi",
+                    "version": "0.115.0",
+                    "version_source": "lockfile",
+                    "source": "uv.lock",
+                    "ecosystem": "PyPI",
+                    "scope": "lockfile",
+                },
+                {
+                    "name": "starlette",
+                    "version": "0.40.0",
+                    "version_source": "lockfile",
+                    "source": "uv.lock",
+                    "ecosystem": "PyPI",
+                    "scope": "lockfile",
+                },
+            ],
+        )
+
+    def test_uv_lock_ignores_editable_workspace_package(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "uv.lock"
+            path.write_text(
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "model-council"\n'
+                'version = "20.0.0"\n'
+                'source = { editable = "." }\n'
+                '\n'
+                '[[package]]\n'
+                'name = "httpx"\n'
+                'version = "0.27.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
+                encoding="utf-8",
+            )
+            records = parse_lockfile(path)
+
+        self.assertEqual([record["name"] for record in records], ["httpx"])
+
+    def test_inventory_prefers_uv_lock_versions_and_keeps_manifest_ranges_unresolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "pyproject.toml").write_text(
+                '[project]\ndependencies = ["fastapi>=0.115"]\n',
+                encoding="utf-8",
+            )
+            (root / "uv.lock").write_text(
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.115.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
+                encoding="utf-8",
+            )
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \
+                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                batch.return_value = []
+                result = scan_dependencies(root)
+
+        self.assertEqual(result["lockfiles"], ["uv.lock"])
+        self.assertEqual(result["lockfiles_scanned"], 1)
+        self.assertEqual(result["dependencies_checked"], 1)
+        self.assertEqual(result["unresolved_count"], 1)
+        self.assertEqual(result["dependencies"][0]["version_source"], "manifest-range-unresolved")
+        self.assertEqual(result["dependencies"][1]["version_source"], "lockfile")
+        batch.assert_called_once()
+        queried = batch.call_args.args[0]
+        self.assertEqual([(item["name"], item["version"]) for item in queried],
+                         [("fastapi", "0.115.0")])
+
+
+if __name__ == "__main__":
+    unittest.main()
