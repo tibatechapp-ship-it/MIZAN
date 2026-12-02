@@ -457,6 +457,43 @@ def _read_cargo_lock(path):
             }
 
 
+def _read_uv_lock(path):
+    """Yield {name, version, ecosystem, version_source} from uv.lock (TOML).
+
+    Registry-sourced entries are exact locked versions — the strongest
+    provenance. Non-registry sources (the workspace root, local members,
+    git/path dependencies) are never queried as PyPI packages here; the
+    dependency-scanner path keeps them visible with the documented
+    unresolved contract, so this reader deliberately yields registry
+    truth only.
+    """
+    try:
+        try:
+            import tomllib
+        except ImportError:
+            import tomli as tomllib
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(data, dict):
+        return
+    for pkg in data.get("package", []):
+        if not isinstance(pkg, dict):
+            continue
+        source = pkg.get("source") or {}
+        if not isinstance(source, dict) or "registry" not in source:
+            continue
+        name = pkg.get("name")
+        version = pkg.get("version")
+        if name and version:
+            yield {
+                "name": name,
+                "version": version,
+                "ecosystem": "PyPI",
+                "version_source": "lockfile",
+            }
+
+
 def iter_locked_packages(files):
     """Yield all exact-version packages from lock files in `files`.
 
@@ -472,6 +509,8 @@ def iter_locked_packages(files):
             yield from _read_pipfile_lock(path)
         elif path.name == "Cargo.lock":
             yield from _read_cargo_lock(path)
+        elif path.name == "uv.lock":
+            yield from _read_uv_lock(path)
 
 
 def _resolve_installed_version(name):

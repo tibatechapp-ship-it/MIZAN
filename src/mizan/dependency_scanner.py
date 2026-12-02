@@ -617,6 +617,137 @@ def parse_go_sum_candidates(path):
     ]
 
 
+def _normalize_pypi_name(name):
+    """PEP 503 name normalization — case- and separator-insensitive."""
+    return re.sub(r"[-_.]+", "-", str(name)).lower()
+
+
+def _root_project_name(root):
+    """The scanned project's own declared name (root pyproject.toml), or None."""
+    manifest = Path(root) / "pyproject.toml"
+    if not manifest.is_file():
+        return None
+    try:
+        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    name = (data.get("project", {}) or {}).get("name")
+    return str(name) if name else None
+
+
+def resolve_lockfile_intelligence(dependencies, lockfiles, root):
+    """Two lock-backed, evidence-gated resolution steps — never guesses.
+
+    Step 1 — manifest ranges resolved BY THE LOCK: uv.lock embeds the
+    workspace root's ``package.metadata.requires-dist`` — the constraint
+    set the resolver itself saw when it produced the lock. A manifest
+    range record is upgraded to the locked exact version ONLY when BOTH
+    hold, measured from the lock's own bytes:
+
+      1. the lock's requires-dist declares the SAME normalized package
+         name with the SAME normalized specifier as the manifest record
+         (a stale lock — pyproject.toml constraints moved on without a
+         re-lock — can never certify a range it was not built from);
+      2. the lock actually pins an exact version for that package from
+         an external source (registry — the same provenance OSV's PyPI
+         ecosystem requires).
+
+    Step 2 — workspace-root reclassification: a non-registry lock record
+    (``lockfile-non-registry-source``) whose normalized name equals the
+    scanned project's OWN declared name is THE PROJECT ITSELF, not a
+    dependency. It is reclassified into a named inventory entry —
+    recorded, visible, never OSV-queried, and never holding the
+    unresolved gate hostage (the go.sum-candidates precedent: recorded,
+    not queried, never claimed as locked). Non-registry DEPENDENCIES
+    (git/path sources that are not the project) keep the documented
+    unresolved contract and stay visible to the gate.
+
+    Returns (dependencies, workspace_root_package_inventory).
+    """
+    workspace_root_package = []
+
+    for rel in lockfiles or []:
+        path = Path(rel)
+        if not path.is_absolute():
+            path = Path(root) / rel
+        if path.name != "uv.lock":
+            continue
+        try:
+            data = tomllib.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+
+        requires_dist = {}
+        locked = {}
+        for pkg in data.get("package", []):
+            if not isinstance(pkg, dict):
+                continue
+            source = pkg.get("source") or {}
+            local = isinstance(source, dict) and any(
+                key in source for key in ("virtual", "editable", "directory")
+            )
+            pkg_name = pkg.get("name")
+            version = pkg.get("version")
+            if local:
+                metadata = pkg.get("metadata") or {}
+                if isinstance(metadata, dict):
+                    for entry in metadata.get("requires-dist") or []:
+                        if isinstance(entry, dict) and entry.get("name"):
+                            requires_dist.setdefault(
+                                _normalize_pypi_name(entry["name"]),
+                                str(entry.get("specifier", "") or "").strip(),
+                            )
+                continue
+            if pkg_name and version:
+                locked.setdefault(
+                    _normalize_pypi_name(pkg_name), str(version))
+
+        if not requires_dist or not locked:
+            continue
+
+        for record in dependencies:
+            if record.get("version"):
+                continue
+            if record.get("version_source") != "manifest-range-unresolved":
+                continue
+            if record.get("source") != "pyproject.toml":
+                continue
+            normalized = _normalize_pypi_name(record.get("name", ""))
+            if normalized not in requires_dist or normalized not in locked:
+                continue
+            _name, spec = _split_requirement(record.get("constraint", ""))
+            if "".join(requires_dist[normalized].split()) != \
+                    "".join(spec.split()):
+                continue
+            record["version"] = locked[normalized]
+            record["version_source"] = "manifest-range-resolved-by-lockfile"
+
+    project_name = _root_project_name(root)
+    if project_name:
+        normalized_project = _normalize_pypi_name(project_name)
+        root_records = [
+            record for record in dependencies
+            if record.get("version_source") == "lockfile-non-registry-source"
+            and _normalize_pypi_name(record.get("name", ""))
+                == normalized_project
+        ]
+        for record in root_records:
+            dependencies.remove(record)
+            workspace_root_package.append({
+                "name": record.get("name"),
+                "version_constraint": record.get("constraint"),
+                "source_kind": record.get("source_kind"),
+                "source": record.get("source"),
+                "note": (
+                    "workspace root package recorded by uv.lock — the "
+                    "project itself, not a PyPI dependency; recorded, "
+                    "not OSV-queried, never counted as unresolved"
+                ),
+            })
+
+    return dependencies, workspace_root_package
+
+
 def collect_dependency_inventory(directory="."):
     """Wave 7-D: the OFFLINE dependency inventory walk.
 
@@ -692,10 +823,19 @@ def collect_dependency_inventory(directory="."):
                 "message": str(exc)[:200],
             })
 
+    # uv.lock intelligence: manifest ranges the lock vouches for (same
+    # normalized name + same specifier in the lock's own requires-dist)
+    # resolve to the locked exact version, and the workspace root is
+    # reclassified into a named inventory instead of the unresolved set.
+    # Stale constraints stay honestly unresolved for the gate to see.
+    dependencies, workspace_root_package = resolve_lockfile_intelligence(
+        dependencies, lockfiles, root)
+
     return {
         "root": root,
         "manifests": manifests,
         "lockfiles": lockfiles,
+        "workspace_root_package": workspace_root_package,
         "go_sum_candidates": go_sum_candidates,
         "go_candidate_inventory": go_candidate_inventory,
         "dependencies": dependencies,
@@ -815,6 +955,8 @@ def scan_dependencies(directory="."):
         "manifests": manifests,
         "lockfiles_scanned": len(lockfiles),
         "lockfiles": lockfiles,
+        "workspace_root_package": inventory.get(
+            "workspace_root_package", []),
         "dependencies_count": len(dependencies),
         "dependencies": dependencies,
         "dependencies_checked": len(resolvable),
