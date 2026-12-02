@@ -99,10 +99,9 @@ def scan_repository(root):
     #   run-failure            process-level failure (exit only, no
     #                          payload: bad path, OSV outage)
     # Exit codes (documented in README and action.yml BEFORE this change):
-    #   0 = complete-clean; 1 = complete-with-findings (real findings
-    #   override incompleteness — the incomplete sources still travel in
-    #   the JSON and the SARIF run properties, so "1" never hides a
-    #   partial verification); 2 = incomplete (never a clean pass);
+    #   0 = complete-clean; 1 = complete-with-findings only when coverage
+    #   is complete; 2 = incomplete (even when findings exist — findings
+    #   remain in the report, but partial verification never passes the gate);
     #   run-failure also exits 2 per the pre-existing documented
     #   RW-203 contract, distinguishable by the stderr reason.
     incomplete_sources = []
@@ -117,9 +116,11 @@ def scan_repository(root):
     if unresolved_dependencies:
         incomplete_sources.append("deps-unresolved")
 
+    # Coverage completeness takes precedence over finding count. Findings
+    # remain in the report, but partial verification is never labelled complete.
     scan_state = (
-        "complete-with-findings" if findings
-        else "incomplete" if incomplete_sources
+        "incomplete" if incomplete_sources
+        else "complete-with-findings" if findings
         else "complete-clean"
     )
 
@@ -173,11 +174,13 @@ def main(argv=None):
     # P0 exit contract (2026-11-30, unified 2026-12-03 with the review
     # of 3ad1cd4): exit 0 must mean the scan COMPLETED — every declared
     # dependency verified AND full file-collection coverage.
-    #   0 = complete-clean; 1 = complete-with-findings; 2 = incomplete
-    #   or run-failure (run-failure carries its reason on stderr).
+    #   0 = complete-clean; 1 = complete-with-findings with full coverage;
+    #   2 = incomplete (even with findings) or run-failure (reason on stderr).
     # The incomplete sources are computed INSIDE scan_repository (single
     # source of truth) and travel in the JSON and SARIF run properties.
     incomplete_sources = result["incomplete_sources"]
+    if incomplete_sources:
+        return 2
     if result["findings"]:
         return 1
-    return 2 if incomplete_sources else 0
+    return 0
