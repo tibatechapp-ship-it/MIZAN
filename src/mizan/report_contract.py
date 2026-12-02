@@ -41,7 +41,7 @@ def validate_json_report(report: Any) -> int:
     if not isinstance(report, Mapping):
         raise ReportContractError("JSON scan report must be an object")
     state = report.get("scan_state")
-    if state not in {"complete-clean", "complete-with-findings"}:
+    if not isinstance(state, str) or state not in {"complete-clean", "complete-with-findings"}:
         raise ReportContractError("JSON scan report is not in a complete state")
     sources = report.get("incomplete_sources")
     if not isinstance(sources, list):
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.format == "sarif"
             else validate_json_report(report)
         )
-    except (OSError, json.JSONDecodeError, ReportContractError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError, ReportContractError) as exc:
         print(f"invalid or incomplete {args.format} scan report: {exc}", file=sys.stderr)
         return 2
     print(count)
