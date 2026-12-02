@@ -79,10 +79,30 @@ jobs:
           PY
 
           echo "scan_exit=$rc" >> "$GITHUB_OUTPUT"
-          echo "### MIZAN full scan — ${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Target: `tibatechapp-ship-it/model-council@${{ matrix.ref }}`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Report: `$REPORT`" >> "$GITHUB_STEP_SUMMARY"
-          echo "- MIZAN exit code: `$rc` (0=complete; non-zero requires review)" >> "$GITHUB_STEP_SUMMARY"
+
+          python - "$REPORT" "$GITHUB_STEP_SUMMARY" "${{ matrix.label }}" "${{ matrix.ref }}" "$rc" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          report_path, summary_path, label, target_ref, exit_code = sys.argv[1:]
+          data = json.loads(pathlib.Path(report_path).read_text(encoding="utf-8"))
+          dependencies = data.get("dependencies", {})
+          summary = [
+              f"### MIZAN full scan — {label}",
+              f"- Target: tibatechapp-ship-it/model-council@{target_ref}",
+              f"- Report: {report_path}",
+              f"- MIZAN exit code: {exit_code} (0=complete, 1=blocking findings, 2=incomplete)",
+              f"- Files scanned: {data.get('analysis', {}).get('files_scanned', 'unknown')}",
+              f"- Security/AST findings: {data.get('analysis', {}).get('findings_count', 'unknown')}",
+              f"- CI findings: {data.get('ci', {}).get('findings_count', 'unknown')}",
+              f"- Dependency coverage: {dependencies.get('dependencies_checked', 0)}/{dependencies.get('dependencies_count', 0)} checked; {dependencies.get('unresolved_count', 0)} unresolved",
+              f"- Documentation findings: {data.get('documentation', {}).get('findings_count', 'unknown')}",
+              "",
+          ]
+          with pathlib.Path(summary_path).open("a", encoding="utf-8") as stream:
+              stream.write("\\n".join(summary))
+          PY
 
       - name: Upload raw MIZAN report
         if: always()
