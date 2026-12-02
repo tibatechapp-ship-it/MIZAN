@@ -520,8 +520,12 @@ class UvLockLinkageTests(_CleanEnv):
                 result = scan_dependencies(temp)
         self.assertEqual(result["lockfiles_scanned"], 1)
         self.assertEqual(result["unresolved_count"], 0)
-        self.assertEqual(result["dependencies_checked"],
-                         result["dependencies_count"])
+        # Merged dedup contract (2026-12-02): the manifest record and the
+        # lock record describe the same concrete package (fastapi@0.115.6)
+        # — queried once. checked counts unique (ecosystem, name, version)
+        # packages: fastapi + flask. The gate completeness signal stays
+        # unresolved_count == 0, not a record-count equality.
+        self.assertEqual(result["dependencies_checked"], 2)
         self.assertEqual(len(result["workspace_root_package"]), 1)
 
 

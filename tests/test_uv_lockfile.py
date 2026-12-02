@@ -55,7 +55,11 @@ class UvLockfileTests(unittest.TestCase):
             ],
         )
 
-    def test_uv_lock_ignores_editable_workspace_package(self):
+    def test_uv_lock_records_editable_workspace_package_visible_unresolved(self):
+        # Merged contract (2026-12-02): non-registry lock records stay
+        # VISIBLE but unresolved (version None + source_kind) — the
+        # workspace root is reclassified by resolve_lockfile_intelligence
+        # and the reconciliation lock map never treats it as a release.
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "uv.lock"
             path.write_text(
@@ -74,7 +78,15 @@ class UvLockfileTests(unittest.TestCase):
             )
             records = parse_lockfile(path)
 
-        self.assertEqual([record["name"] for record in records], ["httpx"])
+        by_name = {record["name"]: record for record in records}
+        self.assertEqual(set(by_name), {"model-council", "httpx"})
+        root_record = by_name["model-council"]
+        self.assertIsNone(root_record["version"])
+        self.assertEqual(root_record["version_source"],
+                         "lockfile-non-registry-source")
+        self.assertEqual(root_record["source_kind"], "editable")
+        self.assertEqual(by_name["httpx"]["version_source"], "lockfile")
+        self.assertEqual(by_name["httpx"]["version"], "0.27.0")
 
     def test_inventory_reconciles_manifest_ranges_from_uv_lock(self):
         with tempfile.TemporaryDirectory() as temp:
