@@ -233,7 +233,7 @@ class ApplyFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "requirements.txt"
-            manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            manifest.write_text("requests==2.0.0\n", encoding="utf-8")
             plans = [FixPlan(
                 manifest="requirements.txt", package="requests",
                 ecosystem="PyPI", current_version="2.0.0",
