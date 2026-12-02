@@ -4,7 +4,7 @@
 > وبوابة القياس (`tests/benchmark/test_measurement_gate.py`) تُسقط CI
 > إذا خالَفت الأرقام المنشورة العدّاد المقاس. لا رقم تسويقي هنا.
 
-**التاريخ**: 2026-11-14 · **المنهج**: مجموعة قياس ثابتة (مجمدة في
+**تأسيس الصفحة**: 2026-11-14 · **آخر لقطة للعداد المنشور**: 2026-12-02 · **المنهج**: مجموعة قياس ثابتة (مجمدة في
 `tests/rules/fixtures/`) · **الأوامر كلها** في §2 و§4.
 
 ---
@@ -47,13 +47,17 @@ python3 -m unittest tests.benchmark.test_measurement_gate -v
 
 <!-- measured-json begin -->{"corpus":{"security_rules":25,"positive_samples":125,"negative_samples":125,"edge_samples":19},"totals":{"true_positives":125,"false_positives":0,"false_negatives":0,"precision":1.0,"recall":1.0},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unauthorized-object-access-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"untrusted-proxy-header-trust":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"xml-external-entity-parser":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"xml-parser-dangerous-settings":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1.0,"recall":1.0}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]},{"sample":"17_authz_boundaries.py","rules_fired":["unauthorized-object-access-candidate"]},{"sample":"18_xee_alias_boundary.py","rules_fired":["xml-external-entity-parser"]},{"sample":"19_proxy_header_boundary.py","rules_fired":["untrusted-proxy-header-trust"]}],"informational_firings":[]}<!-- measured-json end -->
 
-- **القواعد الأمنية**: precision 110/110 وrecall 110/110 — صفر إيجابية
-  كاذبة على السلبيات الذهبية، وصفر صمت على الإيجابيات، والـ17 حالة
-  حدية مثبتة سلوكها في `tests/rules/test_rule_edge.py`.
-- **الضجيج المعلوماتي المقاس**: صفر إطلاق للقواعد المعلوماتية على
-  المجموعة المجمدة كلها.
-- تفصيل كل قاعدة على حدة (TP/FP/FN لكل قاعدة من الـ22) في
-  `tests/rules/results/RULE_ACCURACY.md`.
+**لقطة بوابة القياس الحالية (2026-12-02):** 25 قاعدة أمنية، 125 عينة
+إيجابية، 125 عينة سلبية، و19 حالة حدية. في هذه المجموعة تحديداً قيس
+125/125 إيجابياً صحيحاً، وصفر FN وصفر FP؛ أي precision وrecall = 100%.
+هذا قياس للمجموعة المجمدة فقط، وليس ضماناً على مستودعات أو لغات غير ممثلة.
+تظل القاعدتان التدفقّيتان خاضعتين لمعيار السلبيات الخاص الموضح في §1.
+
+- **الضجيج المعلوماتي المقاس**: لا توجد إطلاقات معلوماتية في نتائج
+  المجموعة المجمدة وفق `informational_firings: []` في كتلة القياس.
+- كتلة `measured-json` أعلاه تحمل تفصيلاً مستقلاً لكل واحدة من القواعد
+  الـ25. أما `tests/rules/results/RULE_ACCURACY.md` فهو تقرير تاريخي
+  أقدم لعينة 20 قاعدة، وليس جدول الأرقام الحالي.
 
 ## 3) موصل التشغيل الاختياري — Semgrep (مرجع مقاس)
 
