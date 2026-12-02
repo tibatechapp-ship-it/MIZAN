@@ -66,7 +66,7 @@ def walk(path=""):
         with open_https(url, allowed_hosts=_ALLOWED_HOSTS,
                         headers={"User-Agent": UA}, timeout=120) as r:
             link = r.headers.get("Link", "")
-        match = re.search(r'<([^>]+)>\\s*;\\s*rel="?next"?', link)
+        match = re.search(r'<([^>]+)>\s*;\s*rel="?next"?', link)
         url = urllib.parse.urljoin(url, match.group(1)) if match else None
 
 
