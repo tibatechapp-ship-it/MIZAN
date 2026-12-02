@@ -13,7 +13,7 @@ from mizan.analyzer import analyze_file
 
 RULES_DIR = Path(__file__).resolve().parent / "fixtures" / "positive"
 
-# The 22 measured security rules (mizan plugins list, security plugin).
+# The 26 measured security rules (mizan plugins list, security plugin).
 RULES = [
     "ai-dangerous-deserialization", "django-mark-safe",
     "dynamic-execution", "hardcoded-secret-candidate",
