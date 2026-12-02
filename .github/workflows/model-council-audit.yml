@@ -24,6 +24,8 @@ jobs:
             ref: security/evidence-dns-pinning-mainline
           - label: pr-116
             ref: security/pin-actions-and-bound-api-requests
+          - label: pr-117
+            ref: security/echo-seed-md5-nonsecurity
 
     steps:
       - name: Checkout MIZAN (audit engine)
