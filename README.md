@@ -91,7 +91,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1199 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1207 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -160,8 +160,8 @@ between a green build and a false one:
 | Exit code | Meaning |
 |---|---|
 | `0` | complete scan — no blocking findings |
-| `1` | complete scan — blocking findings present |
-| `2` | **incomplete** — a scanner failed, OSV verification was impossible, a dependency stayed unresolved, OR file collection was truncated/hit unreadable paths; never a silent clean pass |
+| `1` | complete scan — blocking findings present, with all sources verified |
+| `2` | **incomplete** — a scanner failed, OSV verification was impossible, a dependency stayed unresolved, OR file collection was truncated/hit unreadable paths; this takes precedence even when findings exist, which remain in the report |
 
 Every `vuln-scan` JSON payload additionally carries the four-state
 completion contract (`scan_state`): `complete-clean`,
