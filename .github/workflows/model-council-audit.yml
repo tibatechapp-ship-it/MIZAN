@@ -33,7 +33,7 @@ jobs:
       - name: Checkout MIZAN (uv.lock-capable audit engine)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 0facdf813f3cefdf3eee884329edb045edacf533
+          ref: 6dab9dc2dfd84949e6bd09842291977d4a3ee679
           path: mizan
 
       - name: Set up Python
