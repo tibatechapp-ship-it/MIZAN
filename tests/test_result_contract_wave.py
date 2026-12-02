@@ -36,7 +36,11 @@ from mizan.scan import scan_repository as vuln_scan_repository
 from mizan.scanner import scan_repository as code_scan_repository
 from mizan.vulnerabilities import parse_dependencies
 
-SENTINEL_TOKEN = "ghp_" + "A" * 40
+# Deliberate FAKE fixture: assembled from parts so secret scanners
+# (GitGuardian and friends) do not flag a literal that only LOOKS like a
+# token. At runtime it is still ghp_-shaped, which is exactly what the
+# masking rules must catch (review 3ad1cd4 #4).
+SENTINEL_TOKEN = "ghp_" + "SENTINEL_" + "TOKEN_NOT_REAL_" + "XYZ"
 
 _SCRIPTS = Path(__file__).resolve().parent.parent / "scripts"
 
