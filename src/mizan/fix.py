@@ -33,6 +33,7 @@ class FixResult:
     skipped: list = field(default_factory=list)
     test_output: str = ""
     tests_passed: bool | None = None
+    rollback_failed: list = field(default_factory=list)
 
 
 # ----- version helpers -----
@@ -358,7 +359,12 @@ def apply_fixes(root, plans, validate=True):
                     shutil.copy2(backup_path, manifest_path)
                     result.rolled_back.append(str(manifest_path.relative_to(root)))
                 except OSError:
-                    pass
+                    # A failed restore is not a successful rollback. Keep
+                    # the manifest visible in the result so callers and
+                    # automation can stop rather than report a clean revert.
+                    result.rollback_failed.append(
+                        str(manifest_path.relative_to(root))
+                    )
             result.applied = []
 
     return result
@@ -433,6 +439,10 @@ def main(argv=None):
             print(f"Rolled back {len(result.rolled_back)} manifest(s) due to test failure:")
             for m in result.rolled_back:
                 print(f"  - {m}")
+        if result.rollback_failed:
+            print("ROLLBACK FAILED for manifest(s):")
+            for m in result.rollback_failed:
+                print(f"  ! {m} (manual recovery required)")
         if result.tests_passed is True:
             print("Tests: PASSED")
         elif result.tests_passed is False:
@@ -442,6 +452,8 @@ def main(argv=None):
         elif result.tests_passed is None:
             print("Tests: not run (no test command detected)")
 
+    if result.rollback_failed:
+        return 2
     if result.rolled_back:
         return 1
     return 0
