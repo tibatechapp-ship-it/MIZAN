@@ -110,9 +110,9 @@ class ReqContractTests(unittest.TestCase):
             root = base / "repo"
             root.mkdir()
             outside = base / "private-requirements.txt"
-            outside.write_text("privatepkg==9.9.9\\n", encoding="utf-8")
+            outside.write_text("privatepkg==9.9.9\n", encoding="utf-8")
             req = root / "requirements.txt"
-            req.write_text(f"-r {outside}\\n", encoding="utf-8")
+            req.write_text(f"-r {outside}\n", encoding="utf-8")
             deps = parse_dependencies([req], root=root)
         unresolved = [d for d in deps
                       if d.get("version_source") == "manifest-include-unresolved"]
@@ -127,14 +127,14 @@ class ReqContractTests(unittest.TestCase):
             root = base / "repo"
             root.mkdir()
             outside = base / "private-requirements.txt"
-            outside.write_text("privatepkg==9.9.9\\n", encoding="utf-8")
+            outside.write_text("privatepkg==9.9.9\n", encoding="utf-8")
             link = root / "external.txt"
             try:
                 link.symlink_to(outside)
             except (OSError, NotImplementedError):
                 self.skipTest("symlink creation is unavailable")
             req = root / "requirements.txt"
-            req.write_text("-r external.txt\\n", encoding="utf-8")
+            req.write_text("-r external.txt\n", encoding="utf-8")
             deps = parse_dependencies([req], root=root)
         unresolved = [d for d in deps
                       if d.get("version_source") == "manifest-include-unresolved"]
@@ -144,7 +144,7 @@ class ReqContractTests(unittest.TestCase):
     def test_invalid_utf8_requirements_are_incomplete_not_silently_ignored(self):
         with tempfile.TemporaryDirectory() as temp:
             req = Path(temp) / "requirements.txt"
-            req.write_bytes(b"requests==2.31.0\\n\\xff")
+            req.write_bytes(b"requests==2.31.0\n\xff")
             deps = parse_dependencies([req], root=req.parent)
         unresolved = [d for d in deps
                       if d.get("version_source") == "manifest-include-unresolved"]
