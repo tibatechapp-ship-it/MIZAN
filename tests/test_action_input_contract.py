@@ -30,6 +30,8 @@ class ActionInputContractTests(unittest.TestCase):
         self.assertIn("always implies auto-fix", description)
         self.assertNotIn("auto-fix: false wins", description)
         self.assertNotIn("degrades to a no-op", description)
+        action_readme = (ROOT / "action" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("implies auto-fix even if auto-fix is false", action_readme)
 
 
 if __name__ == "__main__":
