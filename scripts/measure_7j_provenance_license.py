@@ -35,7 +35,6 @@ plus a printed license-field summary. The script measures; the note adjudicates.
 import json
 import os
 import tempfile
-import urllib.request
 
 from _safe_http import open_https
 from datetime import datetime, timezone
@@ -59,7 +58,6 @@ def _open(url):
         gh_token = os.environ.get("GH_TOKEN")
         if gh_token:
             headers["Authorization"] = "Bearer " + gh_token
-    req = urllib.request.Request(url, headers=headers)
     return open_https(url, allowed_hosts={"api.github.com", "huggingface.co"}, headers=headers, timeout=90)
 
 
