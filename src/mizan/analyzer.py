@@ -1243,6 +1243,22 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     "against traversal."
                 )
 
+        # insecure-tempfile (CWE-377): mktemp() returns a pathname
+        # without atomically creating the file, allowing a race between
+        # name selection and later use. Keep the receiver package-qualified
+        # to avoid flagging unrelated application methods named mktemp.
+        if (
+            name == "mktemp"
+            and isinstance(node.func, ast.Attribute)
+            and self._root_name(node.func.value) == "tempfile"
+        ):
+            self.add(
+                node, "insecure-tempfile", "high",
+                "tempfile.mktemp() returns an unreserved path and is "
+                "vulnerable to a time-of-check/time-of-use race; use "
+                "mkstemp() or NamedTemporaryFile()."
+            )
+
         # weak-crypto: hashlib.md5 / hashlib.sha1 / hashlib.new("md5").
         if isinstance(node.func, ast.Attribute) and \
                 self._root_name(node.func.value) == "hashlib":
