@@ -95,11 +95,18 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e .
 
-      - name: Checkout MODEL-COUNCIL main
+      - name: Checkout MODEL-COUNCIL (pinned snapshot)
+        # Review 3ad1cd4 #7: the integration assertion counts a FIXED
+        # dependency inventory (14 manifest declarations), so it must run
+        # against a FIXED snapshot — following a moving `main` made the
+        # job fail on out-of-repo changes (an upstream bump broke CI with
+        # zero code change here). Pin to the audited commit; bumping the
+        # pin is a deliberate, reviewable act that re-validates the
+        # counted inventory.
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: tibatechapp-ship-it/model-council
-          ref: main
+          ref: fd4af70d58edb53df40ac9c598779b51fcd0d2c8  # main @ 2026-12-02 audit
           path: target
           persist-credentials: false
 
