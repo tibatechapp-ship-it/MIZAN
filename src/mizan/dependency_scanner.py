@@ -867,8 +867,8 @@ def scan_dependencies(directory="."):
         )
         existing = resolvable_by_key.get(key)
         if existing is None or (
-            dependency.get("version_source") == "lockfile"
-            and existing.get("version_source") != "lockfile"
+            dependency.get("source") in LOCKFILES
+            and existing.get("source") not in LOCKFILES
         ):
             resolvable_by_key[key] = dependency
     resolvable = list(resolvable_by_key.values())
