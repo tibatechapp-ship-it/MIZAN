@@ -1,6 +1,7 @@
 """Fail-closed validation of MIZAN scan reports consumed by the Action."""
 import contextlib
 import io
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ from mizan.report_contract import (
     ReportContractError,
     validate_json_report,
     validate_sarif_report,
+    main as validate_report_main,
 )
 from mizan.scan import main as scan_main
 
@@ -77,6 +79,22 @@ class ScanReportContractTests(unittest.TestCase):
     def test_json_requires_all_completion_fields(self):
         with self.assertRaises(ReportContractError):
             validate_json_report({"findings": []})
+        with self.assertRaises(ReportContractError):
+            validate_json_report({
+                "scan_state": [],
+                "incomplete_sources": [],
+                "findings": [],
+            })
+
+    def test_cli_rejects_missing_and_malformed_report_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.json"
+            malformed = Path(directory) / "malformed.json"
+            malformed.write_text("{not-json", encoding="utf-8")
+            errors = io.StringIO()
+            with contextlib.redirect_stderr(errors):
+                self.assertEqual(validate_report_main(["json", str(missing)]), 2)
+                self.assertEqual(validate_report_main(["json", str(malformed)]), 2)
 
     def test_cli_returns_incomplete_when_findings_and_gaps_coexist(self):
         result = {
