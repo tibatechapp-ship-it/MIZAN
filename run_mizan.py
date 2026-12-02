@@ -1,56 +1,140 @@
+"""Read-only MIZAN runner with actionable, bounded audit reporting."""
+
+import os
+import sys
+
 from mizan.code_quality import CodeQualityScanner
 from mizan.semgrep_scanner import SemgrepScanner
-import sys
-import os
+
+
+_MAX_REPORTED_FINDINGS = 200
+
+
+def _eslint_details(results):
+    """Render ESLint JSON messages without dumping source snippets."""
+    details = []
+    for item in results:
+        path = item.get("filePath", "<unknown file>")
+        for issue in item.get("messages", []):
+            location = ":".join(
+                str(value) for value in (issue.get("line"), issue.get("column"))
+                if value is not None
+            )
+            rule = issue.get("ruleId") or "eslint"
+            severity = "error" if issue.get("severity") == 2 else "warning"
+            suffix = f":{location}" if location else ""
+            details.append(
+                f"- **{severity}** {path}{suffix} — {rule}: "
+                f"{issue.get('message', 'No message supplied.')}"
+            )
+    return details
+
+
+def _sarif_details(results):
+    """Render SARIF findings with rule, file and line; omit code snippets."""
+    details = []
+    for finding in results:
+        rule = finding.get("ruleId") or "unknown-rule"
+        message = finding.get("message", {}).get("text", "No message supplied.")
+        locations = finding.get("locations") or []
+        physical = (
+            locations[0].get("physicalLocation", {})
+            if locations else {}
+        )
+        artifact = physical.get("artifactLocation", {}).get("uri", "<unknown file>")
+        region = physical.get("region", {})
+        line = region.get("startLine")
+        suffix = f":{line}" if line is not None else ""
+        details.append(
+            f"- {artifact}{suffix} — {rule}: {message}"
+        )
+    return details
+
+
+def _append_findings(report_lines, title, details, total):
+    report_lines.append(f"### {title} ({total})")
+    if not details:
+        report_lines.append(
+            "- No structured finding details were returned; inspect scanner "
+            "execution status and raw SARIF/JSON artifacts."
+        )
+        return
+    shown = details[:_MAX_REPORTED_FINDINGS]
+    report_lines.extend(shown)
+    if len(details) > len(shown):
+        report_lines.append(
+            f"- Truncated: {len(details) - len(shown)} additional findings "
+            "remain in the raw scanner artifact."
+        )
+
 
 def main():
-    """Console entry point for the bundled MIZAN runner."""
+    """Run the bundled scanners and publish bounded, actionable findings."""
     print("========================================")
     print("       ⚖️  نظام MIZAN Security للتحليل الشامل       ")
     print("========================================\n")
 
-    report_lines = ["## ⚖️ تقرير MIZAN الآلي\n"]
+    report_lines = ["## ⚖️ تقرير MIZAN الآلي", ""]
 
-    # 1. فحص الجودة
     print("--- [1/2] فحص جودة الكود (JavaScript/TypeScript) ---")
-    quality_scanner = CodeQualityScanner(target_dir=".")
-    quality_success, quality_results = quality_scanner.run_eslint()
-    
+    quality_success, quality_results = CodeQualityScanner(
+        target_dir="."
+    ).run_eslint()
     if quality_success:
-        report_lines.append("✅ **جودة الكود:** لا توجد مشاكل.\n")
+        report_lines.append("✅ **جودة الكود:** لا توجد مشاكل.")
     else:
-        report_lines.append(f"🚨 **جودة الكود:** تم اكتشاف مشاكل. يرجى مراجعة السجلات (Logs).\n")
+        report_lines.append("🚨 **جودة الكود:** توجد نتائج أو تعذر تشغيل الفحص.")
+        quality_details = _eslint_details(quality_results)
+        total_errors = sum(
+            item.get("errorCount", 0) for item in quality_results
+        )
+        total_warnings = sum(
+            item.get("warningCount", 0) for item in quality_results
+        )
+        _append_findings(
+            report_lines, "تفاصيل ESLint",
+            quality_details, total_errors + total_warnings
+        )
 
-    print("\n" + "-"*40 + "\n")
+    print("\n" + "-" * 40 + "\n")
 
-    # 2. الفحص الأمني
-    print("--- [2/2] فحص الأمان (Python via Bandit) ---")
-    security_scanner = SemgrepScanner(target_dir=".")
-    security_success, security_results = security_scanner.run_semgrep()
-
+    print("--- [2/2] فحص الأمان متعدد اللغات ---")
+    security_success, security_results = SemgrepScanner(
+        target_dir="."
+    ).run_semgrep()
     if security_success:
-        report_lines.append("✅ **الفحص الأمني:** لا توجد ثغرات.\n")
+        report_lines.append("✅ **الفحص الأمني:** لم تُرجع الأدوات نتائج.")
     else:
-        report_lines.append(f"🚨 **الفحص الأمني:** تم اكتشاف {len(security_results)} مشاكل/ثغرات محتملة.\n")
+        report_lines.append(
+            f"🚨 **الفحص الأمني:** {len(security_results)} نتيجة "
+            "تحتاج فرزاً ومراجعة."
+        )
+        _append_findings(
+            report_lines, "تفاصيل Bandit / Semgrep",
+            _sarif_details(security_results), len(security_results)
+        )
 
-    print("\n========================================")
-    
-    # حفظ التقرير
-    with open("mizan_report.md", "w", encoding="utf-8") as f:
-        f.write("\n".join(report_lines))
+    report_lines.extend([
+        "",
+        "### تفسير الحالة",
+        "- وجود نتيجة من أداة التحليل لا يثبت وحده وجود ثغرة قابلة للاستغلال.",
+        "- لا تُصنّف النتائج كإنذارات كاذبة إلا بعد مراجعة المصدر والسياق.",
+        "- هذا التقرير لا يغيّر سياسة CI: النتيجة تُنشر للمراجعة ولا تُخفى.",
+    ])
 
-    # CI policy (Q1 hardening): this script is a REPORTER, not a gate.
-    # Findings are surfaced in mizan_report.md (the PR comment) and in SARIF
-    # on main; the job stays green so the report always lands on the PR.
-    # Q2 delivered the opt-in severity gate + baseline delta scanning:
-    #   mizan scan . --gate critical,high --baseline .mizan/baseline.json
-    # Enabling it in CI is a deliberate product decision (threshold policy),
-    # kept out of this reporter on purpose.
+    report_path = os.path.join(".", "mizan_report.md")
+    with open(report_path, "w", encoding="utf-8") as report:
+        report.write("\n".join(report_lines) + "\n")
+
+    print(f"\nتم حفظ التقرير التفصيلي: {report_path}")
     if not quality_success or not security_success:
-        print("🚨 النتيجة: توجد ملاحظات — راجع تقرير الـ PR (الوظيفة خضراء عمداً حتى يصل التقرير).")
+        print("🚨 توجد نتائج تحتاج مراجعة؛ راجع التقرير التفصيلي وملفات SARIF.")
     else:
-        print("✅ النتيجة: الكود نظيف وآمن. أحسنت!")
+        print("✅ لم تُرجع أدوات الفحص نتائج.")
+    # This command publishes findings; severity gating remains an explicit
+    # separate policy decision (mizan scan --gate ...).
     sys.exit(0)
+
 
 if __name__ == "__main__":
     main()
