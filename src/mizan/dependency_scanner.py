@@ -39,11 +39,149 @@ LOCKFILES = {
     "Cargo.lock": "crates.io",
     "package-lock.json": "npm",
     "poetry.lock": "PyPI",
+    "uv.lock": "PyPI",
     "Pipfile.lock": "PyPI",
     "uv.lock": "PyPI",
 }
 
 _GO_SUM = "go.sum"
+
+
+def _canonical_pypi_name(name):
+    """Apply PEP 503 name normalization for manifest/lockfile joins."""
+    return re.sub(r"[-_.]+", "-", str(name)).lower()
+
+
+def _numeric_release_tuple(version):
+    """Parse only plain numeric release versions; leave other PEP 440 forms unknown."""
+    raw = str(version).strip()
+    if not re.fullmatch(r"\d+(?:\.\d+)*", raw):
+        return None
+    return tuple(int(part) for part in raw.split("."))
+
+
+def _pypi_constraint_matches_numeric_release(constraint, version):
+    """Conservatively evaluate simple PEP 440 numeric specifiers.
+
+    Unsupported forms (compatible releases, wildcards, prereleases, epochs,
+    local versions, URLs, etc.) return None rather than being guessed.
+    """
+    _, specifier = _split_requirement(constraint)
+    specifier = specifier.strip()
+    candidate = _numeric_release_tuple(version)
+    if candidate is None:
+        return None
+    if not specifier:
+        return True
+
+    pattern = re.compile(
+        r"^(?:(?:>=|<=|==|!=|>|<)\s*\d+(?:\.\d+)*"
+        r")(?:\s*,\s*(?:>=|<=|==|!=|>|<)\s*\d+(?:\.\d+)*\s*)*$"
+    )
+    if not pattern.fullmatch(specifier):
+        return None
+
+    def compare(left, right):
+        width = max(len(left), len(right))
+        left_padded = left + (0,) * (width - len(left))
+        right_padded = right + (0,) * (width - len(right))
+        return (left_padded > right_padded) - (left_padded < right_padded)
+
+    for match in re.finditer(r"(>=|<=|==|!=|>|<)\s*(\d+(?:\.\d+)*)", specifier):
+        operator, required = match.groups()
+        required_tuple = tuple(int(part) for part in required.split("."))
+        relation = compare(candidate, required_tuple)
+        if operator == ">=" and relation < 0:
+            return False
+        if operator == "<=" and relation > 0:
+            return False
+        if operator == ">" and relation <= 0:
+            return False
+        if operator == "<" and relation >= 0:
+            return False
+        if operator == "==" and relation != 0:
+            return False
+        if operator == "!=" and relation == 0:
+            return False
+    return True
+
+
+def _reconcile_pyproject_with_uv_lock(dependencies, findings):
+    """Resolve pyproject ranges only when one uv.lock release uniquely satisfies them."""
+    lock_versions = {}
+    for record in dependencies:
+        if record.get("source") != "uv.lock" or record.get("ecosystem") != "PyPI":
+            continue
+        # Non-registry lock records are visible but hold no exact release;
+        # str(None) must never masquerade as a version in the lock map.
+        if not record.get("version"):
+            continue
+        key = _canonical_pypi_name(record.get("name", ""))
+        if key:
+            lock_versions.setdefault(key, set()).add(str(record["version"]))
+
+    checked = matched = 0
+    for record in dependencies:
+        if (
+            record.get("source") != "pyproject.toml"
+            or record.get("ecosystem") != "PyPI"
+            or record.get("version")
+        ):
+            continue
+
+        checked += 1
+        key = _canonical_pypi_name(record.get("name", ""))
+        versions = sorted(lock_versions.get(key, set()))
+        if not versions:
+            record["lockfile_resolution"] = "not-found"
+            findings.append({
+                "file": "pyproject.toml",
+                "rule": "manifest-lockfile-missing",
+                "severity": "warning",
+                "message": f"{record.get('name', '?')} has no registry release in uv.lock.",
+            })
+            continue
+        if len(versions) != 1:
+            record["lockfile_resolution"] = "ambiguous"
+            findings.append({
+                "file": "pyproject.toml",
+                "rule": "manifest-lockfile-ambiguous",
+                "severity": "warning",
+                "message": (
+                    f"{record.get('name', '?')} has multiple uv.lock releases; "
+                    "the manifest declaration was not assigned an arbitrary version."
+                ),
+            })
+            continue
+
+        version = versions[0]
+        satisfies = _pypi_constraint_matches_numeric_release(
+            record.get("constraint", ""), version
+        )
+        if satisfies is None:
+            record["lockfile_resolution"] = "unsupported-constraint"
+            continue
+        if not satisfies:
+            record["lockfile_resolution"] = "constraint-conflict"
+            findings.append({
+                "file": "pyproject.toml",
+                "rule": "manifest-lockfile-conflict",
+                "severity": "warning",
+                "message": (
+                    f"{record.get('name', '?')} constraint "
+                    f"{record.get('constraint', '')!r} does not admit uv.lock "
+                    f"version {version}; the declaration remains unresolved."
+                ),
+            })
+            continue
+
+        record["version"] = version
+        record["version_source"] = "lockfile"
+        record["resolved_from"] = "uv.lock"
+        record["lockfile_resolution"] = "matched"
+        matched += 1
+
+    return {"checked": checked, "matched": matched, "unresolved": checked - matched}
 
 
 def _poetry_pin(constraint):
@@ -460,6 +598,10 @@ def parse_lockfile(path):
 
     if name == "uv.lock":
         data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if data.get("version") != 1:
+            raise ValueError(
+                f"Unsupported uv.lock format version: {data.get('version')!r}"
+            )
         packages = data.get("package")
         if not isinstance(packages, list):
             raise ValueError("uv.lock must contain a package array")
@@ -830,10 +972,15 @@ def collect_dependency_inventory(directory="."):
     # Stale constraints stay honestly unresolved for the gate to see.
     dependencies, workspace_root_package = resolve_lockfile_intelligence(
         dependencies, lockfiles, root)
+    # Registry-resolved pyproject ranges reconciled against the lock's
+    # exact releases — only when ONE unique registry release satisfies
+    # the declared constraint; absent or ambiguous stays unresolved.
+    reconciliation = _reconcile_pyproject_with_uv_lock(dependencies, findings)
 
     return {
         "root": root,
         "manifests": manifests,
+        "manifest_lockfile_reconciliation": reconciliation,
         "lockfiles": lockfiles,
         "workspace_root_package": workspace_root_package,
         "go_sum_candidates": go_sum_candidates,
@@ -861,7 +1008,27 @@ def scan_dependencies(directory="."):
     unresolved_dependencies = [
         d for d in dependencies if not d.get("version")
     ]
-    resolvable = [d for d in dependencies if d.get("version")]
+    # A manifest record reconciled to uv.lock describes the same concrete
+    # package as the lock record. Query each ecosystem/name/version once,
+    # preferring the lockfile-provenance record to avoid duplicate OSV calls.
+    resolvable_by_key = {}
+    for dependency in dependencies:
+        if not dependency.get("version"):
+            continue
+        key = (
+            str(dependency.get("ecosystem", "")).lower(),
+            _canonical_pypi_name(dependency.get("name", ""))
+            if dependency.get("ecosystem") == "PyPI"
+            else str(dependency.get("name", "")).lower(),
+            str(dependency.get("version", "")),
+        )
+        existing = resolvable_by_key.get(key)
+        if existing is None or (
+            dependency.get("source") in LOCKFILES
+            and existing.get("source") not in LOCKFILES
+        ):
+            resolvable_by_key[key] = dependency
+    resolvable = list(resolvable_by_key.values())
 
     # RW-204: the full-scan gate must see OSV findings. This section
     # previously NEVER queried OSV (`vulnerability_database_checked` was
@@ -955,6 +1122,7 @@ def scan_dependencies(directory="."):
         "manifests": manifests,
         "lockfiles_scanned": len(lockfiles),
         "lockfiles": lockfiles,
+        "manifest_lockfile_reconciliation": inventory["manifest_lockfile_reconciliation"],
         "workspace_root_package": inventory.get(
             "workspace_root_package", []),
         "dependencies_count": len(dependencies),

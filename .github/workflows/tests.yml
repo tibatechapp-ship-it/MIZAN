@@ -76,3 +76,72 @@ jobs:
             echo "SMOKE FAILED: gate did not return the findings exit code 1"; exit 1
           fi
           echo "SMOKE OK: wheel-installed CLI fired the rule and honored the gate"
+
+  uv-lockfile-integration:
+    name: MODEL-COUNCIL uv.lock integration
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout MIZAN
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.15"
+
+      - name: Install MIZAN
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Checkout MODEL-COUNCIL main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: tibatechapp-ship-it/model-council
+          ref: main
+          path: target
+          persist-credentials: false
+
+      - name: Verify real uv.lock inventory (offline)
+        run: |
+          python - <<'PY'
+          from mizan.dependency_scanner import collect_dependency_inventory
+
+          inventory = collect_dependency_inventory("target")
+          if "uv.lock" not in inventory["lockfiles"]:
+              raise SystemExit("MIZAN did not discover MODEL-COUNCIL's committed uv.lock")
+
+          locked = [
+              item for item in inventory["dependencies"]
+              if item.get("source") == "uv.lock"
+          ]
+          if not locked:
+              raise SystemExit("uv.lock was found but yielded no registry dependencies")
+
+          unresolved = [
+              item for item in locked
+              if not item.get("version")
+              or item.get("version_source") != "lockfile"
+          ]
+          if unresolved:
+              raise SystemExit(
+                  f"{len(unresolved)} uv.lock records lack exact lockfile provenance"
+              )
+
+          reconciliation = inventory["manifest_lockfile_reconciliation"]
+          if reconciliation["checked"] != 14:
+              raise SystemExit(
+                  f"Expected 14 pyproject declarations, got {reconciliation['checked']}"
+              )
+          if reconciliation["matched"] != 14 or reconciliation["unresolved"] != 0:
+              raise SystemExit(
+                  f"Manifest/lock mismatch: {reconciliation}"
+              )
+
+          print(f"uv.lock discovered: {len(locked)} exact registry package records")
+          print(f"Manifest declarations reconciled: {reconciliation}")
+          print(f"Manifests: {inventory['manifests']}")
+          print(f"Lockfiles: {inventory['lockfiles']}")
+          print("Offline inventory + manifest consistency integration: PASS")
+          PY
