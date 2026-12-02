@@ -76,7 +76,7 @@ class UvLockfileTests(unittest.TestCase):
 
         self.assertEqual([record["name"] for record in records], ["httpx"])
 
-    def test_inventory_prefers_uv_lock_versions_and_keeps_manifest_ranges_unresolved(self):
+    def test_inventory_reconciles_manifest_ranges_from_uv_lock(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
@@ -100,10 +100,15 @@ class UvLockfileTests(unittest.TestCase):
         self.assertEqual(result["lockfiles"], ["uv.lock"])
         self.assertEqual(result["lockfiles_scanned"], 1)
         self.assertEqual(result["dependencies_checked"], 1)
-        self.assertEqual(result["unresolved_count"], 1)
+        self.assertEqual(result["unresolved_count"], 0)
         provenance = {item["source"]: item["version_source"] for item in result["dependencies"]}
-        self.assertEqual(provenance["pyproject.toml"], "manifest-range-unresolved")
+        self.assertEqual(provenance["pyproject.toml"], "lockfile")
         self.assertEqual(provenance["uv.lock"], "lockfile")
+        manifest = next(item for item in result["dependencies"]
+                        if item["source"] == "pyproject.toml")
+        self.assertEqual(manifest["resolved_from"], "uv.lock")
+        self.assertEqual(result["manifest_lockfile_reconciliation"],
+                         {"checked": 1, "matched": 1, "unresolved": 0})
         batch.assert_called_once()
         queried = batch.call_args.args[0]
         self.assertEqual([(item["name"], item["version"]) for item in queried],
