@@ -83,10 +83,13 @@ report"**:
 |---|---|---|
 | 0 | completed, no findings | `findings-count=0`, workflow continues |
 | 1 | completed, findings present | `findings-count=N`, `fail-on-findings` decides |
-| ≥ 2 | scan FAILURE (bad path, OSV outage) | step FAILS — never reported as "0 vulnerabilities" |
+| ≥ 2 | incomplete coverage (even with findings) or run failure (bad path, OSV outage) | step FAILS — never reported as verified |
 
 A missing or malformed SARIF file also fails the step instead of counting
-as zero findings.
+as zero findings. Before auto-fix, the Action requires SARIF run properties
+to report complete coverage with an empty `incomplete_sources` list. The
+post-fix JSON report is validated the same way; missing, malformed, or
+incomplete reports block PR creation.
 
 ## Fix and PR failure semantics (E-01, 2026-11-17 review)
 
