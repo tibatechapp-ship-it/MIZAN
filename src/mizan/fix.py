@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -313,9 +314,14 @@ def apply_fixes(root, plans, validate=True):
     if not to_apply:
         return result
 
-    # backup directory
-    backup_dir = root / ".mizan" / "backup" / time.strftime("%Y%m%d-%H%M%S")
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    # Each invocation gets a unique backup directory. Preserve the full
+    # relative manifest path so nested files with the same basename cannot
+    # overwrite one another's backups.
+    backup_root = root / ".mizan" / "backup"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    backup_dir = Path(tempfile.mkdtemp(
+        prefix=time.strftime("%Y%m%d-%H%M%S") + "-", dir=backup_root
+    ))
 
     # group plans by manifest
     by_manifest = {}
@@ -328,8 +334,9 @@ def apply_fixes(root, plans, validate=True):
         manifest_path = root / manifest
         if not manifest_path.exists():
             continue
-        backup_path = backup_dir / manifest_path.name
+        backup_path = backup_dir / Path(manifest)
         try:
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
         except OSError:
             continue
