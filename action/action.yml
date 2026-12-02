@@ -96,7 +96,7 @@ runs:
         # RW-205: a scan failure or a missing/invalid report must NEVER be
         # reported as "0 vulnerabilities" — fail loudly instead.
         if [ "$RC" -ge 2 ]; then
-          echo "::error::MIZAN vuln-scan incomplete or failed (exit $RC). It is not a verified result."
+          echo "::error::MIZAN vuln-scan scan failure or incomplete verification (exit $RC). It is not a verified result."
           exit 1
         fi
         if [ ! -f "$SARIF_PATH" ]; then
