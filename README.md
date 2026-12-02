@@ -163,14 +163,15 @@ between a green build and a false one:
 | `1` | complete scan — blocking findings present, with all sources verified |
 | `2` | **incomplete** — a scanner failed, OSV verification was impossible, a dependency stayed unresolved, OR file collection was truncated/hit unreadable paths; this takes precedence even when findings exist, which remain in the report |
 
-Every `vuln-scan` JSON payload additionally carries the four-state
-completion contract (`scan_state`): `complete-clean`,
-`complete-with-findings`, `incomplete` (with the named
-`incomplete_sources` list — `osv`, `osv-offline`, `deps-unresolved`,
-`file-collection`) and `run-failure` (process-level, stderr reason, exit
-2 per the contract above). The SARIF run properties carry the same
-state, so a consumer that only counts results still sees the real
-verification story.
+Every successfully emitted `vuln-scan` JSON payload carries one of
+three scan states: `complete-clean`, `complete-with-findings`, or
+`incomplete` (with the named `incomplete_sources` list — `osv`,
+`osv-offline`, `deps-unresolved`, `file-collection`). Incompleteness
+takes precedence even when findings exist; those findings remain in the
+report, but the command exits 2. A process-level run failure also exits 2
+with a stderr reason and may not produce a JSON payload. SARIF run properties
+report `completed` only when coverage is complete; otherwise they report
+`incomplete`.
 
 ### Baseline (delta) scanning — kill alert fatigue, not signal
 
