@@ -1,0 +1,105 @@
+name: MIZAN — MODEL-COUNCIL branch audit
+
+on:
+  push:
+    branches:
+      - mizan/model-council-audit
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Read-only full scan — ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: main
+            ref: main
+          - label: pr-115
+            ref: security/evidence-dns-pinning-mainline
+          - label: pr-116
+            ref: security/pin-actions-and-bound-api-requests
+
+    steps:
+      - name: Checkout MIZAN (audit engine)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: mizan
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Install MIZAN
+        working-directory: mizan
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Checkout MODEL-COUNCIL target ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: tibatechapp-ship-it/model-council
+          ref: ${{ matrix.ref }}
+          path: target
+          persist-credentials: false
+
+      - name: Run MIZAN full scan (read-only)
+        id: scan
+        env:
+          REPORT: mizan-model-council-${{ matrix.label }}.json
+        run: |
+          set +e
+          mizan full-scan target --jobs 4 --output "$REPORT"
+          rc=$?
+          set -e
+
+          if [ ! -s "$REPORT" ]; then
+            echo "::error::MIZAN did not produce a non-empty report (exit $rc)."
+            echo "scan_exit=$rc" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          python - "$REPORT" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          data = json.loads(path.read_text(encoding="utf-8"))
+          if not isinstance(data, dict):
+              raise SystemExit("MIZAN report root must be a JSON object")
+          print("Report:", path.name)
+          print("Top-level sections:", ", ".join(sorted(data)))
+          PY
+
+          echo "scan_exit=$rc" >> "$GITHUB_OUTPUT"
+          echo "### MIZAN full scan — ${{ matrix.label }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Target: `tibatechapp-ship-it/model-council@${{ matrix.ref }}`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Report: `$REPORT`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- MIZAN exit code: `$rc` (0=complete; non-zero requires review)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload raw MIZAN report
+        if: always()
+        uses: actions/upload-artifact@0b7f8abb1508181956e8e162db84b466c27e18ce # v4.6.2
+        with:
+          name: mizan-model-council-${{ matrix.label }}
+          path: mizan-model-council-${{ matrix.label }}.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Enforce scan completion status
+        if: always()
+        env:
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+          SCAN_EXIT: ${{ steps.scan.outputs.scan_exit }}
+        run: |
+          if [ "$SCAN_OUTCOME" != "success" ] || [ "$SCAN_EXIT" != "0" ]; then
+            echo "::error::MIZAN scan was incomplete or failed (outcome=$SCAN_OUTCOME, exit=$SCAN_EXIT)."
+            exit 1
+          fi
