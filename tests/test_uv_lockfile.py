@@ -1,6 +1,5 @@
 """Regression tests for uv.lock dependency coverage."""
 
-import json
 import sys
 import tempfile
 import unittest
@@ -102,8 +101,9 @@ class UvLockfileTests(unittest.TestCase):
         self.assertEqual(result["lockfiles_scanned"], 1)
         self.assertEqual(result["dependencies_checked"], 1)
         self.assertEqual(result["unresolved_count"], 1)
-        self.assertEqual(result["dependencies"][0]["version_source"], "manifest-range-unresolved")
-        self.assertEqual(result["dependencies"][1]["version_source"], "lockfile")
+        provenance = {item["source"]: item["version_source"] for item in result["dependencies"]}
+        self.assertEqual(provenance["pyproject.toml"], "manifest-range-unresolved")
+        self.assertEqual(provenance["uv.lock"], "lockfile")
         batch.assert_called_once()
         queried = batch.call_args.args[0]
         self.assertEqual([(item["name"], item["version"]) for item in queried],
