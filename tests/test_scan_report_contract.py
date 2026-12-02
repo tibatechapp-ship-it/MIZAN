@@ -103,7 +103,7 @@ class ScanReportContractTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "requirements.txt").write_text(
-                "requests==2.31.0\\nflask>=2\\n", encoding="utf-8"
+                "requests==2.31.0\nflask>=2\n", encoding="utf-8"
             )
             checked = [{
                 "name": "requests",
