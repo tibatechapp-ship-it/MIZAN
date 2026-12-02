@@ -43,9 +43,9 @@ import tempfile
 import time
 import urllib.error
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from _safe_http import open_https
-from concurrent.futures import ThreadPoolExecutor
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src"))
@@ -100,7 +100,17 @@ def _headers(with_token):
 
 def _get(url, headers, timeout=60):
     """Fetch a URL and return (status, body_bytes); errors propagate."""
-    with open_https(url, allowed_hosts={"api.github.com", "raw.githubusercontent.com", "huggingface.co"}, headers=headers, timeout=timeout) as resp:
+    parsed = urllib.parse.urlsplit(url)
+    approved_hosts = {
+        "api.github.com", "raw.githubusercontent.com",
+        "huggingface.co", "github.com",
+    }
+    if parsed.hostname not in approved_hosts:
+        raise ValueError("ARVO endpoint host is not approved")
+    with open_https(
+        url, allowed_hosts={parsed.hostname}, headers=headers,
+        timeout=timeout,
+    ) as resp:
         return resp.status, resp.read()
 
 
