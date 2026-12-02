@@ -54,7 +54,7 @@ of `gh pr merge` / `gh pr review` calls.
 |-------|---------|-------------|
 | path | . | Repository path |
 | auto-fix | false | Apply safe upgrades with test validation |
-| create-pr | false | Commit fixes and open a PR |
+| create-pr | false | Commit fixes and open a PR; implies auto-fix even if `auto-fix` is false |
 | fail-on-findings | true | Exit 1 on findings |
 | sarif-output | mizan-results.sarif | SARIF path |
 | python-version | 3.11 | Python version |
@@ -103,8 +103,8 @@ emitted in every case; the inputs only control hard failure.
 
 ## Security
 
-- No code leaves the runner
-- OSV.dev queries are metadata-only
+- No source code or file contents are sent to external services
+- OSV.dev queries contain dependency name, version and ecosystem only
 - Rollback on test failure
 - All action inputs reach the shell only via environment variables and
   literal argument arrays — never interpolated into command strings
