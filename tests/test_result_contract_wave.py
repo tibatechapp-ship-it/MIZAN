@@ -411,6 +411,11 @@ class SharedSnapshotTests(unittest.TestCase):
     def test_full_scan_scanner_section_matches_standalone(self):
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "app.py").write_text(
+                # Planted finding fixture: the name-based rule
+                # hardcoded-secret-candidate fires on the assignment; the
+                # VALUE is deliberately low-entropy fake text so secret
+                # scanners (GitGuardian) never flag this test file as
+                # holding a real vendor key.
                 'API_TOKEN = "aab-aab-aab-aab"\n',
                 encoding="utf-8")
             standalone = code_scan_repository(temp)
