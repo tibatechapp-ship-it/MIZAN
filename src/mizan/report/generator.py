@@ -60,6 +60,7 @@ DEFAULT_CWE_BY_RULE = {
     "unsafe-deserialization": "CWE-502",
     "dynamic-execution": "CWE-94",
     "hardcoded-secret-candidate": "CWE-798",
+    "insecure-tempfile": "CWE-377",
 }
 
 _LEVEL_BY_BAND = {
