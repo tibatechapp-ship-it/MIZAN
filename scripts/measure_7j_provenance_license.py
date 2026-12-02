@@ -35,8 +35,9 @@ plus a printed license-field summary. The script measures; the note adjudicates.
 import json
 import os
 import tempfile
-import urllib.request
 from datetime import datetime, timezone
+
+from _safe_http import open_https
 
 UA = "mizan-7j-provenance/1.0"
 OUT_PATH = os.environ.get(
@@ -57,8 +58,15 @@ def _open(url):
         gh_token = os.environ.get("GH_TOKEN")
         if gh_token:
             headers["Authorization"] = "Bearer " + gh_token
-    req = urllib.request.Request(url, headers=headers)
-    return urllib.request.urlopen(req, timeout=90)
+    if url.startswith("https://api.github.com/"):
+        allowed_hosts = {"api.github.com"}
+    elif url.startswith("https://huggingface.co/"):
+        allowed_hosts = {"huggingface.co"}
+    else:
+        raise ValueError("provenance endpoint is not an approved HTTPS URL")
+    return open_https(
+        url, allowed_hosts=allowed_hosts, headers=headers, timeout=90,
+    )
 
 
 def get_json(url):

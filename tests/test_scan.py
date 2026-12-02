@@ -5,7 +5,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from mizan.detector import _read_package_lock, _read_poetry_lock
+from mizan.detector import (
+    _read_package_lock, _read_poetry_lock, iter_locked_packages,
+)
 from mizan.sarif import build_sarif
 from mizan.scan import scan_repository
 from mizan.vulnerabilities import OsvScanError, check_vulnerabilities, parse_requirements_txt
@@ -37,6 +39,24 @@ class LockFileTests(unittest.TestCase):
             )
             deps = {(d["name"], d["version"]) for d in _read_poetry_lock(path)}
             self.assertEqual(deps, {("requests", "2.0.0"), ("flask", "1.0.0")})
+
+
+    def test_reads_uv_lock_registry_truth_only(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "uv.lock"
+            path.write_text(
+                'version = 1\n\n'
+                '[[package]]\nname = "requests"\nversion = "2.31.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n\n'
+                '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+                'source = { editable = "." }\n',
+                encoding="utf-8")
+            deps = {(d["name"], d["version"])
+                    for d in iter_locked_packages([path])}
+        # registry entries are exact locked versions; the editable
+        # workspace root is the project itself — never yielded as a
+        # PyPI dependency record.
+        self.assertEqual(deps, {("requests", "2.31.0")})
 
 
 class PyprojectOptionalTests(unittest.TestCase):

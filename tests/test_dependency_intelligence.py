@@ -30,6 +30,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from mizan import dependency_scanner as ds  # noqa: E402
 from mizan import vulnerabilities  # noqa: E402
 from mizan.dependency_scanner import (  # noqa: E402
+    collect_dependency_inventory,
     parse_go_sum_candidates,
     parse_lockfile,
     parse_manifest,
@@ -367,6 +368,31 @@ class LockfileTests(_CleanEnv):
         for record in records:
             self.assertEqual(record["version_source"], "lockfile")
 
+    def test_uv_lock_source_aware_records(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "uv.lock"
+            path.write_text(
+                'version = 1\n\n'
+                '[[package]]\nname = "fastapi"\nversion = "0.115.6"\n'
+                'source = { registry = "https://pypi.org/simple" }\n\n'
+                '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+                'source = { editable = "." }\n\n'
+                '[[package]]\nname = "local-member"\nversion = "0.1.0"\n'
+                'source = { virtual = "members/local" }\n',
+                encoding="utf-8")
+            records = parse_lockfile(path)
+        # registry truth stays the strongest provenance; the workspace
+        # root and members stay VISIBLE but are never misrepresented as
+        # PyPI releases (documented source-aware contract).
+        by_name = {r["name"]: r for r in records}
+        self.assertEqual(by_name["fastapi"]["version_source"], "lockfile")
+        self.assertEqual(by_name["fastapi"]["scope"], "lockfile")
+        self.assertIsNone(by_name["demo"]["version"])
+        self.assertEqual(by_name["demo"]["version_source"],
+                         "lockfile-non-registry-source")
+        self.assertEqual(by_name["demo"]["source_kind"], "editable")
+        self.assertEqual(by_name["local-member"]["source_kind"], "virtual")
+
     def test_go_sum_is_candidates_inventory_not_lock(self):
         # go.sum does NOT encode which version the build selects —
         # reading it as a lock would be a lie. Candidates only.
@@ -404,6 +430,99 @@ class LockfileTests(_CleanEnv):
         }])
         self.assertEqual(result["go_sum_candidate_files"], ["go.sum"])
         self.assertEqual(result["dependencies"], [])
+
+
+class UvLockLinkageTests(_CleanEnv):
+    """Manifest ranges resolve-by-lockfile ONLY on the lock's own
+    requires-dist evidence (same normalized name + same normalized
+    specifier + an exact registry-locked version). A stale lock can
+    never certify a range it was not built from. The workspace root
+    package is reclassified — recorded, never unresolved."""
+
+    _LOCK = (
+        'version = 1\n\n'
+        '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
+        'source = { editable = "." }\n\n'
+        '[package.metadata]\nrequires-dist = [\n'
+        '    { name = "FastAPI", specifier = ">=0.115" },\n'
+        '    { name = "flask", specifier = ">=2.0" },\n'
+        ']\n\n'
+        '[[package]]\nname = "fastapi"\nversion = "0.115.6"\n'
+        'source = { registry = "https://pypi.org/simple" }\n\n'
+        '[[package]]\nname = "flask"\nversion = "2.0.3"\n'
+        'source = { registry = "https://pypi.org/simple" }\n'
+    )
+
+    def _scan_dir(self, temp, pyproject_deps):
+        (Path(temp) / "pyproject.toml").write_text(
+            '[project]\nname = "demo"\n'
+            'dependencies = [' + pyproject_deps + ']\n',
+            encoding="utf-8")
+        (Path(temp) / "uv.lock").write_text(self._LOCK, encoding="utf-8")
+        return collect_dependency_inventory(temp)
+
+    def test_matching_constraint_resolves_by_lockfile(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = self._scan_dir(temp, '"fastapi>=0.115"')
+        records = [r for r in inventory["dependencies"]
+                   if r["name"] == "fastapi"]
+        sources = {r["version_source"]: r["version"] for r in records}
+        # the lock record keeps the strongest provenance verbatim
+        self.assertEqual(sources.get("lockfile"), "0.115.6")
+        # the manifest range is upgraded ONLY with the lock's own
+        # requires-dist evidence (name normalized FastAPI == fastapi)
+        self.assertEqual(
+            sources.get("manifest-range-resolved-by-lockfile"), "0.115.6")
+        self.assertEqual(inventory["lockfiles"], ["uv.lock"])
+
+    def test_workspace_root_is_reclassified_not_unresolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = self._scan_dir(temp, '"fastapi>=0.115"')
+        unresolved = [r for r in inventory["dependencies"]
+                      if not r.get("version")]
+        self.assertEqual(unresolved, [])
+        self.assertEqual(len(inventory["workspace_root_package"]), 1)
+        root_record = inventory["workspace_root_package"][0]
+        self.assertEqual(root_record["name"], "demo")
+        self.assertEqual(root_record["source_kind"], "editable")
+        self.assertIn("project itself", root_record["note"])
+
+    def test_stale_lock_constraint_stays_unresolved(self):
+        # the lock's requires-dist declares flask>=2.0 while the manifest
+        # moved on to >=3.0 without a re-lock — the lock was not built
+        # from this range, so it must NOT certify it.
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = self._scan_dir(temp, '"flask>=3.0"')
+        flask = [r for r in inventory["dependencies"]
+                 if r["name"] == "flask"
+                 and r["version_source"] != "lockfile"]
+        self.assertEqual(len(flask), 1)
+        self.assertIsNone(flask[0]["version"])
+        self.assertEqual(flask[0]["version_source"],
+                         "manifest-range-unresolved")
+
+    def test_unmatched_package_stays_unresolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            inventory = self._scan_dir(temp, '"flask>=2.0", "cheroot>=8"')
+        cheroot = [r for r in inventory["dependencies"]
+                   if r["name"] == "cheroot"]
+        self.assertEqual(cheroot[0]["version_source"],
+                         "manifest-range-unresolved")
+        self.assertIsNone(cheroot[0]["version"])
+
+    def test_scan_dependencies_counts_lock_backed_resolution(self):
+        # the gate consumer: with a fresh lock, every declared manifest
+        # dependency carries an exact version and the root is out of the
+        # unresolved set — no deps-unresolved incompleteness source.
+        with tempfile.TemporaryDirectory() as temp:
+            self._scan_dir(temp, '"fastapi>=0.115"')
+            with patch.dict(os.environ, {"MIZAN_DISABLE_OSV": "1"}):
+                result = scan_dependencies(temp)
+        self.assertEqual(result["lockfiles_scanned"], 1)
+        self.assertEqual(result["unresolved_count"], 0)
+        self.assertEqual(result["dependencies_checked"],
+                         result["dependencies_count"])
+        self.assertEqual(len(result["workspace_root_package"]), 1)
 
 
 class ScanDependenciesGateTests(_CleanEnv):
