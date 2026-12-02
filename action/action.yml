@@ -16,7 +16,7 @@ inputs:
     required: false
     default: 'false'
   create-pr:
-    description: 'Create a PR with the fixes — IMPLIED precedence: create-pr: true implies auto-fix: true (the fix step runs even when auto-fix is left false); when both are set explicitly, auto-fix: false wins and create-pr degrades to a no-op PR step that reports no-changes'
+    description: 'Create a PR with the fixes; create-pr: true always implies auto-fix: true, even when auto-fix is false'
     required: false
     default: 'false'
   fail-on-findings:
