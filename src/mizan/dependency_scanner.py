@@ -39,6 +39,7 @@ LOCKFILES = {
     "Cargo.lock": "crates.io",
     "package-lock.json": "npm",
     "poetry.lock": "PyPI",
+    "uv.lock": "PyPI",
     "Pipfile.lock": "PyPI",
 }
 
@@ -456,6 +457,42 @@ def parse_lockfile(path):
     provenance. Unparsable lock files raise ValueError like manifests."""
     name = path.name
     ecosystem = LOCKFILES[name]
+
+    if name == "uv.lock":
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        if data.get("version") != 1:
+            raise ValueError(
+                f"Unsupported uv.lock format version: {data.get('version')!r}"
+            )
+        packages = data.get("package")
+        if not isinstance(packages, list):
+            raise ValueError("uv.lock must contain a package array")
+        result = []
+        for pkg in packages:
+            if not isinstance(pkg, dict):
+                raise ValueError("uv.lock package entries must be tables")
+            source = pkg.get("source") or {}
+            if not isinstance(source, dict):
+                raise ValueError("uv.lock package source must be a table")
+            # Only registry packages have a public ecosystem/version pair
+            # that this scanner can safely submit to OSV as PyPI. Editable,
+            # workspace, Git, and directory packages are not guessed as
+            # registry releases.
+            if "registry" not in source:
+                continue
+            pkg_name = pkg.get("name")
+            version = pkg.get("version")
+            if not pkg_name or not version:
+                raise ValueError("uv.lock registry package lacks name/version")
+            result.append({
+                "name": str(pkg_name),
+                "version": str(version),
+                "version_source": "lockfile",
+                "source": name,
+                "ecosystem": ecosystem,
+                "scope": "lockfile",
+            })
+        return result
 
     if name == "poetry.lock":
         data = tomllib.loads(path.read_text(encoding="utf-8"))
