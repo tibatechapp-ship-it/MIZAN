@@ -57,7 +57,7 @@ of `gh pr merge` / `gh pr review` calls.
 | create-pr | false | Commit fixes and open a PR; implies auto-fix even if `auto-fix` is false |
 | fail-on-findings | true | Exit 1 on findings |
 | sarif-output | mizan-results.sarif | SARIF path |
-| python-version | 3.11 | Python version |
+| python-version | 3.15 | Python version |
 | fail-on-fix-error | false | Exit 1 when `mizan fix` errors — the failure is **always** surfaced as an `::error` and the `fix-status` output reports it; this input only decides whether it also fails the workflow |
 | fail-on-pr-error | false | Exit 1 when creating the fix PR errors — the failure is **always** surfaced as an `::error` and the `pr-status` output reports it; this input only decides whether it also fails the workflow |
 
