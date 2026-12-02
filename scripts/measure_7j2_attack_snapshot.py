@@ -24,7 +24,8 @@ import os
 import sys
 import tempfile
 import time
-import urllib.request
+
+from _safe_http import open_https
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src"))
@@ -54,9 +55,11 @@ def fetch_snapshot():
             and os.path.getsize(CACHE_PATH) == expected):
         with open(CACHE_PATH, "rb") as fh:
             return fh.read()
-    req = urllib.request.Request(ATTACK_SNAPSHOT["source_url"],
-                                 headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=300) as resp:
+    with open_https(
+        ATTACK_SNAPSHOT["source_url"],
+        allowed_hosts={"raw.githubusercontent.com"},
+        headers={"User-Agent": UA}, timeout=300,
+    ) as resp:
         data = resp.read()
     with open(CACHE_PATH, "wb") as fh:
         fh.write(data)

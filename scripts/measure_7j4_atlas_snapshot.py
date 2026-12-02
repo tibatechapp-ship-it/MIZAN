@@ -30,7 +30,8 @@ import os
 import sys
 import tempfile
 import time
-import urllib.request
+
+from _safe_http import open_https
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(_REPO_ROOT, "src"))
@@ -77,8 +78,10 @@ def _fetch(url, headers_only_size=None):
             and os.path.getsize(cache) == headers_only_size:
         with open(cache, "rb") as fh:
             return fh.read()
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=300) as resp:
+    with open_https(
+        url, allowed_hosts={"raw.githubusercontent.com"},
+        headers={"User-Agent": UA}, timeout=300,
+    ) as resp:
         data = resp.read()
     with open(cache, "wb") as fh:
         fh.write(data)
