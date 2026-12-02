@@ -186,3 +186,68 @@ class PyprojectSectionCoverageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class UvLockfileCoverageTests(unittest.TestCase):
+    """uv.lock registry entries are OSV-queryable; non-registry sources
+    stay visible but are never misrepresented as PyPI releases."""
+
+    def setUp(self):
+        _offline_env(self)
+
+    def test_uv_registry_packages_are_scanned_as_exact_lockfile_versions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "uv.lock").write_text(
+                'version = 1\n'
+                '[[package]]\n'
+                'name = "requests"\n'
+                'version = "2.32.4"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
+                encoding="utf-8",
+            )
+            inventory = scan_dependencies(root)
+            self.assertEqual(inventory["lockfiles"], ["uv.lock"])
+            self.assertEqual(inventory["dependencies_count"], 1)
+            dep = inventory["dependencies"][0]
+            self.assertEqual(dep["name"], "requests")
+            self.assertEqual(dep["version"], "2.32.4")
+            self.assertEqual(dep["version_source"], "lockfile")
+            self.assertEqual(dep["ecosystem"], "PyPI")
+            self.assertEqual(dep["scope"], "lockfile")
+            self.assertEqual(inventory["unresolved_count"], 0)
+
+    def test_uv_non_registry_sources_are_visible_but_not_osv_queried(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "uv.lock").write_text(
+                'version = 1\n'
+                '[[package]]\n'
+                'name = "internal-lib"\n'
+                'version = "1.4.0"\n'
+                'source = { git = "https://example.invalid/internal-lib", '
+                'rev = "0123456789abcdef" }\n',
+                encoding="utf-8",
+            )
+            result = scan_dependencies(root)
+            self.assertEqual(result["dependencies_count"], 1)
+            dep = result["dependencies"][0]
+            self.assertIsNone(dep["version"])
+            self.assertEqual(dep["source_kind"], "git")
+            self.assertEqual(result["unresolved_count"], 1)
+            self.assertEqual(result["osv_unchecked"], [])
+
+    def test_invalid_uv_lock_is_reported_not_treated_as_empty(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "uv.lock").write_text(
+                'version = 1\n[[package]\nname = "broken"\n',
+                encoding="utf-8",
+            )
+            result = scan_dependencies(root)
+            self.assertEqual(result["dependencies_count"], 0)
+            self.assertIn(
+                "invalid-dependency-manifest",
+                [finding["rule"] for finding in result["findings"]],
+            )
