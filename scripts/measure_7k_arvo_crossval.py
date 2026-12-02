@@ -42,6 +42,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 
 from _safe_http import open_https
 from concurrent.futures import ThreadPoolExecutor
@@ -303,7 +304,7 @@ def mirror_overlap(official_ids):
             with open_https(url, allowed_hosts={"huggingface.co"},
                             headers=_headers(False), timeout=60) as resp:
                 link = resp.headers.get("Link", "")
-            match = re.search(r'<([^>]+)>\\s*;\\s*rel="?next"?', link)
+            match = re.search(r'<([^>]+)>\s*;\s*rel="?next"?', link)
             url = urllib.parse.urljoin(url, match.group(1)) if match else None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return {"measured": False, "reason": str(exc)[:200]}
