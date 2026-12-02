@@ -36,6 +36,8 @@ import json
 import os
 import tempfile
 import urllib.request
+
+from _safe_http import open_https
 from datetime import datetime, timezone
 
 UA = "mizan-7j-provenance/1.0"
@@ -58,7 +60,7 @@ def _open(url):
         if gh_token:
             headers["Authorization"] = "Bearer " + gh_token
     req = urllib.request.Request(url, headers=headers)
-    return urllib.request.urlopen(req, timeout=90)
+    return open_https(url, allowed_hosts={"api.github.com", "huggingface.co"}, headers=headers, timeout=90)
 
 
 def get_json(url):
