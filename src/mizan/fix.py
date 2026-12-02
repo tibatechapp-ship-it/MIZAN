@@ -446,7 +446,10 @@ def main(argv=None):
         if result.tests_passed is True:
             print("Tests: PASSED")
         elif result.tests_passed is False:
-            print("Tests: FAILED (rolled back)")
+            if result.rollback_failed:
+                print("Tests: FAILED (rollback incomplete; manual recovery required)")
+            else:
+                print("Tests: FAILED (rolled back)")
             print("Test output (tail):")
             print(result.test_output)
         elif result.tests_passed is None:
