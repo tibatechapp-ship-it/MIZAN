@@ -208,6 +208,25 @@ class ApplyFixesTests(unittest.TestCase):
             content = (root / "requirements.txt").read_text(encoding="utf-8")
             self.assertIn("requests==2.0.0", content)
 
+    def test_rolls_back_when_no_test_command_is_available(self):
+        # No discoverable tests is not a successful validation result.
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "requirements.txt").write_text(
+                "requests==2.0.0\\n", encoding="utf-8"
+            )
+            plans = [FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )]
+            result = apply_fixes(root, plans, validate=True)
+            self.assertIsNone(result.tests_passed)
+            self.assertTrue(result.rolled_back)
+            self.assertEqual(result.applied, [])
+            content = (root / "requirements.txt").read_text(encoding="utf-8")
+            self.assertIn("requests==2.0.0", content)
+
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
