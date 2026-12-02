@@ -965,6 +965,7 @@ def scan_dependencies(directory="."):
         "manifests": manifests,
         "lockfiles_scanned": len(lockfiles),
         "lockfiles": lockfiles,
+        "manifest_lockfile_reconciliation": inventory["manifest_lockfile_reconciliation"],
         "dependencies_count": len(dependencies),
         "dependencies": dependencies,
         "dependencies_checked": len(resolvable),
