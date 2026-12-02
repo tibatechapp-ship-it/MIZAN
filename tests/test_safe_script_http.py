@@ -6,7 +6,7 @@ from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from _safe_http import _ApprovedRedirects, validate_https_url
+from _safe_http import _ApprovedRedirects, validate_https_url  # noqa: E402
 
 
 class SafeScriptHTTPTests(unittest.TestCase):
