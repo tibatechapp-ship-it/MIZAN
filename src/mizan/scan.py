@@ -32,7 +32,7 @@ def scan_repository(root):
     files = collection.files
     truncated = collection.truncated
     unreadable_paths = sorted(collection.unreadable_paths)
-    dependencies = parse_dependencies(files)
+    dependencies = parse_dependencies(files, root=root)
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED, never silently dropped and never matched against a guessed
