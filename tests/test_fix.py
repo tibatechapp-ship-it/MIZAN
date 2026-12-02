@@ -266,8 +266,8 @@ class ApplyFixesTests(unittest.TestCase):
             second = root / "service_b" / "requirements.txt"
             first.parent.mkdir()
             second.parent.mkdir()
-            first.write_text("requests==2.0.0\\n", encoding="utf-8")
-            second.write_text("requests==2.0.0\\n", encoding="utf-8")
+            first.write_text("requests==2.0.0\n", encoding="utf-8")
+            second.write_text("requests==2.0.0\n", encoding="utf-8")
             plans = [
                 FixPlan(manifest="service_a/requirements.txt", package="requests",
                         ecosystem="PyPI", current_version="2.0.0",
@@ -281,8 +281,8 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertEqual(set(result.rolled_back), {
                 "service_a/requirements.txt", "service_b/requirements.txt"
             })
-            self.assertEqual(first.read_text(encoding="utf-8"), "requests==2.0.0\\n")
-            self.assertEqual(second.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(first.read_text(encoding="utf-8"), "requests==2.0.0\n")
+            self.assertEqual(second.read_text(encoding="utf-8"), "requests==2.0.0\n")
 
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
