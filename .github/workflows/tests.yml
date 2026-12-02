@@ -129,8 +129,19 @@ jobs:
                   f"{len(unresolved)} uv.lock records lack exact lockfile provenance"
               )
 
+          reconciliation = inventory["manifest_lockfile_reconciliation"]
+          if reconciliation["checked"] != 14:
+              raise SystemExit(
+                  f"Expected 14 pyproject declarations, got {reconciliation['checked']}"
+              )
+          if reconciliation["matched"] != 14 or reconciliation["unresolved"] != 0:
+              raise SystemExit(
+                  f"Manifest/lock mismatch: {reconciliation}"
+              )
+
           print(f"uv.lock discovered: {len(locked)} exact registry package records")
+          print(f"Manifest declarations reconciled: {reconciliation}")
           print(f"Manifests: {inventory['manifests']}")
           print(f"Lockfiles: {inventory['lockfiles']}")
-          print("Offline inventory integration: PASS")
+          print("Offline inventory + manifest consistency integration: PASS")
           PY
