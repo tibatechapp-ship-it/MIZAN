@@ -100,17 +100,13 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
- - **Frozen golden corpus** — 25 security rules × (5 positive + 5
-   negative) = 250 samples, plus 19 edge cases: **125/125 true
-   positives, 0 false positives, 0 false negatives** (precision and
-   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
-   counter enforced by CI). This is performance on a fixed, versioned
-   sample set — it proves the rules behave as designed on that corpus,
-   nothing more.
-  negative) + 17 edge cases: **precision 100/100, recall 100/100**
-  (`docs/MEASUREMENT.md`, deterministic counter, enforced by CI). This
-  is performance on a fixed, versioned sample set — it proves the rules
-  behave as designed on that corpus, nothing more.
+- **Frozen golden corpus** — 25 security rules × (5 positive + 5
+  negative) = 250 samples, plus 19 edge cases: **125/125 true
+  positives, 0 false positives, 0 false negatives** (precision and
+  recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
+  counter enforced by CI). This is performance on a fixed, versioned
+  sample set — it proves the rules behave as designed on that corpus,
+  nothing more.
 - **Field evidence** — 20 real repositories: **−93.6% false positives**
   vs the prior wave (v0.9.0) and 20/20 sampled findings verified true
   positives (v0.12.0); a 100-repo field benchmark (median 1.04 s/repo,
