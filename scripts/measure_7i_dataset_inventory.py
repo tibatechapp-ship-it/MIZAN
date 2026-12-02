@@ -41,7 +41,10 @@ _ALLOWED_HOSTS = {"huggingface.co"}
 
 def get(url):
     """Fetch a URL with the honest UA header; return (status, body, headers)."""
-    with open_https(url, allowed_hosts=_ALLOWED_HOSTS, headers={"User-Agent": UA}, timeout=120) as r:
+    with open_https(
+        url, allowed_hosts=_ALLOWED_HOSTS,
+        headers={"User-Agent": UA}, timeout=120,
+    ) as r:
         return r.status, r.read(), r.headers
 
 
@@ -54,7 +57,10 @@ def get_json(url):
 def walk(path=""):
     """Yield every file entry under the dataset tree, following pagination."""
     encoded_path = urllib.parse.quote(path, safe="/")
-    url = f"{API}/tree/main/{encoded_path}?limit=1000" if path else f"{API}/tree/main?limit=1000"
+    url = (
+        f"{API}/tree/main/{encoded_path}?limit=1000"
+        if path else f"{API}/tree/main?limit=1000"
+    )
     while url:
         data = get_json(url)
         for entry in data:
