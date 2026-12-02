@@ -121,10 +121,14 @@ class Timeline:
                  json.dumps(finding, ensure_ascii=False, sort_keys=True),
                  ""),
             )
+            previous = conn.execute(
+                "SELECT report_hash FROM chain ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            prev_hash = previous[0] if previous else GENESIS_HASH
             conn.execute(
                 "INSERT INTO chain (id, report_hash, prev_hash, created_at) "
                 "VALUES (?,?,?,?)",
-                (fid, report_hash, self.last_hash(), now.isoformat()),
+                (fid, report_hash, prev_hash, now.isoformat()),
             )
         return fid
 
