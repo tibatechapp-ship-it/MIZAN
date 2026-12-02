@@ -92,10 +92,10 @@ class UvLockfileTests(unittest.TestCase):
                 'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
-            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \
-                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
-                batch.return_value = []
-                result = scan_dependencies(root)
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch:
+                with patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                    batch.return_value = []
+                    result = scan_dependencies(root)
 
         self.assertEqual(result["lockfiles"], ["uv.lock"])
         self.assertEqual(result["lockfiles_scanned"], 1)
@@ -109,27 +109,26 @@ class UvLockfileTests(unittest.TestCase):
         self.assertEqual([(item["name"], item["version"]) for item in queried],
                          [("fastapi", "0.115.0")])
 
-
     def test_manifest_range_reconciles_only_when_unique_lock_version_satisfies_it(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
-                '[project]\\ndependencies = ["FastAPI>=0.115,<1"]\\n',
+                '[project]\ndependencies = ["FastAPI>=0.115,<1"]\n',
                 encoding="utf-8",
             )
             (root / "uv.lock").write_text(
-                'version = 1\\n'
-                '\\n'
-                '[[package]]\\n'
-                'name = "fastapi"\\n'
-                'version = "0.165.0"\\n'
-                'source = { registry = "https://pypi.org/simple" }\\n',
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.165.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
-            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \\
-                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
-                batch.return_value = []
-                result = scan_dependencies(root)
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch:
+                with patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                    batch.return_value = []
+                    result = scan_dependencies(root)
 
         manifest = next(item for item in result["dependencies"]
                         if item["source"] == "pyproject.toml")
@@ -146,22 +145,22 @@ class UvLockfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
-                '[project]\\ndependencies = ["fastapi<0.1"]\\n',
+                '[project]\ndependencies = ["fastapi<0.1"]\n',
                 encoding="utf-8",
             )
             (root / "uv.lock").write_text(
-                'version = 1\\n'
-                '\\n'
-                '[[package]]\\n'
-                'name = "fastapi"\\n'
-                'version = "0.165.0"\\n'
-                'source = { registry = "https://pypi.org/simple" }\\n',
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.165.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
-            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \\
-                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
-                batch.return_value = []
-                result = scan_dependencies(root)
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch:
+                with patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                    batch.return_value = []
+                    result = scan_dependencies(root)
 
         manifest = next(item for item in result["dependencies"]
                         if item["source"] == "pyproject.toml")
@@ -175,27 +174,27 @@ class UvLockfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
-                '[project]\\ndependencies = ["fastapi>=0.1"]\\n',
+                '[project]\ndependencies = ["fastapi>=0.1"]\n',
                 encoding="utf-8",
             )
             (root / "uv.lock").write_text(
-                'version = 1\\n'
-                '\\n'
-                '[[package]]\\n'
-                'name = "fastapi"\\n'
-                'version = "0.115.0"\\n'
-                'source = { registry = "https://pypi.org/simple" }\\n'
-                '\\n'
-                '[[package]]\\n'
-                'name = "fastapi"\\n'
-                'version = "0.165.0"\\n'
-                'source = { registry = "https://pypi.org/simple" }\\n',
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.115.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.165.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
-            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \\
-                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
-                batch.return_value = []
-                result = scan_dependencies(root)
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch:
+                with patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                    batch.return_value = []
+                    result = scan_dependencies(root)
 
         manifest = next(item for item in result["dependencies"]
                         if item["source"] == "pyproject.toml")
@@ -208,22 +207,22 @@ class UvLockfileTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
-                '[project]\\ndependencies = ["fastapi~=0.115"]\\n',
+                '[project]\ndependencies = ["fastapi~=0.115"]\n',
                 encoding="utf-8",
             )
             (root / "uv.lock").write_text(
-                'version = 1\\n'
-                '\\n'
-                '[[package]]\\n'
-                'name = "fastapi"\\n'
-                'version = "0.115.0"\\n'
-                'source = { registry = "https://pypi.org/simple" }\\n',
+                'version = 1\n'
+                '\n'
+                '[[package]]\n'
+                'name = "fastapi"\n'
+                'version = "0.115.0"\n'
+                'source = { registry = "https://pypi.org/simple" }\n',
                 encoding="utf-8",
             )
-            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch, \\
-                    patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
-                batch.return_value = []
-                result = scan_dependencies(root)
+            with patch("mizan.dependency_scanner.check_vulnerabilities_batch") as batch:
+                with patch("mizan.dependency_scanner.fetch_kev_catalog", return_value=None):
+                    batch.return_value = []
+                    result = scan_dependencies(root)
 
         manifest = next(item for item in result["dependencies"]
                         if item["source"] == "pyproject.toml")
