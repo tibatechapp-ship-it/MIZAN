@@ -348,7 +348,10 @@ def apply_fixes(root, plans, validate=True):
         passed, output = run_tests(root)
         result.test_output = output
         result.tests_passed = passed
-        if passed is False:
+        if passed is not True:
+            # A missing test command (passed is None) is NOT evidence of
+            # safety. Fail closed: auto-fix/PR creation requires an
+            # affirmative test pass, not merely the absence of a failure.
             # rollback
             for manifest_path, backup_path in applied_manifests:
                 try:
