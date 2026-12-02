@@ -78,7 +78,10 @@ def _fetch(url, headers_only_size=None):
             and os.path.getsize(cache) == headers_only_size:
         with open(cache, "rb") as fh:
             return fh.read()
-    with open_https(url, allowed_hosts={"raw.githubusercontent.com"}, headers={"User-Agent": UA}, timeout=300) as resp:
+    with open_https(
+        url, allowed_hosts={"raw.githubusercontent.com"},
+        headers={"User-Agent": UA}, timeout=300,
+    ) as resp:
         data = resp.read()
     with open(cache, "wb") as fh:
         fh.write(data)
