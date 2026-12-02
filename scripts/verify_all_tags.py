@@ -11,14 +11,19 @@ Usage:
 
 - REMOTE defaults to ``origin``.
 - The token is read from MIZAN_GH_TOKEN (or `gh auth token` as fallback)
-  and is used ONLY for a temporary push URL — never written to disk,
-  never stored in the remote config, never printed. Masking rules from
-  the 2026-11-15 lesson: use the FULL ``%(refname)`` and strip the
-  ``refs/tags/`` prefix manually; ``%(refname:short)`` is ambiguous when
-  a tag shares a name with a remote-tracking branch.
+  and is injected through a ONE-SHOT inline credential helper passed via
+  ``git -c``: it lives only in the environment of that single process.
+  Review 3ad1cd4 #4: the previous design rewrote the remote URL with
+  ``git remote set-url`` — the token persisted in ``.git/config`` between
+  the write and the cleanup, and any interruption before the restore
+  leaked it. The remote URL is now NEVER modified; nothing is restored
+  because nothing is mutated. Masking rules cover BOTH the command repr
+  and stderr (the old ``sh`` masked stderr only and leaked the command
+  list, which had carried the authed URL). Full ``%(refname)`` masking
+  rules from the 2026-11-15 lesson are unchanged.
 
 Exit codes: 0 = all tags match, 1 = mismatch/missing found,
-2 = could not collect remote refs.
+2 = could not collect remote refs (or no token available).
 """
 import subprocess
 import sys
@@ -32,11 +37,26 @@ def mask(text):
     return TOKEN_RE.sub("<TOKEN>", str(text))
 
 
-def sh(cmd):
-    result = subprocess.run(cmd, capture_output=True, text=True)
+def sh(cmd, env=None):
+    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if result.returncode != 0:
-        raise RuntimeError(f"{cmd} failed: {mask(result.stderr)}")
+        # Mask the WHOLE message: the command repr and the stderr are
+        # both leak surfaces (review 3ad1cd4 #4).
+        raise RuntimeError(mask(f"{cmd} failed: {result.stderr}"))
     return result.stdout
+
+
+def credential_env(token):
+    """Environment for one authenticated git invocation.
+
+    The token travels ONLY via the process environment; the inline
+    credential helper reads it from there at ask-time. It is never
+    written to disk, never placed in argv, never placed in config.
+    """
+    env = dict(os.environ)
+    env["MIZAN_GH_TOKEN"] = token
+    env["GIT_TERMINAL_PROMPT"] = "0"    # never hang on an interactive prompt
+    return env
 
 
 def local_tags():
@@ -51,8 +71,15 @@ def local_tags():
     return tags
 
 
-def remote_tags(remote):
-    out = sh(["git", "ls-remote", "--tags", remote])
+def remote_tags(remote, token=None):
+    if token:
+        helper = ("!f() { printf 'username=x-access-token\\npassword=%s\\n' "
+                  "\"$MIZAN_GH_TOKEN\"; }; f")
+        out = sh(["git", "-c", f"credential.helper={helper}",
+                  "ls-remote", "--tags", remote],
+                 env=credential_env(token))
+    else:
+        out = sh(["git", "ls-remote", "--tags", remote])
     refs = {}
     for line in out.splitlines():
         obj, ref = line.split(maxsplit=1)
@@ -67,21 +94,21 @@ def remote_tags(remote):
 def main():
     remote = sys.argv[1] if len(sys.argv) > 1 else "origin"
     local = local_tags()
-    token = os.environ.get("MIZAN_GH_TOKEN") or sh(["gh", "auth", "token"]).strip()
+    token = os.environ.get("MIZAN_GH_TOKEN", "").strip()
+    if not token:
+        try:
+            token = sh(["gh", "auth", "token"]).strip()
+        except (RuntimeError, OSError):
+            token = ""
     if not token:
         print("ERROR: no token (set MIZAN_GH_TOKEN or run `gh auth login`)")
         return 2
-    # Temporary authenticated URL for read-only ls-remote; restored after.
-    original = sh(["git", "remote", "get-url", remote]).strip()
-    authed = re.sub(r"^https://", f"https://x-access-token:{token}@", original)
     try:
-        sh(["git", "remote", "set-url", remote, authed])
-        try:
-            remote_refs = remote_tags(remote)
-        finally:
-            sh(["git", "remote", "set-url", remote, original])
-    except RuntimeError as exc:
-        print("ERROR:", exc)
+        remote_refs = remote_tags(remote, token=token)
+    except (RuntimeError, OSError) as exc:
+        # The exception text is masked at construction; mask once more
+        # at the boundary so no path can print an unmasked secret.
+        print("ERROR:", mask(str(exc)))
         return 2
 
     ok = missing = mismatched = 0
