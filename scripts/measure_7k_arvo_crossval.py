@@ -43,6 +43,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+
+from _safe_http import open_https
 from concurrent.futures import ThreadPoolExecutor
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -99,7 +101,7 @@ def _headers(with_token):
 def _get(url, headers, timeout=60):
     """Fetch a URL and return (status, body_bytes); errors propagate."""
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with open_https(url, allowed_hosts={"api.github.com", "raw.githubusercontent.com", "huggingface.co"}, headers=headers, timeout=timeout) as resp:
         return resp.status, resp.read()
 
 
@@ -300,11 +302,11 @@ def mirror_overlap(official_ids):
                     for part in path.split("__"):
                         if part.isdigit():
                             mirror_ids.add(int(part))
-            req = urllib.request.Request(url, headers=_headers(False))
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with open_https(url, allowed_hosts={"huggingface.co"},
+                            headers=_headers(False), timeout=60) as resp:
                 link = resp.headers.get("Link", "")
-            url = (link.split("<")[1].split(">")[0]
-                   if 'rel="next"' in link else None)
+            match = re.search(r'<([^>]+)>\\s*;\\s*rel="?next"?', link)
+            url = urllib.parse.urljoin(url, match.group(1)) if match else None
     except (urllib.error.URLError, OSError, ValueError) as exc:
         return {"measured": False, "reason": str(exc)[:200]}
     overlap = mirror_ids & official
