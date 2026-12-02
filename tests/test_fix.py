@@ -259,6 +259,31 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertFalse(result.tests_passed)
             self.assertIn("requests==2.32.5", manifest.read_text(encoding="utf-8"))
 
+    def test_nested_manifests_with_same_basename_keep_distinct_backups(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "service_a" / "requirements.txt"
+            second = root / "service_b" / "requirements.txt"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first.write_text("requests==2.0.0\\n", encoding="utf-8")
+            second.write_text("requests==2.0.0\\n", encoding="utf-8")
+            plans = [
+                FixPlan(manifest="service_a/requirements.txt", package="requests",
+                        ecosystem="PyPI", current_version="2.0.0",
+                        target_version="2.32.5", vuln_ids=["A"]),
+                FixPlan(manifest="service_b/requirements.txt", package="requests",
+                        ecosystem="PyPI", current_version="2.0.0",
+                        target_version="2.32.5", vuln_ids=["B"]),
+            ]
+            with patch("mizan.fix.run_tests", return_value=(False, "tests failed")):
+                result = apply_fixes(root, plans, validate=True)
+            self.assertEqual(set(result.rolled_back), {
+                "service_a/requirements.txt", "service_b/requirements.txt"
+            })
+            self.assertEqual(first.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(second.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
