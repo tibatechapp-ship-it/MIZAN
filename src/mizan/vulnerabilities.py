@@ -492,7 +492,7 @@ def _parse_requirements_file(path, *, root, stack, depth, budget):
             continue
         constraint = _CONSTRAINT_RE.match(line)
         if constraint:
-            target = constraint.group(1).strip().strip("'\\\"")
+            target = constraint.group(1).strip().strip(chr(39) + chr(34))
             resolved_constraint = (path.parent / target).resolve()
             try:
                 resolved_constraint.relative_to(root)
