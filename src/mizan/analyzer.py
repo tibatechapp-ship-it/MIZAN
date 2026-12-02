@@ -202,14 +202,20 @@ SOURCE_EXTENSIONS = {
 
 SECRET_PATTERN = re.compile(
     r"""(?i)\b(?:[a-z0-9]+[_-])+(api[_-]?key|secret|password|token)\b
-    \s*(?::?=|:)\s*["'](?P<value>[^"']{8,})["']""",
+    \s*(?:(?::?=|:)                             # = / := / bare-colon (JS object)
+       |:\s*[A-Za-z_$][\w$<>\[\].,|\s]*?=       # R-2: `key: Type = "v"` — the
+    )                                           # TS/Python annotated-assignment
+    \s*["'](?P<value>[^"']{8,})["']""",          # form, measured silent before
     re.VERBOSE
 )
 
 # Same shape with the bare keyword (PASSWORD = ... / token = ...).
 SECRET_PATTERN_BARE = re.compile(
     r"""(?i)\b(api[_-]?key|secret|password|token)\b
-    \s*(?::?=|:)\s*["'](?P<value>[^"']{8,})["']""",
+    \s*(?:(?::?=|:)                             # = / := / bare-colon (JS object)
+       |:\s*[A-Za-z_$][\w$<>\[\].,|\s]*?=       # R-2: `token: string = "v"`
+    )                                           # annotated-assignment recall
+    \s*["'](?P<value>[^"']{8,})["']""",
     re.VERBOSE
 )
 
@@ -234,9 +240,18 @@ TODO_PATTERN = re.compile(r"\b(TODO|FIXME|XXX)\s*:")
 NONPY_COMMENT_PREFIXES = ("//", "/*", "*", "#", "<!--")
 
 # TypeScript/flow method SIGNATURES ("exec(file: string): string") are
-# declarations — a call expression never ends in `): Type`.
+# declarations — a call expression never ends in `): Type`. R-1 (2026-12-02
+# precise review, measured live): the real-world declaration form ends with
+# an opening brace or semicolon — `exec(file: string): string {` (class
+# method body) and `exec(file: string): string;` (interface/abstract) —
+# and the bare-tail pattern let both fire as dynamic-execution (measured
+# on a TS class method shape). A CALL can never carry a `): Type` tail —
+# with or without a trailing brace — so extending the tail to the
+# `[;{]?` forms stays call-safe; label lines (`outer: exec(cmd)`) keep
+# firing because their colon sits BEFORE the paren and breaks the name
+# anchor. Golden contract: tests/rules/test_nonpython_golden.py.
 NONPY_SIGNATURE_PATTERN = re.compile(
-    r"^\s*[A-Za-z_$][\w$]*\s*\(.*\)\s*:\s*[A-Za-z_$][\w$<>\[\].|\s]*$"
+    r"^\s*[A-Za-z_$][\w$]*\s*\(.*\)\s*:\s*[A-Za-z_$][\w$<>\[\].|\s]*[;{]?\s*$"
 )
 
 # v0.9.0 P0: bare-call boundary only — `(?<![.\w$])` rejects RegExp
@@ -523,7 +538,9 @@ def _is_env_reference(value: str) -> bool:
     return bool(ENV_REFERENCE_PATTERN.fullmatch(value.strip()))
 
 
-def _line_carries_placeholder_marker(line: str) -> bool:
+def _line_carries_placeholder_marker(
+    line: str, comment_starts: tuple = ("#",)
+) -> bool:
     """W-1 comment-prose class (2026-12-01, MEASUREMENT.md §17): a quoted
     value on a line whose COMMENT declares a placeholder (``api_key=
     "strix-codex-oauth",  # placeholder; the hook overwrites
@@ -539,11 +556,28 @@ def _line_carries_placeholder_marker(line: str) -> bool:
     value-level check uses); value-level matches are already handled by
     _is_placeholder. Both directions are name-tested: a
     placeholder-declaring comment is suppressed, a real-entropy value on
-    a marker-free line and a KEY-carried marker (FP10) keep firing."""
-    _, _, comment = line.partition("#")
-    if not comment:
+    a marker-free line and a KEY-carried marker (FP10) keep firing.
+
+    R-3 (2026-12-02 precise review, measured live): the class was
+    ``#``-scoped, so its JS/TS counterpart — ``const apiKey = "sk-…";
+    // dummy value for docs`` — kept firing (measured). ``comment_starts``
+    extends the comment detection to the caller's language comment
+    tokens: Python callers keep the default ``("#",)`` (byte-identical
+    behavior, the frozen-sample contract untouched), non-Python callers
+    pass ``("//", "/*")`` and the comment portion is the text after the
+    EARLIEST of those tokens. The documented trade-off carries over
+    unchanged: a comment declaring a placeholder suppresses the line's
+    value, and the URL-in-string hazard (`https://…` carrying ``//``)
+    is intent-consistent — a marker word in the URL is already
+    suppressed at the value level by _is_placeholder."""
+    cut = len(line)
+    for start in comment_starts:
+        idx = line.find(start)
+        if idx != -1 and idx < cut:
+            cut = idx
+    if cut == len(line):
         return False
-    lowered = comment.lower()
+    lowered = line[cut:].lower()
     return any(marker in lowered for marker in PLACEHOLDER_MARKERS)
 
 
@@ -1913,9 +1947,15 @@ def analyze_file(path, root, custom_rules=()):
         # a placeholder is documentation (codex.py:374). KEY/value
         # markers keep firing (FP10 contract); marker-free real-entropy
         # values keep firing (both directions name-tested).
+        # R-3 (2026-12-02): the comment tokens follow the file's
+        # language — `#` for Python (byte-identical default), `//` and
+        # `/*` for every other scannable source.
+        _comment_starts = (("#",) if path.suffix.lower() == ".py"
+                           else ("//", "/*"))
         if (match and not _is_placeholder(match.group("value"))
                 and not _is_env_reference(match.group("value"))
-                and not _line_carries_placeholder_marker(line)):
+                and not _line_carries_placeholder_marker(
+                    line, comment_starts=_comment_starts)):
             findings.append({
                 "file": str(path.relative_to(root)),
                 "line": number,
