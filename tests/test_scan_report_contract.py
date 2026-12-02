@@ -97,6 +97,33 @@ class ScanReportContractTests(unittest.TestCase):
                 self.assertEqual(validate_report_main(["json", str(missing)]), 2)
                 self.assertEqual(validate_report_main(["json", str(malformed)]), 2)
 
+    def test_scan_state_is_incomplete_when_findings_and_gaps_coexist(self):
+        from mizan.scan import scan_repository
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "requirements.txt").write_text(
+                "requests==2.31.0\\nflask>=2\\n", encoding="utf-8"
+            )
+            checked = [{
+                "name": "requests",
+                "version": "2.31.0",
+                "ecosystem": "PyPI",
+                "manifest": "requirements.txt",
+                "version_source": "manifest-pin",
+                "vulns": [{"id": "GHSA-test"}],
+            }]
+            with (
+                patch("mizan.scan.check_vulnerabilities_batch", return_value=checked),
+                patch("mizan.scan.fetch_kev_catalog", return_value=[]),
+                patch("mizan.scan.build_advisory", return_value={}),
+            ):
+                result = scan_repository(root)
+
+        self.assertTrue(result["findings"])
+        self.assertIn("deps-unresolved", result["incomplete_sources"])
+        self.assertEqual(result["scan_state"], "incomplete")
+
     def test_cli_returns_incomplete_when_findings_and_gaps_coexist(self):
         result = {
             "scan_state": "incomplete",
