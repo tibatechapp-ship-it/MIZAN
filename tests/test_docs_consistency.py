@@ -26,7 +26,7 @@ def measured_test_count():
 class DocsConsistencyTests(unittest.TestCase):
     def test_readme_suite_count_is_measured(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        m = re.search(r"Test suite.*?\\*\\*(\\d+)", readme)
+        m = re.search(r"Test suite.*?\*\*(\d+)", readme)
         self.assertIsNotNone(
             m, "README metrics table must publish the test-suite count")
         self.assertEqual(
