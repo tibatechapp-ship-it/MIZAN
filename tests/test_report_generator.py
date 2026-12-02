@@ -97,6 +97,22 @@ class FingerprintAndChainTests(unittest.TestCase):
             self.assertNotEqual(first["hash"], second["hash"])
 
 
+class CweMappingTests(unittest.TestCase):
+    def test_insecure_tempfile_reports_cwe_377(self):
+        finding = {
+            "rule": "insecure-tempfile",
+            "file": "pkg/tmp.py",
+            "line": 7,
+            "severity": "high",
+            "message": "tempfile.mktemp() is unsafe",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-377")
+        self.assertIn("/377.html", payload["cwe"]["url"])
+        result = payload["sarif"]["runs"][0]["results"][0]
+        self.assertEqual(result["properties"]["cwe"], "CWE-377")
+
+
 class SarifShapeTests(unittest.TestCase):
     def test_sarif_210_structure(self):
         payload = generate(base_finding(), "repo-x", CONTACT)
