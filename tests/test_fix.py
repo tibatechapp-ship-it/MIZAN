@@ -213,7 +213,7 @@ class ApplyFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "requirements.txt").write_text(
-                "requests==2.0.0\\n", encoding="utf-8"
+                "requests==2.0.0\n", encoding="utf-8"
             )
             plans = [FixPlan(
                 manifest="requirements.txt", package="requests",
