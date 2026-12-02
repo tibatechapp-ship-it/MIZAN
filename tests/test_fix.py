@@ -284,6 +284,105 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertEqual(first.read_text(encoding="utf-8"), "requests==2.0.0\n")
             self.assertEqual(second.read_text(encoding="utf-8"), "requests==2.0.0\n")
 
+    def test_rejects_parent_traversal_manifest_without_touching_outside_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            outside = Path(temp) / "requirements.txt"
+            outside.write_text("requests==2.0.0\\n", encoding="utf-8")
+            plan = FixPlan(
+                manifest="../requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            result = apply_fixes(root, [plan], validate=False)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.skipped[0]["reason"], "unsafe_or_unavailable_manifest")
+
+    def test_rejects_absolute_manifest_path(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            outside = Path(temp) / "requirements.txt"
+            outside.write_text("requests==2.0.0\\n", encoding="utf-8")
+            plan = FixPlan(
+                manifest=str(outside), package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            result = apply_fixes(root, [plan], validate=False)
+            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.skipped[0]["reason"], "unsafe_or_unavailable_manifest")
+
+    def test_rejects_symlinked_manifest_and_parent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            outside = Path(temp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            external_manifest = outside / "requirements.txt"
+            external_manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            (root / "linked-file.txt").symlink_to(external_manifest)
+            (root / "linked-dir").symlink_to(outside, target_is_directory=True)
+            plans = [
+                FixPlan(manifest="linked-file.txt", package="requests",
+                        ecosystem="PyPI", current_version="2.0.0",
+                        target_version="2.32.5", vuln_ids=["file"]),
+                FixPlan(manifest="linked-dir/requirements.txt", package="requests",
+                        ecosystem="PyPI", current_version="2.0.0",
+                        target_version="2.32.5", vuln_ids=["parent"]),
+            ]
+            result = apply_fixes(root, plans, validate=False)
+            self.assertEqual(external_manifest.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(result.applied, [])
+            self.assertEqual(len(result.skipped), 2)
+
+    def test_refuses_symlinked_mizan_backup_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            outside = Path(temp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            manifest = root / "requirements.txt"
+            manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            (root / ".mizan").symlink_to(outside, target_is_directory=True)
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            result = apply_fixes(root, [plan], validate=False)
+            self.assertTrue(result.apply_error)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(list(outside.iterdir()), [])
+
+    def test_rolls_back_partial_manifest_write_when_apply_raises(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+
+            def partial_write_then_raise(_root, _plan):
+                manifest.write_text("requests==2.32.5\\n", encoding="utf-8")
+                raise OSError("simulated interrupted writer")
+
+            with patch("mizan.fix._apply_plan", side_effect=partial_write_then_raise):
+                result = apply_fixes(root, [plan], validate=False)
+
+            self.assertIn("apply failed for requirements.txt", result.apply_error)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertEqual(result.rollback_failed, [])
+            self.assertEqual(result.applied, [])
+
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
