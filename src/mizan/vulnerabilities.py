@@ -419,32 +419,33 @@ def _unresolved(name, source, reason=None):
     return record
 
 
-def parse_requirements_txt(path):
-    """Yield honest dependency records from a requirements file tree.
+def parse_requirements_txt(path, *, root=None):
+    """Yield dependency records while confining includes to the scan root.
 
-    * Exact ``==`` pins → checkable records (unchanged contract).
-    * Version ranges (``>=``, ``~=``, ``!=``, ``<``, ``>``) → records
-      with ``version=None`` / ``manifest-range-unresolved``: named, but
-      never matched against a version the scanner never verified.
-    * Local ``-r`` includes → followed recursively (relative to the
-      including file), with cycle detection via the ancestor stack and
-      explicit depth/file-count limits; a missing or looping include is
-      diagnosed with a ``reason``.
-    * ``-c`` constraint files → a missing file is diagnosed; present
-      constraint pins are NOT yielded as installed versions (a
-      constraints file restricts resolution, it is never a dependency
-      list — review acceptance criterion).
-    * Other options (``-e``, ``--index-url``, ...) → records with
-      ``manifest-option-unresolved`` instead of silent skips.
+    Resolved include paths must remain beneath root; this also rejects
+    symlinks escaping the scanned tree. Invalid UTF-8 is unresolved, never
+    silently discarded.
     """
+    scan_root = Path(root).resolve() if root is not None else Path(path).resolve().parent
+    resolved_path = Path(path).resolve()
+    try:
+        resolved_path.relative_to(scan_root)
+    except ValueError:
+        yield _unresolved(f"<outside-scan-root: {Path(path).name}>",
+                          "manifest-include-unresolved", reason="outside-root")
+        return
     yield from _parse_requirements_file(
-        Path(path), stack={Path(path).resolve()}, depth=0,
+        resolved_path, root=scan_root, stack={resolved_path}, depth=0,
         budget=[MAX_INCLUDE_FILES])
 
 
-def _parse_requirements_file(path, stack, depth, budget):
+def _parse_requirements_file(path, *, root, stack, depth, budget):
     try:
-        content = path.read_text(encoding="utf-8", errors="ignore")
+        content = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        yield _unresolved(f"<invalid-encoding: {path.name}>",
+                          "manifest-include-unresolved", reason="invalid-encoding")
+        return
     except OSError:
         yield _unresolved(f"<unreadable: {path.name}>",
                           "manifest-include-unresolved", reason="unreadable")
@@ -467,6 +468,12 @@ def _parse_requirements_file(path, stack, depth, budget):
                                   reason="include-depth")
                 continue
             resolved = (path.parent / target).resolve()
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="outside-root")
+                continue
             if resolved in stack:
                 yield _unresolved(label, "manifest-include-unresolved",
                                   reason="cycle")
@@ -478,14 +485,23 @@ def _parse_requirements_file(path, stack, depth, budget):
             stack.add(resolved)
             try:
                 yield from _parse_requirements_file(
-                    resolved, stack, depth + 1, budget)
+                    resolved, root=root, stack=stack, depth=depth + 1,
+                    budget=budget)
             finally:
                 stack.discard(resolved)
             continue
         constraint = _CONSTRAINT_RE.match(line)
         if constraint:
-            target = constraint.group(1).strip().strip("'\"")
-            if not (path.parent / target).resolve().is_file():
+            target = constraint.group(1).strip().strip("'\\\"")
+            resolved_constraint = (path.parent / target).resolve()
+            try:
+                resolved_constraint.relative_to(root)
+            except ValueError:
+                yield _unresolved(f"-c {target}",
+                                  "manifest-include-unresolved",
+                                  reason="outside-root")
+                continue
+            if not resolved_constraint.is_file():
                 yield _unresolved(f"-c {target}",
                                   "manifest-include-unresolved",
                                   reason="missing")
@@ -515,7 +531,7 @@ def _parse_requirements_file(path, stack, depth, budget):
             }
 
 
-def parse_dependencies(files):
+def parse_dependencies(files, *, root=None):
     """Extract deduplicated dependency records with version provenance.
 
     Every record carries ``version_source`` (wave 7-A, item 7.1):
@@ -547,7 +563,7 @@ def parse_dependencies(files):
                     dep["manifest"] = path.name
                     result.append(dep)
         elif path.name == "requirements.txt":
-            for dep in parse_requirements_txt(path):
+            for dep in parse_requirements_txt(path, root=root):
                 key = (dep["name"], dep["ecosystem"], dep["version"],
                        dep.get("version_source", "manifest-pin"))
                 if key not in seen:
