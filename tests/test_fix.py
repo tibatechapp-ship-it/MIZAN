@@ -227,6 +227,38 @@ class ApplyFixesTests(unittest.TestCase):
             content = (root / "requirements.txt").read_text(encoding="utf-8")
             self.assertIn("requests==2.0.0", content)
 
+    def test_reports_rollback_failure_instead_of_silent_success(self):
+        import shutil
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            plans = [FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )]
+            real_copy2 = shutil.copy2
+            calls = 0
+
+            def fail_restore(src, dst):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("simulated restore failure")
+                return real_copy2(src, dst)
+
+            with patch("mizan.fix.run_tests", return_value=(False, "tests failed")):
+                with patch("mizan.fix.shutil.copy2", side_effect=fail_restore):
+                    result = apply_fixes(root, plans, validate=True)
+
+            self.assertFalse(result.rolled_back)
+            self.assertEqual(result.rollback_failed, ["requirements.txt"])
+            self.assertEqual(result.applied, [])
+            self.assertFalse(result.tests_passed)
+            self.assertIn("requests==2.32.5", manifest.read_text(encoding="utf-8"))
+
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
