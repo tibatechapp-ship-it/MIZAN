@@ -101,7 +101,7 @@ jobs:
               "",
           ]
           with pathlib.Path(summary_path).open("a", encoding="utf-8") as stream:
-              stream.write("\\n".join(summary))
+              stream.write("\n".join(summary))
           PY
 
       - name: Upload raw MIZAN report
