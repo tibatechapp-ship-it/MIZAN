@@ -16,6 +16,7 @@ to the previous one (genesis prev_hash = 64 zeros).
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -71,8 +72,23 @@ class Timeline:
     def __init__(self, db_path=None):
         self.db_path = Path(db_path or default_db_path())
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.executescript(_SCHEMA)
+
+    @contextmanager
+    def _connection(self):
+        """Commit/rollback and always close the SQLite connection.
+
+        sqlite3.Connection as a context manager handles transactions but
+        does not close the connection; explicit closure avoids descriptor
+        leaks across repeated report operations.
+        """
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     # -- chain ----------------------------------------------------------
     def last_hash(self) -> str:
