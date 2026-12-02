@@ -104,6 +104,53 @@ class ReqContractTests(unittest.TestCase):
         self.assertIsNone(includes[0]["version"])
         self.assertEqual(includes[0].get("reason"), "missing")
 
+    def test_include_outside_scan_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "repo"
+            root.mkdir()
+            outside = base / "private-requirements.txt"
+            outside.write_text("privatepkg==9.9.9\\n", encoding="utf-8")
+            req = root / "requirements.txt"
+            req.write_text(f"-r {outside}\\n", encoding="utf-8")
+            deps = parse_dependencies([req], root=root)
+        unresolved = [d for d in deps
+                      if d.get("version_source") == "manifest-include-unresolved"]
+        self.assertTrue(unresolved)
+        self.assertEqual(unresolved[0].get("reason"), "outside-root")
+        self.assertNotIn(("privatepkg", "9.9.9"),
+                         {(d["name"], d["version"]) for d in deps if d["version"]})
+
+    def test_symlink_include_outside_scan_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root = base / "repo"
+            root.mkdir()
+            outside = base / "private-requirements.txt"
+            outside.write_text("privatepkg==9.9.9\\n", encoding="utf-8")
+            link = root / "external.txt"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation is unavailable")
+            req = root / "requirements.txt"
+            req.write_text("-r external.txt\\n", encoding="utf-8")
+            deps = parse_dependencies([req], root=root)
+        unresolved = [d for d in deps
+                      if d.get("version_source") == "manifest-include-unresolved"]
+        self.assertTrue(unresolved)
+        self.assertEqual(unresolved[0].get("reason"), "outside-root")
+
+    def test_invalid_utf8_requirements_are_incomplete_not_silently_ignored(self):
+        with tempfile.TemporaryDirectory() as temp:
+            req = Path(temp) / "requirements.txt"
+            req.write_bytes(b"requests==2.31.0\\n\\xff")
+            deps = parse_dependencies([req], root=req.parent)
+        unresolved = [d for d in deps
+                      if d.get("version_source") == "manifest-include-unresolved"]
+        self.assertTrue(unresolved)
+        self.assertEqual(unresolved[0].get("reason"), "invalid-encoding")
+
     def test_include_cycle_is_diagnosed_without_looping(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
