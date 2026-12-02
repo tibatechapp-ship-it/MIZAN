@@ -2,6 +2,12 @@
 
 Status: measured 2026-11-08 · MIZAN 0.13.0 · Bandit 1.9.4 · 10 local repository snapshots
 
+> Status note (2026-12-02): this measurement predates the parity waves 2+3
+> (shipped in v0.15.0-dev) — the adopted-rule additions since are tracked
+> per-rule in `docs/BANDIT_PARITY.md`. The 26-of-89 and 34-site coverage-debt
+> figures below are the 0.13.0-era measurement, kept verbatim with their date;
+> a re-measured comparison against the current engine is scheduled, not claimed.
+
 > Protocol: every number in this document was produced by actually running both
 > scanners on the same local snapshots and reading the results back from their
 > JSON outputs. Nothing here is projected, estimated, or copied from marketing

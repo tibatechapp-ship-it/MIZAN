@@ -14,7 +14,7 @@ pass, explained in plain language, never executed.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Self-scan](https://img.shields.io/badge/self--scan-0%20actionable%20findings-brightgreen)](CHANGELOG.md)
 
-[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-eight-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
+[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-nine-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
 
 </div>
 
@@ -29,8 +29,9 @@ your terms.
   analysis, secret patterns, dependency manifests, vulnerability feeds, CI
   configuration, change risk and documentation health in a single report.
 - **Read-only by design** — MIZAN never executes the code it inspects. Every
-  scanner is read-only; any repair goes through a dry-run-first, isolated,
-  test-verified gate.
+  scanner is read-only; the only commands that can modify files are `fix` and
+  `verify-repair`, both dry-run by default behind an isolated worktree and an
+  explicit `--approve` gate.
 - **Precision is a feature, not a hope** — a measured **−93.6% false-positive
   reduction** across 20 real repositories (v0.9.0); on the latest field wave,
   **20/20 sampled findings verified true positives, zero security false
@@ -49,7 +50,7 @@ your terms.
 - **Accountable** — an engineering ledger records every decision, and the
   severity gate only fails builds on what you told it to fail on.
 
-## The engine: one pass, eight scanners
+## The engine: one pass, nine scanners
 
 | Scanner | Command | What it inspects |
 |---|---|---|
@@ -63,7 +64,7 @@ your terms.
 | Change Risk | `mizan risk-scan` | risk assessment of pending changes without modifying files |
 | Doc Intelligence | `mizan doc-scan` | do the docs still match reality? broken links, stale references, undocumented endpoints, README command validity |
 
-Run everything at once — eight read-only scanners in parallel, wall time is
+Run everything at once — nine read-only scanners in parallel, wall time is
 the slowest pass, not the sum:
 
 ```bash

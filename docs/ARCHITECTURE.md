@@ -1,16 +1,19 @@
-# MIZAN Architecture — measured at 0.15.0-dev (2026-11-10)
+# MIZAN Architecture — measured at 0.17.0-dev (2026-12-02)
 
 This file describes what IS implemented and where it lives. Plans, gaps and
 deferrals live in `docs/ROADMAP.md` (single source for future work); CLI
 scope lives in `docs/CLI.md`. Everything below is checkable against the named
 module. The v0.1-era draft this file replaces listed five components; the
-engine now ships 30 modules under `src/mizan/` (measured by directory
-listing).
+engine now ships 52 Python modules under `src/mizan/` — 38 top-level files
+(including `__init__.py` and `_version.py`) plus the `experimental/` (1),
+`integrations/` (5) and `report/` (9) subpackages — measured by directory
+listing at this revision.
 
 ## Layout
 
 - `src/mizan/` — engine + CLI. Minimal measured runtime dependencies
-  (`PyYAML>=6.0.4` — see `pyproject.toml`; no
+  (`PyYAML==6.0.4` — see `pyproject.toml`; exact pin by the measured P0
+  contract so the repo's own `vuln-scan` verifies on OSV — see ROADMAP; no
   analyzer/network frameworks. Tree-sitter-style additions still require an
   explicit recorded decision, see ROADMAP.
 - `action/` — composite GitHub Action (dependency-vulnerability scan +
@@ -39,7 +42,7 @@ listing).
 CLI command → one or more read-only scanners → findings → severity gate
 (exit 0 / 1 / 2, enforced in `cli.py` — the return-2 paths for
 could-not-verify scans are documented in-code) → renderers: JSON, SARIF,
-self-contained HTML. `full-scan` runs the eight scanners of the README table
+self-contained HTML. `full-scan` runs the nine scanners of the README table
 in parallel; wall time is the slowest pass, not the sum.
 
 ## Safety boundary (held since v0.1, still enforced)
