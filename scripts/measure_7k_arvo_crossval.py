@@ -42,7 +42,6 @@ import sys
 import tempfile
 import time
 import urllib.error
-import urllib.request
 
 from _safe_http import open_https
 from concurrent.futures import ThreadPoolExecutor
@@ -100,7 +99,6 @@ def _headers(with_token):
 
 def _get(url, headers, timeout=60):
     """Fetch a URL and return (status, body_bytes); errors propagate."""
-    req = urllib.request.Request(url, headers=headers)
     with open_https(url, allowed_hosts={"api.github.com", "raw.githubusercontent.com", "huggingface.co"}, headers=headers, timeout=timeout) as resp:
         return resp.status, resp.read()
 
