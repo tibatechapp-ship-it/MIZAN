@@ -3,6 +3,7 @@ import contextlib
 import io
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 from mizan.report_contract import (
@@ -103,7 +104,10 @@ class ScanReportContractTests(unittest.TestCase):
             "findings": [{"id": "GHSA-test"}],
         }
         output = io.StringIO()
-        with patch("mizan.scan.scan_repository", return_value=result), contextlib.redirect_stdout(output):
+        with (
+            patch("mizan.scan.scan_repository", return_value=result),
+            contextlib.redirect_stdout(output),
+        ):
             code = scan_main([".", "--format", "json"])
         self.assertEqual(code, 2)
         self.assertIn('"scan_state": "incomplete"', output.getvalue())
