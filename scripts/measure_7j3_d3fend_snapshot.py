@@ -52,7 +52,10 @@ def _fetch_pinned(url, expected_bytes):
     if os.path.exists(cache) and os.path.getsize(cache) == expected_bytes:
         with open(cache, "rb") as fh:
             return fh.read()
-    with open_https(url, allowed_hosts={"d3fend.mitre.org"}, headers={"User-Agent": UA}, timeout=600) as resp:
+    with open_https(
+        url, allowed_hosts={"d3fend.mitre.org"},
+        headers={"User-Agent": UA}, timeout=600,
+    ) as resp:
         data = resp.read()
     with open(cache, "wb") as fh:
         fh.write(data)
