@@ -92,7 +92,7 @@ class Timeline:
 
     # -- chain ----------------------------------------------------------
     def last_hash(self) -> str:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 "SELECT report_hash FROM chain ORDER BY seq DESC LIMIT 1"
             ).fetchone()
@@ -106,7 +106,7 @@ class Timeline:
         fid = fingerprint(finding)
         now = datetime.now(timezone.utc)
         deadline = now + timedelta(days=DISCLOSURE_DAYS)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO disclosures VALUES "
                 "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -133,7 +133,7 @@ class Timeline:
         """Disclosures past the 90-day deadline in a non-terminal status."""
         now = (now or datetime.now(timezone.utc)).isoformat()
         placeholders = ",".join("?" * len(TERMINAL))
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             return conn.execute(
                 "SELECT id, repo, rule, deadline, status FROM disclosures "
                 f"WHERE deadline < ? AND status NOT IN ({placeholders}) "
@@ -146,20 +146,20 @@ class Timeline:
             raise ValueError(
                 f"invalid status {status!r}; allowed: {STATUSES}"
             )
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.execute(
                 "UPDATE disclosures SET status = ? WHERE id = ?", (status, fid)
             )
 
     def entry(self, fid: str):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(
                 "SELECT * FROM disclosures WHERE id = ?", (fid,)
             ).fetchone()
 
     def all_entries(self) -> list:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(
                 "SELECT * FROM disclosures ORDER BY first_seen"
