@@ -105,6 +105,14 @@ There is no code path where a failed fix or a missing PR looks like an
 unqualified success — the status outputs and `::error` annotations are
 emitted in every case; the inputs only control hard failure.
 
+A fix is retained only when MIZAN discovers a test command and that command
+exits successfully. If no test command is available, the test runner errors,
+or tests fail, the manifest changes are rolled back and no fix PR is created.
+A dirty Git workspace is rejected before auto-fix so pre-existing user
+changes cannot be swept into the generated commit. `create-pr: true`
+implies `auto-fix: true`, but PR creation still requires an applied,
+validated fix and a complete post-fix scan.
+
 ## Security
 
 - No source code or file contents are sent to external services
