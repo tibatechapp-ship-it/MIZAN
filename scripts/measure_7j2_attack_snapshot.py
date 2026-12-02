@@ -55,7 +55,11 @@ def fetch_snapshot():
             and os.path.getsize(CACHE_PATH) == expected):
         with open(CACHE_PATH, "rb") as fh:
             return fh.read()
-    with open_https(ATTACK_SNAPSHOT["source_url"], allowed_hosts={"raw.githubusercontent.com"}, headers={"User-Agent": UA}, timeout=300) as resp:
+    with open_https(
+        ATTACK_SNAPSHOT["source_url"],
+        allowed_hosts={"raw.githubusercontent.com"},
+        headers={"User-Agent": UA}, timeout=300,
+    ) as resp:
         data = resp.read()
     with open(CACHE_PATH, "wb") as fh:
         fh.write(data)
