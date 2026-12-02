@@ -40,6 +40,7 @@ LOCKFILES = {
     "package-lock.json": "npm",
     "poetry.lock": "PyPI",
     "Pipfile.lock": "PyPI",
+    "uv.lock": "PyPI",
 }
 
 _GO_SUM = "go.sum"
@@ -456,6 +457,48 @@ def parse_lockfile(path):
     provenance. Unparsable lock files raise ValueError like manifests."""
     name = path.name
     ecosystem = LOCKFILES[name]
+
+    if name == "uv.lock":
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+        packages = data.get("package")
+        if not isinstance(packages, list):
+            raise ValueError("uv.lock must contain a package array")
+        result = []
+        for pkg in packages:
+            if not isinstance(pkg, dict):
+                raise ValueError("uv.lock package entries must be tables")
+            pkg_name = pkg.get("name")
+            version = pkg.get("version")
+            if not pkg_name or not version:
+                raise ValueError("uv.lock package is missing name or version")
+            source = pkg.get("source") or {}
+            if not isinstance(source, dict):
+                raise ValueError("uv.lock package source must be a table")
+            # OSV's PyPI ecosystem is valid only for registry packages.
+            # Git/path/directory sources remain visible but unresolved:
+            # do not query an unrelated PyPI package with the same name.
+            if "registry" in source:
+                result.append({
+                    "name": str(pkg_name),
+                    "version": str(version),
+                    "version_source": "lockfile",
+                    "source": name,
+                    "ecosystem": ecosystem,
+                    "scope": "lockfile",
+                })
+            else:
+                source_kind = next(iter(source), "unspecified")
+                result.append({
+                    "name": str(pkg_name),
+                    "constraint": str(version),
+                    "version": None,
+                    "version_source": "lockfile-non-registry-source",
+                    "source": name,
+                    "ecosystem": ecosystem,
+                    "scope": "lockfile",
+                    "source_kind": source_kind,
+                })
+        return result
 
     if name == "poetry.lock":
         data = tomllib.loads(path.read_text(encoding="utf-8"))
