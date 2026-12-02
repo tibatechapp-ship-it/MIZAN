@@ -6,7 +6,7 @@ from urllib.request import Request
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from _safe_http import _ApprovedRedirects, validate_https_url  # noqa: E402
+from _safe_http import _ApprovedRedirects, open_https, validate_https_url  # noqa: E402
 
 
 class SafeScriptHTTPTests(unittest.TestCase):
@@ -46,15 +46,23 @@ class SafeScriptHTTPTests(unittest.TestCase):
                     request, None, 302, "Found", {}, target,
                 )
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_redirect_handler_allows_same_approved_host(self):
+        handler = _ApprovedRedirects({"huggingface.co"})
+        request = Request("https://huggingface.co/start")
+        self.assertIsNotNone(
+            handler.redirect_request(
+                request, None, 302, "Found", {},
+                "https://huggingface.co/next",
+            )
+        )
 
     def test_open_rejects_invalid_url_before_network(self):
-        from _safe_http import open_https
-
         with self.assertRaises(ValueError):
             open_https(
                 "http://huggingface.co/api/datasets/x",
                 allowed_hosts={"huggingface.co"},
             )
+
+
+if __name__ == "__main__":
+    unittest.main()
