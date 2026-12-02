@@ -49,3 +49,12 @@ class SafeScriptHTTPTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_open_rejects_invalid_url_before_network(self):
+        from _safe_http import open_https
+
+        with self.assertRaises(ValueError):
+            open_https(
+                "http://huggingface.co/api/datasets/x",
+                allowed_hosts={"huggingface.co"},
+            )
