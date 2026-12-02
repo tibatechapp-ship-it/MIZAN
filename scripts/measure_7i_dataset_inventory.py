@@ -28,7 +28,6 @@ import json
 import re
 import urllib.error
 import urllib.parse
-import urllib.request
 
 from _safe_http import open_https
 
@@ -42,7 +41,6 @@ _ALLOWED_HOSTS = {"huggingface.co"}
 
 def get(url):
     """Fetch a URL with the honest UA header; return (status, body, headers)."""
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
     with open_https(url, allowed_hosts=_ALLOWED_HOSTS, headers={"User-Agent": UA}, timeout=120) as r:
         return r.status, r.read(), r.headers
 
