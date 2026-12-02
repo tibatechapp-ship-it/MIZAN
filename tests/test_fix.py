@@ -289,14 +289,14 @@ class ApplyFixesTests(unittest.TestCase):
             root = Path(temp) / "repo"
             root.mkdir()
             outside = Path(temp) / "requirements.txt"
-            outside.write_text("requests==2.0.0\\n", encoding="utf-8")
+            outside.write_text("requests==2.0.0\n", encoding="utf-8")
             plan = FixPlan(
                 manifest="../requirements.txt", package="requests",
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )
             result = apply_fixes(root, [plan], validate=False)
-            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\n")
             self.assertEqual(result.applied, [])
             self.assertEqual(result.skipped[0]["reason"], "unsafe_or_unavailable_manifest")
 
@@ -305,14 +305,14 @@ class ApplyFixesTests(unittest.TestCase):
             root = Path(temp) / "repo"
             root.mkdir()
             outside = Path(temp) / "requirements.txt"
-            outside.write_text("requests==2.0.0\\n", encoding="utf-8")
+            outside.write_text("requests==2.0.0\n", encoding="utf-8")
             plan = FixPlan(
                 manifest=str(outside), package="requests",
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )
             result = apply_fixes(root, [plan], validate=False)
-            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(outside.read_text(encoding="utf-8"), "requests==2.0.0\n")
             self.assertEqual(result.applied, [])
             self.assertEqual(result.skipped[0]["reason"], "unsafe_or_unavailable_manifest")
 
@@ -323,7 +323,7 @@ class ApplyFixesTests(unittest.TestCase):
             root.mkdir()
             outside.mkdir()
             external_manifest = outside / "requirements.txt"
-            external_manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            external_manifest.write_text("requests==2.0.0\n", encoding="utf-8")
             (root / "linked-file.txt").symlink_to(external_manifest)
             (root / "linked-dir").symlink_to(outside, target_is_directory=True)
             plans = [
@@ -335,7 +335,7 @@ class ApplyFixesTests(unittest.TestCase):
                         target_version="2.32.5", vuln_ids=["parent"]),
             ]
             result = apply_fixes(root, plans, validate=False)
-            self.assertEqual(external_manifest.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(external_manifest.read_text(encoding="utf-8"), "requests==2.0.0\n")
             self.assertEqual(result.applied, [])
             self.assertEqual(len(result.skipped), 2)
 
@@ -346,7 +346,7 @@ class ApplyFixesTests(unittest.TestCase):
             root.mkdir()
             outside.mkdir()
             manifest = root / "requirements.txt"
-            manifest.write_text("requests==2.0.0\\n", encoding="utf-8")
+            manifest.write_text("requests==2.0.0\n", encoding="utf-8")
             (root / ".mizan").symlink_to(outside, target_is_directory=True)
             plan = FixPlan(
                 manifest="requirements.txt", package="requests",
@@ -355,14 +355,14 @@ class ApplyFixesTests(unittest.TestCase):
             )
             result = apply_fixes(root, [plan], validate=False)
             self.assertTrue(result.apply_error)
-            self.assertEqual(manifest.read_text(encoding="utf-8"), "requests==2.0.0\\n")
+            self.assertEqual(manifest.read_text(encoding="utf-8"), "requests==2.0.0\n")
             self.assertEqual(list(outside.iterdir()), [])
 
     def test_rolls_back_partial_manifest_write_when_apply_raises(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "requirements.txt"
-            original = "requests==2.0.0\\n"
+            original = "requests==2.0.0\n"
             manifest.write_text(original, encoding="utf-8")
             plan = FixPlan(
                 manifest="requirements.txt", package="requests",
@@ -371,7 +371,7 @@ class ApplyFixesTests(unittest.TestCase):
             )
 
             def partial_write_then_raise(_root, _plan):
-                manifest.write_text("requests==2.32.5\\n", encoding="utf-8")
+                manifest.write_text("requests==2.32.5\n", encoding="utf-8")
                 raise OSError("simulated interrupted writer")
 
             with patch("mizan.fix._apply_plan", side_effect=partial_write_then_raise):
