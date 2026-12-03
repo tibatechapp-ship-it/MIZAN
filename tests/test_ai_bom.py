@@ -56,9 +56,14 @@ class AiBomTests(unittest.TestCase):
         model = next(c for c in bom["components"] if c["type"] == "machine-learning-model")
         props = {p["name"]: p["value"] for p in model["properties"]}
         self.assertEqual(props["mizan:provenance:status"], "user-supplied-unverified")
-        self.assertEqual(props["mizan:provenance:source-uri:verification"], "not-verified")
-        self.assertEqual(props["mizan:provenance:revision:verification"], "not-verified")
-        self.assertEqual(props["mizan:provenance:claimed-license:verification"], "not-verified")
+        self.assertEqual(props["mizan:provenance:source-uri:claim-authentication"],
+                         "unverified-operator-claim")
+        self.assertEqual(props["mizan:provenance:source-uri:truth-status"],
+                         "not-independently-verified")
+        self.assertEqual(props["mizan:provenance:revision:truth-status"],
+                         "not-independently-verified")
+        self.assertEqual(props["mizan:provenance:claimed-license:truth-status"],
+                         "not-independently-verified")
         dependency = next(d for d in bom["dependencies"] if d["ref"] == model["bom-ref"])
         self.assertEqual(len(dependency["dependsOn"]), 2)
         self.assertEqual(len([c for c in bom["components"] if c["type"] == "file"]), 3)
