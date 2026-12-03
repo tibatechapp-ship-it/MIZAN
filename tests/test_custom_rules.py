@@ -197,6 +197,33 @@ class CustomRulesScanTests(unittest.TestCase):
             self.assertEqual(len(hits), 1)
             self.assertEqual(hits[0]["file"], "src/util.js")
 
+    def test_generic_custom_rules_cover_mjs_and_cjs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src" / "module.mjs").write_text(
+                "eval(untrusted);\n", encoding="utf-8"
+            )
+            (root / "src" / "module.cjs").write_text(
+                "eval(untrusted);\n", encoding="utf-8"
+            )
+            rule = dict(
+                VALID_RULE,
+                id="custom-no-eval",
+                languages=["generic"],
+                pattern=r"\beval\s*\(",
+            )
+            _write_rules(root, {"version": 1, "rules": [rule]})
+            result = analyze_repository(root)
+            hits = [
+                finding for finding in result["findings"]
+                if finding["rule"] == "custom-no-eval"
+            ]
+            self.assertEqual(
+                {finding["file"] for finding in hits},
+                {"src/module.mjs", "src/module.cjs"},
+            )
+
     def test_unified_scan_includes_custom_findings(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
