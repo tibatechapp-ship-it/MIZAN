@@ -41,6 +41,20 @@ class AiBomTests(unittest.TestCase):
         self.assertFalse(any(c["type"] == "machine-learning-model" for c in bom["components"]))
         self.assertEqual(len([c for c in bom["components"] if c["type"] == "file"]), 3)
 
+    def test_partial_inventory_state_is_preserved_in_bom_metadata_and_identity(self):
+        complete = dict(self.inventory, scan_state="complete", bytes_hashed=12,
+                        partial_reasons=[])
+        partial = dict(self.inventory, scan_state="partial", bytes_hashed=12,
+                       partial_reasons=["file_count_limit"])
+        complete_bom = build_ai_bom(complete)
+        partial_bom = build_ai_bom(partial)
+        properties = {p["name"]: p["value"]
+                      for p in partial_bom["metadata"]["properties"]}
+        self.assertEqual(properties["mizan:inventory:scan-state"], "partial")
+        self.assertEqual(properties["mizan:inventory:partial-reasons"], "file_count_limit")
+        self.assertEqual(properties["mizan:inventory:hashed-assets"], "3")
+        self.assertNotEqual(complete_bom["serialNumber"], partial_bom["serialNumber"])
+
     def test_explicit_model_group_emits_machine_learning_component_and_dependencies(self):
         manifest = self._manifest([{
             "id": "demo-model",
