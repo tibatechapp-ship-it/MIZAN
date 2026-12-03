@@ -188,6 +188,59 @@ def _correlate_findings(findings: list[dict]) -> dict:
         ),
     }
 
+
+def _detect_severity_conflicts(findings: list[dict]) -> list[dict]:
+    """Surface one fingerprint reported at different severities for review.
+
+    No severity is selected, averaged, or promoted. The original groups and
+    their scanner provenance remain intact.
+    """
+    by_fingerprint = defaultdict(list)
+    for finding in findings:
+        fingerprint_value = finding.get("fingerprint")
+        finding_id = finding.get("id")
+        severity = finding.get("severity")
+        if (
+            isinstance(fingerprint_value, str) and fingerprint_value
+            and isinstance(finding_id, str) and finding_id
+            and isinstance(severity, str) and severity
+        ):
+            by_fingerprint[fingerprint_value].append(finding)
+
+    conflicts = []
+    for fingerprint_value, reports in sorted(by_fingerprint.items()):
+        severities = sorted({item["severity"] for item in reports})
+        if len(severities) < 2:
+            continue
+        report_rows = sorted(
+            (
+                {
+                    "finding_id": item["id"],
+                    "severity": item["severity"],
+                    "scanner_sources": sorted(
+                        source for source in item.get("scanner_sources", [])
+                        if isinstance(source, str)
+                    ),
+                }
+                for item in reports
+            ),
+            key=lambda item: (item["severity"], item["finding_id"]),
+        )
+        identity = "|".join((
+            fingerprint_value, *severities,
+            *(item["finding_id"] for item in report_rows),
+        ))
+        conflicts.append({
+            "id": hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20],
+            "kind": "severity-disagreement",
+            "status": "review-required",
+            "fingerprint": fingerprint_value,
+            "reported_severities": severities,
+            "reports": report_rows,
+            "automatic_resolution": False,
+        })
+    return conflicts
+
 def _safe_incomplete_details(raw: dict, sources: list[str]) -> dict:
     """Expose bounded, redacted reasons for incomplete coverage."""
     details = {}
@@ -368,8 +421,10 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "scanner_sections": len(REQUIRED_SECTIONS),
             "findings_unique": len(findings),
             "findings_by_severity": dict(sorted(severity_counts.items())),
+            "severity_conflicts": len(_detect_severity_conflicts(findings)),
         },
         "findings": findings,
+        "conflicts": _detect_severity_conflicts(findings),
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
