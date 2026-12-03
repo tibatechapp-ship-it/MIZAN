@@ -43,6 +43,7 @@ __all__ = ["generate", "DEFAULT_VECTORS", "DEFAULT_CWE_BY_RULE",
 DEFAULT_VECTOR_FALLBACK = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
 DEFAULT_VECTORS = {
     "request-to-sql": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+    "request-to-ssrf": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
     "input-to-subprocess": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
     "path-traversal": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
     "unsafe-deserialization": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -55,6 +56,7 @@ DEFAULT_VECTORS = {
 # render CWE: Unknown — the map grows only as rules are audited.
 DEFAULT_CWE_BY_RULE = {
     "request-to-sql": "CWE-89",
+    "request-to-ssrf": "CWE-918",
     "input-to-subprocess": "CWE-78",
     "path-traversal": "CWE-22",
     "unsafe-deserialization": "CWE-502",
