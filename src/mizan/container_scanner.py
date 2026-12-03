@@ -73,12 +73,12 @@ def _scan_compose(relative, content):
         return [_finding(
             relative, "container-config-parse-error", "warning",
             "Compose configuration is invalid YAML; container security settings were not evaluated.",
-        )]
+        )], True
     if not isinstance(data, dict):
-        return []
+        return [], False
     services = data.get("services", {})
     if not isinstance(services, dict):
-        return []
+        return [], False
 
     findings = []
     for service_name, service in services.items():
@@ -141,7 +141,7 @@ def _scan_compose(relative, content):
                         f"{prefix} mounts the Docker daemon socket, which can grant host-level control.",
                     ))
                     break
-    return findings
+    return findings, False
 
 
 def scan_container_repository(directory="."):
@@ -165,6 +165,7 @@ def scan_container_repository(directory="."):
                 files.append(path)
 
     findings = []
+    errors = []
     for path in files:
         relative = path.relative_to(root).as_posix()
         try:
@@ -174,13 +175,17 @@ def scan_container_repository(directory="."):
                 relative, "container-file-read-error", "warning",
                 "Container configuration could not be read; its security settings were not evaluated.",
             ))
+            errors.append(relative)
             continue
         if path.name in COMPOSE_NAMES:
-            findings.extend(_scan_compose(relative, content))
+            compose_findings, parse_error = _scan_compose(relative, content)
+            findings.extend(compose_findings)
+            if parse_error:
+                errors.append(relative)
         else:
             findings.extend(_scan_dockerfile(path, relative, content))
 
-    return {
+    result = {
         "engine": "MIZAN Container Scanner",
         "version": __version__,
         "repository": str(root),
@@ -190,3 +195,9 @@ def scan_container_repository(directory="."):
         "mode": "read-only",
         "execution_performed": False,
     }
+    if errors:
+        result["error"] = (
+            "container scan incomplete; unreadable or invalid configuration: "
+            + ", ".join(sorted(errors))
+        )
+    return result
