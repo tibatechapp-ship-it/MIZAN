@@ -666,6 +666,11 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                         if method_line is None:
                             continue
                         target_class = imported_symbol
+                        target_method_kind = class_method_kinds.get(
+                            target_module, {}
+                        ).get(imported_symbol, {}).get(symbol)
+                        if target_method_kind in {None, "unknown"}:
+                            continue
                         resolution_kind = "imported-class-method"
                         call_form = "imported-class-method"
                     else:
