@@ -32,6 +32,37 @@ def find_ci_files(root):
                 yield path
 
 
+_UNTRUSTED_GITHUB_CONTEXT = re.compile(
+    r"\\$\\{\\{\\s*github\\.(?:head_ref|event\\.(?:"
+    r"pull_request\\.(?:title|body|head\\.(?:ref|label))|"
+    r"issue\\.(?:title|body)|comment\\.body|review\\.body|"
+    r"discussion\\.(?:title|body)))\\s*\\}\\}",
+    re.IGNORECASE,
+)
+
+
+def _run_script_lines(content):
+    """Yield (1-based line, script text) for inline and block run: values."""
+    lines = content.splitlines()
+    for index, line in enumerate(lines):
+        match = re.match(r"^(?P<indent>\\s*)(?:-\\s*)?run\\s*:\\s*(?P<value>.*)$", line)
+        if not match:
+            continue
+        value = match.group("value").strip()
+        if value.startswith(("|", ">")):
+            base_indent = len(match.group("indent"))
+            for offset in range(index + 1, len(lines)):
+                candidate = lines[offset]
+                if not candidate.strip():
+                    continue
+                indent = len(candidate) - len(candidate.lstrip())
+                if indent <= base_indent:
+                    break
+                yield offset + 1, candidate
+        else:
+            yield index + 1, match.group("value")
+
+
 def inspect_ci_file(path, root):
     """Inspect one CI configuration file and return its findings."""
     findings = []
@@ -104,6 +135,27 @@ def inspect_ci_file(path, root):
                 "rule": rule,
                 "severity": severity,
                 "message": message,
+            })
+
+    # GitHub evaluates expressions before the shell starts. Directly
+    # interpolating attacker-controlled event text into run: is therefore
+    # script injection; passing it through env: keeps it as data.
+    seen_injection_lines = set()
+    for line_number, script_line in _run_script_lines(content):
+        if _UNTRUSTED_GITHUB_CONTEXT.search(script_line):
+            if line_number in seen_injection_lines:
+                continue
+            seen_injection_lines.add(line_number)
+            findings.append({
+                "file": relative,
+                "line": line_number,
+                "rule": "workflow-expression-injection",
+                "severity": "high",
+                "message": (
+                    "Untrusted GitHub event data is interpolated directly "
+                    "into a shell run block; pass it through env: and quote "
+                    "or validate it before use."
+                ),
             })
 
     return findings
