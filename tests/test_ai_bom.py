@@ -92,6 +92,31 @@ class AiBomTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "non-empty strings"):
             build_ai_bom(self.inventory, manifest)
 
+    def test_expected_digest_match_is_explicitly_limited_to_operator_digest(self):
+        manifest = self._manifest([{
+            "id": "digest-model", "name": "Digest model",
+            "asset_paths": ["models/weights.safetensors"],
+            "asset_hashes": {"models/weights.safetensors": "a" * 64},
+        }])
+        bom = build_ai_bom(self.inventory, manifest)
+        component = next(c for c in bom["components"]
+                         if c["type"] == "file"
+                         and c["name"] == "weights.safetensors")
+        props = {p["name"]: p["value"] for p in component["properties"]}
+        self.assertEqual(
+            props["mizan:provenance:expected-sha256-verification"],
+            "matched-operator-supplied-digest-only",
+        )
+
+    def test_expected_digest_mismatch_is_rejected(self):
+        manifest = self._manifest([{
+            "id": "digest-mismatch", "name": "Mismatch",
+            "asset_paths": ["models/weights.safetensors"],
+            "asset_hashes": {"models/weights.safetensors": "0" * 64},
+        }])
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            build_ai_bom(self.inventory, manifest)
+
     def test_source_url_must_be_https(self):
         manifest = self._manifest([{
             "id": "bad-url", "name": "Bad URL", "source_uri": "http://example.invalid/model",
