@@ -1,6 +1,7 @@
 """Tests for bounded dependency-to-import evidence."""
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from mizan.dependency_reachability import build_dependency_reachability
@@ -87,6 +88,31 @@ class DependencyReachabilityTests(unittest.TestCase):
             ], root)
         self.assertNotIn(secret, str(result))
         self.assertIn("[REDACTED-GITHUB-TOKEN]", str(result))
+
+    def test_reference_check_cap_marks_remaining_absence_not_evaluable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "a.py").write_text("import requests\\n", encoding="utf-8")
+            (root / "b.py").write_text("import flask\\n", encoding="utf-8")
+            records = [
+                {"name": "flask", "ecosystem": "PyPI",
+                 "source": "requirements.txt", "version": "3.0",
+                 "version_source": "manifest-pin"},
+                {"name": "requests", "ecosystem": "PyPI",
+                 "source": "requirements.txt", "version": "2.32",
+                 "version_source": "manifest-pin"},
+            ]
+            with patch(
+                "mizan.dependency_reachability.MAX_IMPORT_REFERENCE_CHECKS", 1
+            ):
+                result = build_dependency_reachability(records, root)
+        self.assertTrue(result["reference_checks_truncated"])
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["reference_checks"], 1)
+        self.assertIn(
+            "not-evaluable",
+            {item["import_status"] for item in result["items"]},
+        )
 
     def test_rejects_invalid_limit_and_root(self):
         with tempfile.TemporaryDirectory() as temp:
