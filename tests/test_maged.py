@@ -189,6 +189,14 @@ class MagedTests(unittest.TestCase):
              "line": 1, "message": "outside-a"},
             {"rule": "outside-b", "severity": "low", "file": "../outside.py",
              "line": 2, "message": "outside-b"},
+            {"rule": "absolute-a", "severity": "medium",
+             "file": "/tmp/external.py", "line": 3, "message": "absolute-a"},
+            {"rule": "absolute-b", "severity": "low",
+             "file": "/tmp/external.py", "line": 4, "message": "absolute-b"},
+            {"rule": "windows-a", "severity": "medium",
+             "file": "C:\\external\\outside.py", "line": 3, "message": "windows-a"},
+            {"rule": "windows-b", "severity": "low",
+             "file": "C:\\external\\outside.py", "line": 4, "message": "windows-b"},
         ]
         with tempfile.TemporaryDirectory() as temp:
             with patch("mizan.cli.full_scan_repository", return_value=report):
@@ -209,6 +217,8 @@ class MagedTests(unittest.TestCase):
         self.assertEqual(dependency_cluster["evidence"]["ecosystem"], "npm")
         self.assertEqual(len(dependency_cluster["finding_ids"]), 2)
         self.assertNotIn("../outside.py", str(correlation))
+        self.assertNotIn("/tmp/external.py", str(correlation))
+        self.assertNotIn("C:/external/outside.py", str(correlation))
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
