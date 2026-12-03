@@ -100,8 +100,8 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
-- **Frozen golden corpus** — 26 security rules × (5 positive + 5
-  negative) = 260 samples, plus 19 edge cases: **130/130 true
+- **Frozen golden corpus** — 27 security rules × (5 positive + 5
+  negative) = 270 samples, plus 19 edge cases: **135/135 true
   positives, 0 false positives, 0 false negatives** (precision and
   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
   counter enforced by CI). This is performance on a fixed, versioned
