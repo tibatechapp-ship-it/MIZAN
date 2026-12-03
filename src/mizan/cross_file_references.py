@@ -637,12 +637,14 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     base_expr = owner.bases[0]
                     if isinstance(base_expr, ast.Name):
                         base_name = base_expr.id
-                        if base_name in module_assigned:
-                            continue
                         if base_name in class_definitions.get(module, {}):
+                            if base_name in module_assigned:
+                                continue
                             target_module = module
                             target_class = base_name
                         elif base_name in aliases and aliases[base_name][1]:
+                            if base_name in module_rebound:
+                                continue
                             target_module, target_class = aliases[base_name]
                         else:
                             continue
