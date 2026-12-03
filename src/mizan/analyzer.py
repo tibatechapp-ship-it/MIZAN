@@ -543,9 +543,9 @@ def _line_carries_placeholder_marker(
     line: str, comment_starts: tuple = ("#",)
 ) -> bool:
     """W-1 comment-prose class (2026-12-01, MEASUREMENT.md §17): a quoted
-    value on a line whose COMMENT declares a placeholder (``api_key=
-    "strix-codex-oauth",  # placeholder; the hook overwrites
-    Authorization``, the measured codex.py:374 site) is documentation,
+    value on a line whose COMMENT declares a placeholder (a quoted
+    credential-like value followed by a placeholder comment, the measured
+    codex.py:374 site) is documentation,
     not a credential. Scope is deliberately the comment portion only
     (text after the first ``#``): marker words inside the KEY or value
     keep firing — the documented FP10 self-referential contract
