@@ -68,7 +68,8 @@
         "missing_sections",
         "scanners_failed",
         "incomplete_sources",
-        "incomplete_details"
+        "incomplete_details",
+        "metrics"
       ],
       "properties": {
         "complete": {
@@ -131,6 +132,194 @@
         },
         "incomplete_details": {
           "type": "object"
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scanner_sections",
+            "files",
+            "languages",
+            "rules"
+          ],
+          "properties": {
+            "scanner_sections": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "scanner-sections"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "files": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "files"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "languages": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "languages"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "rules"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
         }
       }
     },
@@ -146,7 +335,8 @@
         "cross_file_module_imports",
         "cross_file_symbol_references",
         "cross_file_call_sites",
-        "cross_file_call_chains"
+        "cross_file_call_chains",
+        "risk_assessments_not_assessed"
       ],
       "properties": {
         "scanner_sections": {
@@ -193,6 +383,10 @@
           "minimum": 0
         },
         "cross_file_call_chains": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "risk_assessments_not_assessed": {
           "type": "integer",
           "minimum": 0
         }
@@ -856,6 +1050,151 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/occurrence"
+          }
+        },
+        "risk_assessment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model_version",
+            "assessment_state",
+            "dimensions",
+            "priority",
+            "missing_dimensions",
+            "score",
+            "limitations"
+          ],
+          "properties": {
+            "model_version": {
+              "const": "mizan.risk.v1"
+            },
+            "assessment_state": {
+              "const": "not_assessed"
+            },
+            "dimensions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "severity",
+                "confidence",
+                "reachability",
+                "impact"
+              ],
+              "properties": {
+                "severity": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "const": "reported-by-scanner"
+                    }
+                  }
+                },
+                "confidence": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "state": {
+                      "const": "unknown"
+                    }
+                  }
+                },
+                "reachability": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "static-candidate",
+                        null
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "static-only",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                "impact": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "state": {
+                      "const": "unknown"
+                    }
+                  }
+                }
+              }
+            },
+            "priority": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "state"
+              ],
+              "properties": {
+                "value": {
+                  "const": "not_assessed"
+                },
+                "state": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            "missing_dimensions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "confidence",
+                  "reachability",
+                  "impact",
+                  "priority"
+                ]
+              }
+            },
+            "score": {
+              "type": "null"
+            },
+            "limitations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       }
