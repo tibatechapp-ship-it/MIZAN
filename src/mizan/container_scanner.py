@@ -15,6 +15,15 @@ IGNORED_DIRS = {
 COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 MAX_CONFIG_BYTES = 2 * 1024 * 1024
 MAX_CONTAINER_FILES = 20000
+K8S_DIR_HINTS = {"k8s", "kubernetes", "manifests"}
+K8S_MANIFEST_STEMS = {
+    "pod", "deployment", "statefulset", "daemonset", "job",
+    "cronjob", "replicaset", "replicationcontroller",
+}
+K8S_KINDS = {
+    "Pod", "Deployment", "StatefulSet", "DaemonSet", "Job",
+    "CronJob", "ReplicaSet", "ReplicationController",
+}
 _DOCKERFILE_FROM = re.compile(
     r"^\s*FROM\s+(?:--platform=\S+\s+)?(?P<image>[^\s]+)"
     r"(?:\s+AS\s+(?P<alias>[^\s]+))?",
@@ -169,6 +178,123 @@ def _scan_compose(relative, content):
     return findings, shape_error
 
 
+def _looks_like_kubernetes_manifest(path, root):
+    relative = path.relative_to(root)
+    parts = {part.lower() for part in relative.parts[:-1]}
+    return (
+        bool(parts & K8S_DIR_HINTS)
+        or path.stem.lower() in K8S_MANIFEST_STEMS
+        or path.name.lower().startswith(("k8s-", "kube-"))
+    )
+
+
+def _pod_spec(document):
+    kind = document.get("kind")
+    spec = document.get("spec", {})
+    if not isinstance(spec, dict):
+        return None
+    if kind == "Pod":
+        return spec
+    if kind == "CronJob":
+        job_template = spec.get("jobTemplate", {})
+        job_spec = job_template.get("spec", {}) if isinstance(job_template, dict) else {}
+        template = job_spec.get("template", {}) if isinstance(job_spec, dict) else {}
+    else:
+        template = spec.get("template", {})
+    if not isinstance(template, dict):
+        return None
+    pod_spec = template.get("spec", {})
+    return pod_spec if isinstance(pod_spec, dict) else None
+
+
+def _scan_kubernetes(relative, content):
+    try:
+        documents = list(yaml.safe_load_all(content))
+    except yaml.YAMLError:
+        return [_finding(
+            relative, "k8s-manifest-parse-error", "warning",
+            "Kubernetes manifest is invalid YAML; pod security settings were not evaluated.",
+        )], True
+
+    findings = []
+    for document in documents:
+        if not isinstance(document, dict) or document.get("kind") not in K8S_KINDS:
+            continue
+        pod_spec = _pod_spec(document)
+        if pod_spec is None:
+            continue
+
+        if pod_spec.get("hostNetwork") is True:
+            findings.append(_finding(
+                relative, "k8s-host-network", "medium",
+                "Pod shares the host network namespace; verify this exposure is required.",
+            ))
+        if pod_spec.get("hostPID") is True or pod_spec.get("hostIPC") is True:
+            findings.append(_finding(
+                relative, "k8s-host-namespace", "high",
+                "Pod shares a host PID or IPC namespace; remove host namespace access unless essential.",
+            ))
+        if pod_spec.get("automountServiceAccountToken") is True:
+            findings.append(_finding(
+                relative, "k8s-service-account-token-auto-mounted", "medium",
+                "Pod explicitly auto-mounts a service-account token; disable it when the workload does not need Kubernetes API access.",
+            ))
+
+        pod_security = pod_spec.get("securityContext", {})
+        if not isinstance(pod_security, dict):
+            pod_security = {}
+        volumes = pod_spec.get("volumes", [])
+        if isinstance(volumes, list):
+            for volume in volumes:
+                if isinstance(volume, dict) and isinstance(volume.get("hostPath"), dict):
+                    findings.append(_finding(
+                        relative, "k8s-hostpath-volume", "high",
+                        "Pod mounts a hostPath volume; restrict host filesystem exposure and prefer a managed volume.",
+                    ))
+                    break
+
+        containers = []
+        for key in ("containers", "initContainers", "ephemeralContainers"):
+            value = pod_spec.get(key, [])
+            if isinstance(value, list):
+                containers.extend(item for item in value if isinstance(item, dict))
+
+        for container in containers:
+            name = str(container.get("name", "<unnamed>"))
+            security = container.get("securityContext", {})
+            if not isinstance(security, dict):
+                security = {}
+            if security.get("privileged") is True:
+                findings.append(_finding(
+                    relative, "k8s-privileged-container", "high",
+                    f"Container {name!r} runs privileged; remove privileged mode.",
+                ))
+            if security.get("allowPrivilegeEscalation") is True:
+                findings.append(_finding(
+                    relative, "k8s-allow-privilege-escalation", "high",
+                    f"Container {name!r} allows privilege escalation; set allowPrivilegeEscalation: false.",
+                ))
+            run_as_user = security.get("runAsUser", pod_security.get("runAsUser"))
+            run_as_non_root = security.get("runAsNonRoot", pod_security.get("runAsNonRoot"))
+            if run_as_user == 0 or (run_as_non_root is False and run_as_user is None):
+                findings.append(_finding(
+                    relative, "k8s-root-container", "medium",
+                    f"Container {name!r} can run as root; set a non-zero runAsUser and runAsNonRoot: true.",
+                ))
+            capabilities = security.get("capabilities", {})
+            additions = capabilities.get("add", []) if isinstance(capabilities, dict) else []
+            if isinstance(additions, list) and any(
+                str(cap).upper().removeprefix("CAP_")
+                in {"SYS_ADMIN", "SYS_PTRACE", "NET_ADMIN", "ALL"}
+                for cap in additions
+            ):
+                findings.append(_finding(
+                    relative, "k8s-dangerous-capability", "high",
+                    f"Container {name!r} adds a powerful Linux capability; grant only the minimum required capability.",
+                ))
+    return findings, False
+
+
 def scan_container_repository(directory="."):
     """Scan Dockerfiles and Compose files without building or running containers."""
     root = Path(directory).expanduser().resolve()
@@ -191,7 +317,14 @@ def scan_container_repository(directory="."):
             path = current_path / name
             if path.is_symlink() or not path.is_file():
                 continue
-            if name == "Dockerfile" or name.startswith("Dockerfile.") or name in COMPOSE_NAMES:
+            if (
+                name == "Dockerfile" or name.startswith("Dockerfile.")
+                or name in COMPOSE_NAMES
+                or (
+                    path.suffix.lower() in {".yaml", ".yml"}
+                    and _looks_like_kubernetes_manifest(path, root)
+                )
+            ):
                 if len(files) >= MAX_CONTAINER_FILES:
                     errors.append("container file collection limit reached")
                     dirs[:] = []
@@ -222,8 +355,13 @@ def scan_container_repository(directory="."):
             findings.extend(compose_findings)
             if parse_error:
                 errors.append(relative)
-        else:
+        elif path.name == "Dockerfile" or path.name.startswith("Dockerfile."):
             findings.extend(_scan_dockerfile(path, relative, content))
+        else:
+            k8s_findings, parse_error = _scan_kubernetes(relative, content)
+            findings.extend(k8s_findings)
+            if parse_error:
+                errors.append(relative)
 
     result = {
         "engine": "MIZAN Container Scanner",
