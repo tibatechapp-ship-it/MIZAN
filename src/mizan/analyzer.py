@@ -2081,7 +2081,11 @@ def analyze_file(path, root, custom_rules=()):
                 item["severity"] = "low"
 
     if path.name.lower() == "androidmanifest.xml":
-        findings.extend(_android_manifest_findings(content))
+        for item in _android_manifest_findings(content):
+            findings.append({
+                "file": str(path.relative_to(root)),
+                **item,
+            })
 
     if custom_rules:
         findings.extend(apply_custom_rules(
