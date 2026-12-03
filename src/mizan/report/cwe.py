@@ -35,6 +35,7 @@ CWE_DB = {
     "CWE-319": "Cleartext Transmission of Sensitive Information",
     "CWE-489": "Active Debug Code",
     "CWE-921": "Storage of Sensitive Data in a Mechanism without Access Control",
+    "CWE-942": "Permissive Cross-domain Policy with Untrusted Domains",
     "CWE-250": "Execution with Unnecessary Privileges",
     "CWE-494": "Download of Code Without Integrity Check",
     "CWE-668": "Exposure of Resource to Wrong Sphere",
