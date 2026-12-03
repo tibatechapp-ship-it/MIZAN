@@ -63,6 +63,19 @@ class AndroidManifestRuleTests(unittest.TestCase):
         xml = _manifest('<activity android:name=".Main"><intent-filter/></activity>')
         self.assertEqual([], self._scan(xml))
 
+    def test_malformed_android_manifest_is_not_silently_clean(self):
+        findings = self._scan("<manifest><application>")
+        self.assertEqual("android-manifest-parse-error", findings[0]["rule"])
+        self.assertEqual("warning", findings[0]["severity"])
+
+    def test_oversized_android_manifest_is_not_silently_clean(self):
+        findings = self._scan(" " * (2 * 1024 * 1024 + 1))
+        self.assertEqual("android-manifest-too-large", findings[0]["rule"])
+
+    def test_unrecognized_android_manifest_root_is_not_silently_clean(self):
+        findings = self._scan("<resources/>")
+        self.assertEqual("android-manifest-unrecognized-root", findings[0]["rule"])
+
     def test_negative_non_manifest_xml(self):
         xml = '<resources><string name="label">Public</string></resources>'
         with tempfile.TemporaryDirectory() as temp:
