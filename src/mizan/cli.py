@@ -401,6 +401,13 @@ def main(argv=None):
     sbom_cmd.add_argument("path", nargs="?", default=".")
     sbom_cmd.add_argument("--output", default=None)
 
+    ai_assets_cmd = commands.add_parser(
+        "ai-assets",
+        help="Inventory local AI model-weight artifacts offline without loading them",
+    )
+    ai_assets_cmd.add_argument("path", nargs="?", default=".")
+    ai_assets_cmd.add_argument("--output", default=None)
+
     risk_cmd = commands.add_parser(
         "risk-scan",
         help="Assess Git change risk without modifying files"
@@ -1043,6 +1050,10 @@ def main(argv=None):
 
         elif args.command == "sbom":
             from .sbom import run_cli
+            return run_cli(args.path, out=args.output)
+
+        elif args.command == "ai-assets":
+            from .ai_assets import run_cli
             return run_cli(args.path, out=args.output)
 
         elif args.command == "risk-scan":
