@@ -246,6 +246,8 @@ def build_security_graph(
                 "function", caller_identity, module_name=source_module,
                 symbol=caller_function, file=source_path,
                 definition_line=caller_definition_line, scope="caller",
+                class_name=row.get("caller_class") or "",
+                method_name=row.get("caller_method") or "",
             )
         target_symbol = (
             f"{target_class}.{symbol}" if isinstance(target_class, str) else symbol
@@ -256,6 +258,10 @@ def build_security_graph(
             column=column, call_form=call_form, resolution_kind=resolution_kind,
             caller_scope=caller_scope, caller_function=caller_function,
             caller_definition_line=caller_definition_line,
+            caller_class=row.get("caller_class") or "",
+            caller_method=row.get("caller_method") or "",
+            receiver_kind=row.get("receiver_kind") or "",
+            inheritance_depth=row.get("inheritance_depth", 0),
         )
         target_node = add_node(
             "function", f"{target_module}|{target_symbol}", module_name=target_module,
