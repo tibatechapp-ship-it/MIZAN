@@ -12,7 +12,7 @@ Contracts (plan v0.15.0, Wave 2 acceptance gate):
 * the corpus itself is audited: every rule's samples exist, the golden
   5+5 contract holds, and the edge inventory is what the doc claims.
 
-The harness measures the 28 SECURITY rules. The informational rules
+The harness measures the 29 SECURITY rules. The informational rules
 (todo, python-syntax-error, file-read-error) are not part of the
 accuracy contract — any firing on the frozen corpus is REPORTED in the
 measured output as informational noise, never folded into precision.
@@ -35,7 +35,8 @@ SECURITY_RULES = [
     "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "insecure-tempfile",
     "input-to-subprocess",
-    "jinja2-autoescape-false", "path-traversal", "process-execution",
+    "jinja2-autoescape-false", "jwt-verification-disabled", "path-traversal",
+    "process-execution",
     "request-to-sql", "request-to-ssrf", "request-without-timeout", "shell-true",
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
