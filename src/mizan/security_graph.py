@@ -211,29 +211,55 @@ def build_security_graph(
         column = row.get("column")
         call_form = row.get("call_form")
         resolution_kind = row.get("resolution_kind")
+        caller_scope = row.get("caller_scope")
+        caller_function = row.get("caller_function")
+        caller_definition_line = row.get("caller_definition_line")
+        target_definition_line = row.get("target_definition_line")
         if (
             not all(isinstance(value, str) and value for value in (
                 source_module, target_module, symbol, source_path, target_path,
                 call_form, resolution_kind,
             ))
+            or caller_scope not in {"module", "function"}
+            or not isinstance(caller_function, str)
             or not isinstance(line, int) or isinstance(line, bool) or line < 1
             or not isinstance(column, int) or isinstance(column, bool) or column < 0
+            or not isinstance(caller_definition_line, int)
+            or isinstance(caller_definition_line, bool) or caller_definition_line < 0
+            or not isinstance(target_definition_line, int)
+            or isinstance(target_definition_line, bool) or target_definition_line < 1
+            or (caller_scope == "module" and (caller_function or caller_definition_line != 0))
+            or (caller_scope == "function" and (not caller_function or caller_definition_line < 1))
         ):
             continue
-        source_node = add_node(
-            "module", source_module, module_name=source_module, file=source_path
-        )
+        if caller_scope == "module":
+            source_node = add_node(
+                "module", source_module, module_name=source_module, file=source_path
+            )
+        else:
+            caller_identity = (
+                f"{source_module}|{caller_function}|{caller_definition_line}"
+            )
+            source_node = add_node(
+                "function", caller_identity, module_name=source_module,
+                symbol=caller_function, file=source_path,
+                definition_line=caller_definition_line, scope="caller",
+            )
         call_identity = f"{source_path}|{line}|{column}|{target_module}|{symbol}"
         call_node = add_node(
             "call-site", call_identity, file=source_path, line=line,
             column=column, call_form=call_form, resolution_kind=resolution_kind,
+            caller_scope=caller_scope, caller_function=caller_function,
+            caller_definition_line=caller_definition_line,
         )
-        symbol_node = add_node(
-            "symbol", f"{target_module}|{symbol}", module_name=target_module,
+        target_node = add_node(
+            "function", f"{target_module}|{symbol}", module_name=target_module,
             symbol=symbol, file=target_path,
+            definition_line=target_definition_line, scope="top-level",
         )
         add_edge(source_node, call_node, "contains-call-site")
-        add_edge(call_node, symbol_node, "calls-symbol")
+        add_edge(call_node, target_node, "calls-function")
+
 
     return {
         "schema": "mizan.security-graph.v1",
