@@ -57,6 +57,18 @@ class DependencyReachabilityTests(unittest.TestCase):
         self.assertEqual(result["state"], "partial")
         self.assertTrue(result["truncated"])
 
+    def test_secret_shaped_dependency_names_are_redacted(self):
+        secret = "ghp_" + "A" * 36
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "app.py").write_text("import requests\\n", encoding="utf-8")
+            result = build_dependency_reachability([
+                {"name": secret, "ecosystem": "PyPI", "source": "requirements.txt",
+                 "version": "1.0", "version_source": "manifest-pin"},
+            ], root)
+        self.assertNotIn(secret, str(result))
+        self.assertIn("[REDACTED-GITHUB-TOKEN]", str(result))
+
     def test_rejects_invalid_limit_and_root(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(ValueError):
