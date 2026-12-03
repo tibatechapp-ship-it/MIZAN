@@ -169,3 +169,18 @@ tree:
 This inventory does not establish that MIZAN is a full multi-language
 semantic analyzer, that all supported suffixes receive equivalent security
 coverage, or that the optional Semgrep/Bandit tools run by default.
+
+
+## Automated registry-integrity guard
+
+The scanner test suite now parses the production rule-emission surfaces
+(`analyzer.py`, `taint.py`, and the explicit authorization rule ID in
+`authz.py`) and compares emitted rule identifiers with the built-in
+plugin registry. It also rejects duplicate registry identifiers and
+unreviewed dynamic rule expressions. The existing protocol-import mapping
+is explicitly included.
+
+This is a static source-contract guard: it catches a newly introduced
+literal rule ID that is not registered before it can be silently filtered
+by the unified scanner. It does not prove every rule's semantic correctness
+or runtime reachability; rule-level positive/negative tests remain required.

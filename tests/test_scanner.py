@@ -1,3 +1,4 @@
+import ast
 import tempfile
 import unittest
 from pathlib import Path
@@ -97,6 +98,103 @@ class ScannerTests(unittest.TestCase):
             rule_ids = {item["rule"] for item in result["findings"]}
             self.assertIn("unauthorized-object-access-candidate", rule_ids)
             self.assertIn("ai-dangerous-deserialization", rule_ids)
+
+
+    def test_analyzer_emitted_rule_ids_are_registered(self):
+        source_root = Path(__file__).resolve().parents[1] / "src" / "mizan"
+        emitted = set()
+        dynamic_rule_names = set()
+
+        for module_name in ("analyzer.py", "taint.py"):
+            module_tree = ast.parse(
+                (source_root / module_name).read_text(encoding="utf-8"),
+                filename=module_name,
+            )
+            for node in ast.walk(module_tree):
+                if isinstance(node, ast.Call) and isinstance(
+                    node.func, ast.Attribute
+                ) and node.func.attr == "add" and len(node.args) >= 2:
+                    rule_arg = node.args[1]
+                    if isinstance(rule_arg, ast.Constant) and isinstance(
+                        rule_arg.value, str
+                    ):
+                        emitted.add(rule_arg.value)
+                    elif isinstance(rule_arg, ast.Name):
+                        dynamic_rule_names.add(rule_arg.id)
+                    else:
+                        self.fail(
+                            f"Unreviewed dynamic rule expression in "
+                            f"{module_name}: {ast.dump(rule_arg)}"
+                        )
+
+                if isinstance(node, ast.Dict):
+                    for key, value in zip(node.keys, node.values):
+                        if (
+                            isinstance(key, ast.Constant)
+                            and key.value == "rule"
+                            and isinstance(value, ast.Constant)
+                            and isinstance(value.value, str)
+                        ):
+                            emitted.add(value.value)
+
+                if isinstance(node, ast.Assign) and isinstance(
+                    node.value, ast.Dict
+                ):
+                    names = {
+                        target.id for target in node.targets
+                        if isinstance(target, ast.Name)
+                    }
+                    if "INSECURE_PROTOCOL_IMPORTS" in names:
+                        emitted.update(
+                            value.value for value in node.value.values
+                            if isinstance(value, ast.Constant)
+                            and isinstance(value.value, str)
+                        )
+
+        authz_tree = ast.parse(
+            (source_root / "authz.py").read_text(encoding="utf-8"),
+            filename="authz.py",
+        )
+        for node in authz_tree.body:
+            if isinstance(node, ast.Assign):
+                names = {
+                    target.id for target in node.targets
+                    if isinstance(target, ast.Name)
+                }
+                if "RULE_ID" in names and isinstance(
+                    node.value, ast.Constant
+                ) and isinstance(node.value.value, str):
+                    emitted.add(node.value.value)
+
+        self.assertLessEqual(
+            dynamic_rule_names,
+            {"rule"},
+            f"New dynamic rule sources need an explicit inventory: "
+            f"{sorted(dynamic_rule_names)}",
+        )
+        self.assertTrue(
+            not dynamic_rule_names or {
+                "telnetlib-import", "ftplib-import"
+            } <= emitted,
+            "Dynamic protocol-import rule mapping was not inventoried",
+        )
+
+        registered_list = [
+            rule_id
+            for plugin in list_plugins()
+            for rule_id in plugin["rules"]
+        ]
+        registered = set(registered_list)
+        self.assertEqual(
+            len(registered_list),
+            len(registered),
+            "Built-in plugin rule IDs must be unique",
+        )
+        self.assertEqual(
+            sorted(emitted - registered),
+            [],
+            "Analyzer emits rule IDs that the plugin registry would drop",
+        )
 
     def test_invalid_category(self):
         with self.assertRaises(ValueError):
