@@ -177,6 +177,18 @@ class MagedTests(unittest.TestCase):
              "line": 19, "message": "second"},
             {"rule": "rule-c", "severity": "low", "file": "src/b.py",
              "line": 19, "message": "unrelated"},
+            {"rule": "dep-a", "severity": "medium", "file": "package-a.json",
+             "line": 1, "message": "dependency-a",
+             "dependency": {"name": "eslint", "ecosystem": "npm",
+                            "version": "10.15.0"}},
+            {"rule": "dep-b", "severity": "low", "file": "package-b.json",
+             "line": 2, "message": "dependency-b",
+             "dependency": {"name": "ESLint", "ecosystem": "NPM",
+                            "version": "9.0.0"}},
+            {"rule": "outside-a", "severity": "medium", "file": "../outside.py",
+             "line": 1, "message": "outside-a"},
+            {"rule": "outside-b", "severity": "low", "file": "../outside.py",
+             "line": 2, "message": "outside-b"},
         ]
         with tempfile.TemporaryDirectory() as temp:
             with patch("mizan.cli.full_scan_repository", return_value=report):
@@ -184,12 +196,19 @@ class MagedTests(unittest.TestCase):
         correlation = result["correlation"]
         self.assertEqual(correlation["state"], "complete")
         self.assertEqual(correlation["attack_paths_claimed"], 0)
-        self.assertEqual(len(correlation["clusters"]), 1)
-        cluster = correlation["clusters"][0]
-        self.assertEqual(cluster["kind"], "same-file")
-        self.assertEqual(cluster["status"], "candidate")
-        self.assertEqual(cluster["evidence"]["file"], "src/a.py")
-        self.assertEqual(len(cluster["finding_ids"]), 2)
+        self.assertEqual(len(correlation["clusters"]), 2)
+        by_kind = {item["kind"]: item for item in correlation["clusters"]}
+        self.assertEqual(set(by_kind), {"same-file", "same-dependency"})
+        file_cluster = by_kind["same-file"]
+        self.assertEqual(file_cluster["status"], "candidate")
+        self.assertEqual(file_cluster["evidence"]["file"], "src/a.py")
+        self.assertEqual(len(file_cluster["finding_ids"]), 2)
+        dependency_cluster = by_kind["same-dependency"]
+        self.assertEqual(dependency_cluster["status"], "candidate")
+        self.assertEqual(dependency_cluster["evidence"]["name"], "eslint")
+        self.assertEqual(dependency_cluster["evidence"]["ecosystem"], "npm")
+        self.assertEqual(len(dependency_cluster["finding_ids"]), 2)
+        self.assertNotIn("../outside.py", str(correlation))
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
