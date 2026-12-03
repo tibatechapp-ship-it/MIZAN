@@ -590,3 +590,15 @@ dependency/vulnerability/static-flow/source-location/sink-location،
   local imports and ambiguous bindings are not promoted to resolved edges.
 - [x] Make parse errors and AST-node truncation fail visibly as partial
   cross-file coverage, with separate cause flags.
+
+
+### 2026-12-03 — bounded static Python call chains
+
+- [x] Compose exact resolved function call-site references into bounded
+  multi-function candidate chains with call-site IDs, line provenance, and
+  cycle indicators.
+- [x] Enforce depth/path/expansion budgets and mark coverage partial on cap.
+- [ ] Add deeper lexical-scope and class-method resolution only after
+  conservative symbol binding and ambiguity tests are designed.
+- [ ] Evaluate cross-language resolvers independently; do not infer runtime
+  execution from static call chains.
