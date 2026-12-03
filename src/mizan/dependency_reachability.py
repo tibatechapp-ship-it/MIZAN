@@ -13,6 +13,7 @@ from typing import Any
 
 from .analyzer import iter_source_files
 from .reachability import _was_imported, collect_imports
+from .report.redact import redact
 
 MAX_DEPENDENCIES = 5000
 _SUPPORTED_ECOSYSTEMS = {"pypi", "npm", "go", "crates.io", "packagist"}
@@ -22,6 +23,10 @@ _LOCKFILES = {"package-lock.json", "poetry.lock", "uv.lock", "Pipfile.lock", "Ca
 
 def _key_name(value: Any) -> str:
     return str(value or "").strip().lower().replace("_", "-").replace(".", "-")
+
+
+def _safe_text(value: Any) -> str:
+    return redact(str(value))[:512]
 
 
 def build_dependency_reachability(
@@ -84,13 +89,13 @@ def build_dependency_reachability(
             if item.get("version") is not None and str(item.get("version")).strip()
         })
         output.append({
-            "name": name,
-            "ecosystem": ecosystem,
+            "name": _safe_text(name),
+            "ecosystem": _safe_text(ecosystem),
             "declaration": "declared" if manifest_sources else "inventory-only",
-            "manifest_sources": manifest_sources[:20],
+            "manifest_sources": [_safe_text(value) for value in manifest_sources[:20]],
             "lock_status": "locked" if lock_sources else "not-confirmed-locked",
-            "lock_sources": lock_sources[:20],
-            "versions": versions[:20],
+            "lock_sources": [_safe_text(value) for value in lock_sources[:20]],
+            "versions": [_safe_text(value) for value in versions[:20]],
             "import_status": import_status,
             "inventory_records": len(entries),
         })
