@@ -983,14 +983,28 @@ class PythonSecurityVisitor(ast.NodeVisitor):
     # -- visitor ----------------------------------------------------------
 
     def visit_FunctionDef(self, node):
+        previous_request_taint = self.request_tainted
+        self.request_tainted = previous_request_taint | _taint.propagate_scope(
+            node, _taint.is_request_source
+        )
         self._fn_stack.append({})
-        self.generic_visit(node)
-        self._fn_stack.pop()
+        try:
+            self.generic_visit(node)
+        finally:
+            self._fn_stack.pop()
+            self.request_tainted = previous_request_taint
 
     def visit_AsyncFunctionDef(self, node):
+        previous_request_taint = self.request_tainted
+        self.request_tainted = previous_request_taint | _taint.propagate_scope(
+            node, _taint.is_request_source
+        )
         self._fn_stack.append({})
-        self.generic_visit(node)
-        self._fn_stack.pop()
+        try:
+            self.generic_visit(node)
+        finally:
+            self._fn_stack.pop()
+            self.request_tainted = previous_request_taint
 
     def visit_Call(self, node):
         name = None
@@ -1880,8 +1894,12 @@ def _collect_input_taints(tree):
 
 
 def _collect_request_taints(tree):
-    """v0.14.0-dev PoC: plain names tainted by ``request.*`` data."""
-    return _taint.propagate(tree, _taint.is_request_source)
+    """Names tainted by request data in module scope only.
+
+    Function-local propagation is computed when the visitor enters each
+    function, preventing sibling functions from sharing local taint names.
+    """
+    return _taint.propagate_scope(tree, _taint.is_request_source)
 
 
 def _is_excluded(rel_posix, filename):
