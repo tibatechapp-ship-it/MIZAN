@@ -111,6 +111,12 @@ def source_inventory_counts(analysis: dict[str, Any], *,
         if done == total:
             language_analyzed += 1
 
+    if (
+        sum(item["eligible_files"] for item in languages.values()) != eligible
+        or sum(item["analyzed_files"] for item in languages.values()) != analyzed
+    ):
+        return None, None
+
     return (
         {"eligible": eligible, "analyzed": analyzed},
         {"eligible": language_eligible, "analyzed": language_analyzed},
