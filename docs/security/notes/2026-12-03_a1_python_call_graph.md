@@ -36,3 +36,10 @@ create callable symbols for lambdas.
 Focused positive and negative tests cover direct calls, nested callers,
 shadowed names, builtin calls, attribute-dispatch refusal, direct inheritance,
 external/qualified bases, non-class bases, and syntax-error fail-closed behavior.
+
+
+## Temporal binding increment
+
+The lexical resolver now records declaration events with source positions and resolves references against the latest preceding binding event. A reference before a later declaration is not forward-linked. A definite reassignment after a callable binding suppresses the old call/inheritance edge; a reassignment under conditional or loop/exception/match control flow is reported as ambiguous after that point. Repeated function/class definitions are treated conservatively as a new, potentially ambiguous binding rather than reusing the earlier edge.
+
+This remains a conservative source-order approximation, not a control-flow graph or runtime execution model. Branch joins, exception semantics, short-circuit expressions, comprehensions, global/nonlocal writes across calls, and Python deferred function execution are not fully modeled.

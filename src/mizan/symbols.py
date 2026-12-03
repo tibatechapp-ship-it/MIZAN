@@ -396,7 +396,7 @@ class _SymbolCollector(ast.NodeVisitor):
             return "unresolved", None
         latest = max(preceding, key=lambda event: self._position(event[0]))
         _, latest_kind, conditional = latest
-        if conditional or symbol["kind"] == "ambiguous":
+        if conditional:
             return "ambiguous-rebound", None
         callable_events = [e for e in preceding if e[1] in {"function", "class"}]
         if latest_kind in {"function", "class"} and len(callable_events) > 1:
