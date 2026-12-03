@@ -165,9 +165,15 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
     }
 
 
-def run_cli(path=".", out=None) -> int:
+def run_cli(path=".", out=None, bom_out=None, manifest=None) -> int:
+    if manifest and not bom_out:
+        print("--manifest requires --bom", file=__import__("sys").stderr)
+        return 2
     try:
         report = inventory_ai_assets(path)
+        if bom_out:
+            from .ai_bom import write_ai_bom
+            write_ai_bom(report, bom_out, manifest_path=manifest)
     except (OSError, ValueError) as exc:
         print(json.dumps({"schema": SCHEMA, "scan_state": "incomplete",
                           "error": str(exc)}, ensure_ascii=False))
@@ -183,9 +189,12 @@ def run_cli(path=".", out=None) -> int:
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Inventory local AI model assets without loading them.")
     parser.add_argument("path", nargs="?", default=".")
-    parser.add_argument("--output", default=None)
+    parser.add_argument("--output", default=None, help="write the local asset inventory JSON")
+    parser.add_argument("--bom", default=None, help="write a CycloneDX 1.6 AI/ML BOM")
+    parser.add_argument("--manifest", default=None,
+                        help="operator-supplied model grouping/provenance claims JSON")
     args = parser.parse_args(argv)
-    return run_cli(args.path, out=args.output)
+    return run_cli(args.path, out=args.output, bom_out=args.bom, manifest=args.manifest)
 
 
 if __name__ == "__main__":
