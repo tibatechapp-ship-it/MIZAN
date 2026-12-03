@@ -1,6 +1,7 @@
 """Tests for bounded cross-file static reference evidence."""
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from mizan.cross_file_references import build_cross_file_references
@@ -96,6 +97,16 @@ class CrossFileReferenceTests(unittest.TestCase):
             result = build_cross_file_references(root)
         self.assertFalse(result["module_imports"])
         self.assertEqual(result["unresolved_references"][0]["status"], "unresolved")
+
+    def test_large_source_file_is_skipped_and_marks_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "large.py").write_text("VALUE = 1\n" * 20, encoding="utf-8")
+            with patch("mizan.cross_file_references.MAX_FILE_BYTES", 10):
+                result = build_cross_file_references(root)
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["skipped_large_files"], ["large.py"])
+        self.assertTrue(result["truncated"])
 
     def test_dynamic_import_does_not_become_local_static_reference(self):
         result = self.scan({
