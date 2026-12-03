@@ -78,6 +78,25 @@ class MagedTests(unittest.TestCase):
         self.assertFalse(result["coverage"]["complete"])
         self.assertIn("iac", result["coverage"]["incomplete_sources"])
 
+    def test_incomplete_dependency_coverage_has_redacted_reason_details(self):
+        report = _complete_report()
+        report["dependencies"]["unresolved_dependencies"] = [{
+            "name": "requests",
+            "constraint": ">=2.0",
+            "ecosystem": "PyPI",
+            "source": "pyproject.toml",
+            "scope": "runtime",
+            "version_source": "manifest-range-unresolved",
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["scan_state"], "incomplete")
+        details = result["coverage"]["incomplete_details"]["deps-unresolved"]
+        self.assertEqual(details["count"], 1)
+        self.assertEqual(details["records"][0]["name"], "requests")
+        self.assertEqual(details["records"][0]["constraint"], ">=2.0")
+
     def test_missing_required_scanner_forces_incomplete(self):
         report = _complete_report()
         del report["iac"]
