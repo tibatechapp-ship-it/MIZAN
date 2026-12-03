@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 
 MAX_FILES = 5000
+MAX_FILE_BYTES = 2_000_000
+MAX_TOTAL_SOURCE_BYTES = 50_000_000
 MAX_AST_NODES = 500000
 MAX_REFERENCES = 50000
 
@@ -113,12 +115,24 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     trees: dict[str, ast.AST] = {}
     parse_errors = []
     ast_nodes = 0
+    source_bytes = 0
+    skipped_large_files = []
     for path in candidates:
         module = _module_name(root_path, path)
         if not module or module in modules:
             continue
         try:
-            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+            file_bytes = path.stat().st_size
+            if (
+                file_bytes > MAX_FILE_BYTES
+                or source_bytes + file_bytes > MAX_TOTAL_SOURCE_BYTES
+            ):
+                skipped_large_files.append(path.relative_to(root_path).as_posix())
+                files_truncated = True
+                continue
+            source = path.read_text(encoding="utf-8", errors="replace")
+            source_bytes += file_bytes
+            tree = ast.parse(source)
         except (OSError, SyntaxError, ValueError):
             parse_errors.append(path.relative_to(root_path).as_posix())
             continue
@@ -258,6 +272,10 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
         "modules_indexed": len(trees),
         "source_files_considered": len(candidates),
         "file_limit": MAX_FILES,
+        "source_bytes": source_bytes,
+        "file_byte_limit": MAX_FILE_BYTES,
+        "total_source_byte_limit": MAX_TOTAL_SOURCE_BYTES,
+        "skipped_large_files": skipped_large_files[:100],
         "ast_nodes": ast_nodes,
         "ast_node_limit": MAX_AST_NODES,
         "references_limit": MAX_REFERENCES,
