@@ -46,6 +46,9 @@ DEFAULT_VECTORS = {
     "request-to-ssrf": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
     "input-to-subprocess": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
     "workflow-expression-injection": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:L/A:N",
+    "android-debuggable-enabled": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:L/I:L/A:N",
+    "android-cleartext-traffic-enabled": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+    "android-backup-enabled": "CVSS:3.1/AV:L/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
     "path-traversal": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:H",
     "unsafe-deserialization": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
     "dynamic-execution": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -65,6 +68,9 @@ DEFAULT_CWE_BY_RULE = {
     "dynamic-execution": "CWE-94",
     "hardcoded-secret-candidate": "CWE-798",
     "insecure-tempfile": "CWE-377",
+    "android-debuggable-enabled": "CWE-489",
+    "android-cleartext-traffic-enabled": "CWE-319",
+    "android-backup-enabled": "CWE-921",
     "android-exported-component": "CWE-926",
 }
 
