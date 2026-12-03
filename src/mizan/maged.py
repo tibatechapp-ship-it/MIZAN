@@ -681,6 +681,8 @@ def build_scan_evidence_contracts(
             line = occurrence.get("line")
             if isinstance(line, bool) or not isinstance(line, int) or line < 1:
                 line = None
+            if file_path is None:
+                line = None
             material = json.dumps(
                 {
                     "finding_id": finding_id,
@@ -790,6 +792,14 @@ def build_scan_evidence_contracts(
             finding_id, fingerprint_value, rule_id, severity
         )):
             continue
+        scanner_sources = sorted({
+            redact(str(value)) for value in finding.get("scanner_sources", [])
+            if isinstance(value, str) and value
+        })
+        if not scanner_sources:
+            raise ValueError(
+                f"finding {finding_id} has no preserved scanner provenance"
+            )
         findings_out.append({
             "schema": "mizan.finding.v1",
             "finding_id": finding_id,
@@ -800,16 +810,27 @@ def build_scan_evidence_contracts(
             } else "unknown",
             "status": "candidate",
             "description": redact(str(finding.get("message") or "Security finding candidate."))[:2048],
-            "scanner_sources": sorted({
-                redact(str(value)) for value in finding.get("scanner_sources", [])
-                if isinstance(value, str) and value
-            }),
+            "scanner_sources": scanner_sources,
             "evidence_ids": sorted(set(evidence_by_finding.get(finding_id, []))),
             "limitations": [
                 "This record preserves a scanner candidate and its occurrence references; it is not proof of exploitability or runtime reachability."
             ],
         })
     findings_out.sort(key=lambda item: item["finding_id"])
+    valid_finding_ids = {item["finding_id"] for item in findings_out}
+    evidence_records = [
+        item for item in evidence_records
+        if item["finding_id"] in valid_finding_ids
+    ]
+    for finding in findings_out:
+        finding["evidence_ids"] = sorted({
+            item["evidence_id"] for item in evidence_records
+            if item["finding_id"] == finding["finding_id"]
+        })
+    finding_ids = sorted(valid_finding_ids)
+    evidence_ids = sorted({item["evidence_id"] for item in evidence_records})
+    scan["finding_ids"] = finding_ids
+    scan["evidence_ids"] = evidence_ids
     return {
         "schema": "mizan.scan-evidence-bundle.v1",
         "scan": scan,
@@ -845,6 +866,8 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
         raise ValueError("unsupported scan/evidence bundle schema")
     if not isinstance(bundle.get("scan"), dict):
         raise ValueError("scan/evidence bundle is missing its scan envelope")
+    if not all(isinstance(bundle.get(key), list) for key in ("findings", "evidence")):
+        raise ValueError("scan/evidence bundle findings and evidence must be arrays")
     scan_errors = list(validators["scan.v1.json"].iter_errors(bundle["scan"]))
     if scan_errors:
         raise ValueError(
@@ -872,4 +895,27 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
             raise ValueError(
                 f"evidence contract validation failed at item {index}: "
                 + "; ".join(error.message for error in errors[:5])
+            )
+
+    findings_by_id = {item["finding_id"]: item for item in bundle["findings"]}
+    evidence_by_id = {item["evidence_id"]: item for item in bundle["evidence"]}
+    if len(findings_by_id) != len(bundle["findings"]):
+        raise ValueError("finding contract contains duplicate finding IDs")
+    if len(evidence_by_id) != len(bundle["evidence"]):
+        raise ValueError("evidence contract contains duplicate evidence IDs")
+    scan = bundle["scan"]
+    if set(scan["finding_ids"]) != set(findings_by_id):
+        raise ValueError("scan finding_ids do not match emitted finding records")
+    if set(scan["evidence_ids"]) != set(evidence_by_id):
+        raise ValueError("scan evidence_ids do not match emitted evidence records")
+    evidence_for_finding = defaultdict(set)
+    for item in bundle["evidence"]:
+        owner = item["finding_id"]
+        if owner not in findings_by_id:
+            raise ValueError("evidence record references an unknown finding ID")
+        evidence_for_finding[owner].add(item["evidence_id"])
+    for finding_id, finding in findings_by_id.items():
+        if set(finding["evidence_ids"]) != evidence_for_finding[finding_id]:
+            raise ValueError(
+                f"finding {finding_id} evidence_ids do not match evidence records"
             )
