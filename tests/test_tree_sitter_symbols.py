@@ -125,6 +125,76 @@ class TreeSitterSymbolTests(unittest.TestCase):
         self.assertEqual(result.status, "partial")
         self.assertTrue(result.diagnostics)
 
+    def test_local_and_module_references_resolve_to_declarations(self):
+        result = analyze_js_ts_symbols(
+            "const token = 'x'; function run(input) { const local = input; return token + local; }",
+            adapter=self.javascript,
+        )
+        by_name = {}
+        for item in result.references:
+            by_name.setdefault(item.name, []).append(item)
+        self.assertEqual(by_name["input"][0].resolution, "local")
+        self.assertEqual(by_name["token"][0].resolution, "module")
+        self.assertEqual(by_name["local"][0].resolution, "local")
+        self.assertTrue(by_name["token"][0].symbol_id)
+
+    def test_nested_function_capture_is_enclosing_not_guessed(self):
+        result = analyze_js_ts_symbols(
+            "function outer() { const value = 1; function inner() { return value; } }",
+            adapter=self.javascript,
+        )
+        reference = next(item for item in result.references if item.name == "value")
+        self.assertEqual(reference.resolution, "enclosing")
+
+    def test_import_alias_reference_resolves_only_to_import_binding(self):
+        result = analyze_js_ts_symbols(
+            "import { fetch as request } from 'lib'; request('/items');",
+            adapter=self.javascript,
+        )
+        reference = next(item for item in result.references if item.name == "request")
+        target = next(item for item in result.symbols if item.symbol_id == reference.symbol_id)
+        self.assertEqual(reference.resolution, "module")
+        self.assertEqual(target.kind, "import")
+
+    def test_typescript_type_and_generic_parameter_references_resolve(self):
+        result = analyze_js_ts_symbols(
+            "interface User { id: string } type Box<T> = { value: T; user: User };",
+            adapter=self.typescript,
+        )
+        refs = [item for item in result.references if item.name in {"T", "User"}]
+        self.assertEqual({(item.name, item.resolution) for item in refs},
+                         {("T", "local"), ("User", "module")})
+
+    def test_unresolved_external_names_remain_unresolved(self):
+        result = analyze_js_ts_symbols(
+            "function run() { return console.log(missing); }",
+            adapter=self.javascript,
+        )
+        unresolved = {item.name for item in result.references if item.resolution == "unresolved"}
+        self.assertTrue({"console", "missing"} <= unresolved)
+        self.assertFalse(any(item.name == "log" for item in result.references))
+
+    def test_property_names_are_not_mistaken_for_lexical_references(self):
+        result = analyze_js_ts_symbols(
+            "const object = { label: 1, value }; object.value;",
+            adapter=self.javascript,
+        )
+        names = [item.name for item in result.references]
+        self.assertIn("object", names)
+        self.assertIn("value", names)
+        self.assertNotIn("label", names)
+
+    def test_shadowed_name_resolves_to_nearest_function_binding(self):
+        result = analyze_js_ts_symbols(
+            "const value = 1; function run() { const value = 2; return value; }",
+            adapter=self.javascript,
+        )
+        reference = next(item for item in result.references if item.name == "value")
+        target = next(item for item in result.symbols if item.symbol_id == reference.symbol_id)
+        function_scope = next(scope for scope in result.scopes if scope.kind == "function")
+        self.assertEqual(reference.resolution, "local")
+        self.assertEqual(target.scope_id, function_scope.scope_id)
+
     def test_scope_and_symbol_ids_are_deterministic(self):
         source = "function f(x) { const y = x; return y; }"
         first = analyze_js_ts_symbols(source, adapter=self.javascript)

@@ -22,8 +22,10 @@ ScopeRecord and SymbolRecord shapes.
 
 - This is a declaration inventory, not a complete ECMAScript/TypeScript binder.
 - Result status reports parser completeness only; the semantic complete property remains false by design until broader binding and reference semantics exist.
-- Name references are not yet resolved to declarations.
-- Imports are recorded but not resolved to local modules or package exports.
+- Supported same-file lexical references are resolved conservatively to local, enclosing, or module declarations.
+- Type identifiers are resolved against the limited type-symbol inventory; generic type parameters are recorded in their owning scope.
+- Unresolved globals remain unresolved; property names and import source strings are not treated as lexical references.
+- Imports are recorded and references may bind to the import declaration, but import targets are not resolved to local modules or package exports.
 - No TypeScript type checking, overload/signature merging, declaration merging,
   ambient/global augmentation, namespace merging, decorators, macros, JSX
   framework semantics, dynamic scope, eval/with modeling, or module resolution.

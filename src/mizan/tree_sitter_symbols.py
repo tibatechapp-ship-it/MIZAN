@@ -1,8 +1,9 @@
 """Conservative JS/TS declaration and lexical-scope inventory.
 
-This module reports syntactic declarations only. It deliberately does not
-resolve references, imports, overloads, types, module aliases, or runtime
-dispatch. Every result retains parser diagnostics and source spans.
+This module reports a conservative declaration inventory and limited same-file
+lexical reference resolution. It deliberately does not resolve import targets,
+overloads, module aliases, or runtime dispatch. Every result retains parser
+diagnostics and source spans.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable
 
 from .language_analysis import ParseDiagnostic, SourceSpan
-from .symbols import ScopeRecord, SymbolRecord
+from .symbols import NameReference, ScopeRecord, SymbolRecord
 from .tree_sitter_adapter import TreeSitterAdapter
 
 
@@ -21,6 +22,7 @@ class TreeSitterSymbolAnalysisResult:
     source_sha256: str
     scopes: tuple[ScopeRecord, ...]
     symbols: tuple[SymbolRecord, ...]
+    references: tuple[NameReference, ...]
     diagnostics: tuple[ParseDiagnostic, ...]
 
     @property
@@ -122,7 +124,7 @@ _FUNCTION_NODES = {
     "arrow_function", "method_definition",
 }
 _CLASS_NODES = {"class_declaration", "class_expression", "abstract_class_declaration"}
-_TYPE_SCOPE_NODES = {"interface_declaration", "enum_declaration", "internal_module"}
+_TYPE_SCOPE_NODES = {"interface_declaration", "type_alias_declaration", "enum_declaration", "internal_module"}
 
 
 class _Collector:
@@ -138,6 +140,8 @@ class _Collector:
         }
         self.symbol_order: list[tuple[str, str]] = []
         self.symbols: dict[tuple[str, str], dict[str, Any]] = {}
+        self.declaration_spans: set[tuple[int, int]] = set()
+        self.reference_candidates: list[tuple[Any, str]] = []
 
     def _new_scope(
         self, parent_id: str, kind: str, name: str, node: Any
@@ -155,6 +159,7 @@ class _Collector:
         span = _span(name_node)
         if not name or span is None:
             return
+        self.declaration_spans.add((int(name_node.start_byte), int(name_node.end_byte)))
         key = (scope_id, name)
         current = self.symbols.get(key)
         if current is None:
@@ -193,6 +198,83 @@ class _Collector:
             if params is not None:
                 self._add_pattern(scope_id, params, "parameter")
 
+    def _type_parameters(self, node: Any, scope_id: str) -> None:
+        params = _field(node, "type_parameters")
+        if params is None:
+            return
+        for item in params.named_children:
+            if item.type != "type_parameter":
+                continue
+            name = _field(item, "name")
+            if name is None:
+                name = next(
+                    (child for child in item.named_children
+                     if child.type == "type_identifier"),
+                    None,
+                )
+            if name is not None:
+                self._add_symbol(scope_id, name, "type-parameter")
+
+    def _record_reference_candidate(self, node: Any, scope_id: str) -> None:
+        if node.type not in {"identifier", "type_identifier", "shorthand_property_identifier"}:
+            return
+        key = (int(node.start_byte), int(node.end_byte))
+        if key in self.declaration_spans:
+            return
+        parent = getattr(node, "parent", None)
+        while parent is not None:
+            if parent.type in {
+                "import_statement", "jsx_opening_element", "jsx_closing_element",
+                "jsx_self_closing_element", "jsx_attribute", "jsx_namespace_name",
+                "jsx_member_expression",
+            }:
+                return
+            parent = getattr(parent, "parent", None)
+        self.reference_candidates.append((node, scope_id))
+
+    def _resolve_references(self) -> tuple[NameReference, ...]:
+        by_scope = {scope_id: record for scope_id, record in self.scopes.items()}
+        value_kinds = {
+            "const", "let", "var", "parameter", "function", "method",
+            "class", "enum", "import", "catch", "function-name",
+            "class-name", "namespace",
+        }
+        type_kinds = {
+            "type", "interface", "type-parameter", "class", "enum",
+            "import", "namespace",
+        }
+        resolved: list[NameReference] = []
+        for node, origin_scope in self.reference_candidates:
+            name = _text(node, self.source)
+            span = _span(node)
+            if not name or span is None:
+                continue
+            allowed = type_kinds if node.type == "type_identifier" else value_kinds
+            cursor: str | None = origin_scope
+            resolution = "unresolved"
+            target_id: str | None = None
+            while cursor is not None:
+                symbol = self.symbols.get((cursor, name))
+                if symbol is not None and symbol["kind"] in allowed:
+                    target_id = symbol["symbol_id"]
+                    if cursor == origin_scope:
+                        resolution = "local"
+                    elif by_scope[cursor]["kind"] == "module":
+                        resolution = "module"
+                    else:
+                        resolution = "enclosing"
+                    break
+                cursor = by_scope[cursor]["parent_id"]
+            resolved.append(NameReference(
+                reference_id=f"ref{len(resolved):06d}",
+                name=name,
+                scope_id=origin_scope,
+                span=span,
+                resolution=resolution,
+                symbol_id=target_id,
+            ))
+        return tuple(resolved)
+
     def _imports(self, node: Any, scope_id: str) -> None:
         clause = next(
             (child for child in node.named_children if child.type == "import_clause"),
@@ -219,6 +301,7 @@ class _Collector:
 
     def visit(self, node: Any, scope_id: str = "scope000000") -> None:
         kind = node.type
+        self._record_reference_candidate(node, scope_id)
 
         if kind == "import_statement":
             self._imports(node, scope_id)
@@ -240,15 +323,11 @@ class _Collector:
             if name is not None:
                 symbol_kind = {
                     "interface_declaration": "interface",
+                    "type_alias_declaration": "type",
                     "enum_declaration": "enum",
                     "internal_module": "namespace",
                 }[kind]
                 self._add_symbol(scope_id, name, symbol_kind)
-        elif kind == "type_alias_declaration":
-            name = _field(node, "name")
-            if name is not None:
-                self._add_symbol(scope_id, name, "type")
-
         if kind == "variable_declarator":
             pattern = _field(node, "name")
             parent = getattr(node, "parent", None)
@@ -277,6 +356,7 @@ class _Collector:
             new_scope = self._new_scope(scope_id, "function", function_name, node)
             if kind in {"function_expression", "generator_function"} and name_node is not None:
                 self._add_symbol(new_scope, name_node, "function-name")
+            self._type_parameters(node, new_scope)
             self._function_parameters(node, new_scope)
             for child in node.named_children:
                 self.visit(child, new_scope)
@@ -288,6 +368,7 @@ class _Collector:
             new_scope = self._new_scope(scope_id, "class", class_name, node)
             if kind == "class_expression" and name_node is not None:
                 self._add_symbol(new_scope, name_node, "class-name")
+            self._type_parameters(node, new_scope)
             for child in node.named_children:
                 self.visit(child, new_scope)
             return
@@ -297,10 +378,12 @@ class _Collector:
             type_name = _text(name_node, self.source) if name_node is not None else "<anonymous>"
             scope_kind = {
                 "interface_declaration": "interface",
+                "type_alias_declaration": "type",
                 "enum_declaration": "enum",
                 "internal_module": "namespace",
             }[kind]
             new_scope = self._new_scope(scope_id, scope_kind, type_name, node)
+            self._type_parameters(node, new_scope)
             for child in node.named_children:
                 self.visit(child, new_scope)
             return
@@ -355,6 +438,7 @@ class _Collector:
             source_sha256=parse_result.source_sha256,
             scopes=scopes,
             symbols=symbols,
+            references=self._resolve_references(),
             diagnostics=parse_result.diagnostics,
         )
 
@@ -367,8 +451,9 @@ def analyze_js_ts_symbols(
 ) -> TreeSitterSymbolAnalysisResult:
     """Inventory conservative JS/TS declarations and lexical scopes.
 
-    The adapter must be explicitly selected. No imports or references are
-    resolved, and the function never executes the supplied source.
+    The adapter must be explicitly selected. Same-file lexical references are
+    resolved conservatively; imports are not resolved to modules or packages.
+    The function never executes the supplied source.
     """
     if not isinstance(adapter, TreeSitterAdapter):
         raise TypeError("adapter must be a TreeSitterAdapter")
