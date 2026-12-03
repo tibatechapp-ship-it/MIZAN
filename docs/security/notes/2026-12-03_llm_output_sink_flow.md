@@ -13,7 +13,7 @@ MIZAN's Python AST pass recognizes a deliberately bounded set of model-response-
 - Ollama-style `ollama.chat(...)` and `ollama.generate(...)`
 - Named LangChain-style receivers `llm`, `chain`, `agent`, or `model` with `invoke`, `run`, `predict`, `generate`, or `complete`
 
-The first sinks are process execution (subprocess launchers and `os.system`/`os.popen`) and SQL execution (`execute`, `executemany`, `executescript`). A finding is emitted only when the recognized model-response value reaches one of those sink arguments.
+The first sinks are process execution (subprocess launchers and `os.system`/`os.popen`) and SQL execution (`execute`, `executemany`, `executescript`). For subprocess launchers, the first argument is checked positionally or through the documented `args=` parameter; unrelated keywords such as `cwd=` and `env=` are not treated as command text. SQL execution checks the first positional argument or recognized query keywords (`operation`, `query`, `sql`, `statement`). A finding is emitted only when the recognized model-response value reaches the sink's command/query argument.
 
 Rule: `llm-output-to-dangerous-sink` (high).
 
