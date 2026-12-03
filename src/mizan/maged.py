@@ -1,0 +1,224 @@
+"""MAGED — MIZAN's evidence-preserving meta-scanner.
+
+MAGED does not replace the specialist scanners or claim that agreement
+between them proves a vulnerability. It runs the existing read-only
+scan suite once, preserves scanner provenance, deduplicates findings
+using MIZAN's canonical fingerprint, and refuses a complete state when
+a required scanner or coverage source is missing.
+"""
+from __future__ import annotations
+
+import hashlib
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+from .gate import fingerprint, normalize_severity
+
+
+REQUIRED_SECTIONS = (
+    "analysis",
+    "detection",
+    "scanner",
+    "git",
+    "ci",
+    "containers",
+    "iac",
+    "dependencies",
+    "change_risk",
+    "documentation",
+)
+
+
+def _walk_findings(section_name: str, value: Any, engine: str = ""):
+    """Yield (section path, engine, finding) without mutating scanner data."""
+    if isinstance(value, dict):
+        current_engine = value.get("engine") or engine
+        findings = value.get("findings")
+        if isinstance(findings, list):
+            for finding in findings:
+                if isinstance(finding, dict):
+                    yield section_name, str(current_engine), finding
+        for key, child in value.items():
+            if key == "findings":
+                continue
+            if isinstance(child, (dict, list)):
+                yield from _walk_findings(
+                    f"{section_name}.{key}", child, str(current_engine)
+                )
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            if isinstance(child, (dict, list)):
+                yield from _walk_findings(
+                    f"{section_name}[{index}]", child, engine
+                )
+
+
+def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
+    """Project a finding onto the stable, non-source-snippet report contract."""
+    occurrence = {
+        "section": section,
+        "engine": engine or "unspecified",
+        "rule": str(finding.get("rule") or "unclassified"),
+        "severity": normalize_severity(finding.get("severity")),
+        "file": str(finding.get("file") or ""),
+        "line": finding.get("line", 0),
+        "message": str(finding.get("message") or ""),
+    }
+    dependency = finding.get("dependency")
+    if isinstance(dependency, dict):
+        safe_dependency = {
+            key: dependency[key]
+            for key in ("name", "version", "ecosystem", "manifest")
+            if isinstance(dependency.get(key), (str, int, float))
+        }
+        if safe_dependency:
+            occurrence["dependency"] = safe_dependency
+    vuln = finding.get("vuln")
+    if isinstance(vuln, dict) and isinstance(vuln.get("id"), str):
+        occurrence["vulnerability_id"] = vuln["id"]
+    return occurrence
+
+
+def _finding_group_id(identity: str, severity: str) -> str:
+    payload = f"{identity}|{severity}".encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()[:20]
+
+
+def run_maged_scan(directory=".", jobs=4) -> dict:
+    """Run the complete MIZAN scanner suite and synthesize MAGED evidence.
+
+    All underlying scanners remain read-only. MAGED does not execute
+    project code, deploy infrastructure, alter files, or auto-remediate.
+    """
+    if not isinstance(jobs, int) or isinstance(jobs, bool) or jobs < 1:
+        raise ValueError("jobs must be a positive integer")
+
+    root = Path(directory).expanduser().resolve()
+    if not root.is_dir():
+        raise ValueError(f"Invalid repository directory: {root}")
+
+    # Local import avoids a module cycle: cli owns the established suite.
+    from .cli import _collect_incomplete_sources, full_scan_repository
+
+    raw = full_scan_repository(str(root), jobs=jobs)
+    incomplete_sources = list(_collect_incomplete_sources(raw))
+    missing_sections = [
+        name for name in REQUIRED_SECTIONS
+        if not isinstance(raw.get(name), dict)
+    ]
+    incomplete_sources.extend(
+        f"missing-scanner:{name}" for name in missing_sections
+    )
+    incomplete_sources = sorted(set(incomplete_sources))
+
+    groups = {}
+    section_summaries = []
+    for name in REQUIRED_SECTIONS:
+        section = raw.get(name)
+        if not isinstance(section, dict):
+            section_summaries.append({
+                "name": name, "status": "missing", "findings": 0,
+            })
+            continue
+        section_error = bool(section.get("error"))
+        section_summaries.append({
+            "name": name,
+            "engine": str(section.get("engine") or name),
+            "status": "incomplete" if section_error else "completed",
+            "findings": int(section.get("findings_count") or 0),
+        })
+        for source, engine, finding in _walk_findings(name, section):
+            severity = normalize_severity(finding.get("severity"))
+            identity = fingerprint(finding, root=str(root))
+            key = (identity, severity)
+            group = groups.get(key)
+            if group is None:
+                occurrence = _safe_occurrence(source, engine, finding)
+                group = {
+                    "id": _finding_group_id(identity, severity),
+                    "fingerprint": identity,
+                    "rule": occurrence["rule"],
+                    "severity": severity,
+                    "file": occurrence["file"],
+                    "line": occurrence["line"],
+                    "message": occurrence["message"],
+                    "scanner_sources": [],
+                    "occurrences": [],
+                }
+                groups[key] = group
+            occurrence = _safe_occurrence(source, engine, finding)
+            if source not in group["scanner_sources"]:
+                group["scanner_sources"].append(source)
+            # Preserve provenance while avoiding duplicate copies from
+            # the shared analysis snapshot consumed by the code scanner.
+            occurrence_key = (
+                source, occurrence["engine"], occurrence["rule"],
+                occurrence["file"], str(occurrence["line"]),
+                occurrence["message"],
+            )
+            existing = {
+                (
+                    item["section"], item["engine"], item["rule"],
+                    item["file"], str(item["line"]), item["message"],
+                )
+                for item in group["occurrences"]
+            }
+            if occurrence_key not in existing:
+                group["occurrences"].append(occurrence)
+
+    findings = sorted(
+        groups.values(),
+        key=lambda item: (
+            -{"critical": 5, "high": 4, "medium": 3, "low": 2,
+              "info": 1, "warning": 1}.get(item["severity"], 0),
+            item["file"], str(item["line"]), item["rule"], item["id"],
+        ),
+    )
+    for group in findings:
+        group["scanner_sources"].sort()
+        group["occurrences"].sort(
+            key=lambda item: (item["section"], item["engine"])
+        )
+
+    severity_counts = Counter(item["severity"] for item in findings)
+    state = (
+        "incomplete" if incomplete_sources
+        else "complete-with-findings" if findings
+        else "complete-clean"
+    )
+    return {
+        "schema": "mizan.maged.v1",
+        "engine": "MAGED",
+        "version": raw.get("version"),
+        "repository": str(root),
+        "mode": "read-only",
+        "execution_performed": False,
+        "execution": raw.get("execution", {}),
+        "scan_state": state,
+        "coverage": {
+            "complete": not incomplete_sources,
+            "required_sections": list(REQUIRED_SECTIONS),
+            "sections": section_summaries,
+            "missing_sections": missing_sections,
+            "scanners_failed": list(raw.get("scanners_failed") or []),
+            "incomplete_sources": incomplete_sources,
+        },
+        "summary": {
+            "scanner_sections": len(REQUIRED_SECTIONS),
+            "findings_unique": len(findings),
+            "findings_by_severity": dict(sorted(severity_counts.items())),
+        },
+        "findings": findings,
+        "interpretation": {
+            "corroboration_policy": (
+                "Multiple scanner occurrences preserve provenance; they are "
+                "not treated as independent proof or used to inflate confidence."
+            ),
+            "limitations": (
+                "MAGED aggregates the current MIZAN scanners. It does not "
+                "prove exploitability, runtime reachability, or complete "
+                "coverage beyond each scanner's declared scope."
+            ),
+        },
+    }
