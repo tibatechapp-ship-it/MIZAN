@@ -206,6 +206,7 @@ def build_security_graph(
         source_module = row.get("source_module")
         target_module = row.get("target_module")
         symbol = row.get("symbol")
+        target_class = row.get("target_class")
         source_path = _safe_repo_path(row.get("source_file"))
         target_path = _safe_repo_path(row.get("target_file"))
         line = row.get("line")
