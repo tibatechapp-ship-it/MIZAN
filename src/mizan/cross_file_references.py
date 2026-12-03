@@ -113,6 +113,35 @@ def _defined_class_methods(tree: ast.AST) -> dict[str, dict[str, int]]:
     return result
 
 
+def _class_method_kinds(tree: ast.AST) -> dict[str, dict[str, str]]:
+    """Classify only methods whose descriptor semantics are syntactically clear."""
+    result = {}
+    for node in getattr(tree, "body", []):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        methods = {}
+        for child in node.body:
+            if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            decorators = {
+                decorator.id if isinstance(decorator, ast.Name)
+                else decorator.attr if isinstance(decorator, ast.Attribute)
+                else ""
+                for decorator in child.decorator_list
+            }
+            if not decorators:
+                kind = "instance"
+            elif decorators == {"classmethod"}:
+                kind = "class"
+            elif decorators == {"staticmethod"}:
+                kind = "static"
+            else:
+                kind = "unknown"
+            methods[child.name] = kind
+        result[node.name] = methods
+    return result
+
+
 def _defined_functions(tree: ast.AST) -> set[str]:
     """Return only top-level callable definitions; do not treat constants as calls."""
     return {
@@ -343,6 +372,9 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     class_methods = {
         name: _defined_class_methods(tree) for name, tree in trees.items()
     }
+    class_method_kinds = {
+        name: _class_method_kinds(tree) for name, tree in trees.items()
+    }
     class_definitions = {
         name: {
             node.name: node for node in getattr(tree, "body", [])
@@ -548,6 +580,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 else 0
             )
             target_class = None
+            target_method_kind = None
             receiver_kind = None
             inheritance_depth = 0
             if bound in {"self", "cls"}:
@@ -584,18 +617,42 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     # unresolved rather than guessing Python's runtime MRO.
                     if len(owner.bases) != 1 or not isinstance(owner.bases[0], ast.Name):
                         continue
-                    base_name = owner.bases[0].id
-                    if base_name in class_definitions.get(module, {}):
-                        target_module = module
-                        target_class = base_name
-                    elif base_name in aliases and aliases[base_name][1]:
-                        target_module, target_class = aliases[base_name]
+                    base_expr = owner.bases[0]
+                    if isinstance(base_expr, ast.Name):
+                        base_name = base_expr.id
+                        if base_name in module_rebound:
+                            continue
+                        if base_name in class_definitions.get(module, {}):
+                            target_module = module
+                            target_class = base_name
+                        elif base_name in aliases and aliases[base_name][1]:
+                            target_module, target_class = aliases[base_name]
+                        else:
+                            continue
+                    elif (
+                        isinstance(base_expr, ast.Attribute)
+                        and isinstance(base_expr.value, ast.Name)
+                    ):
+                        module_alias = base_expr.value.id
+                        if module_alias in module_rebound or module_alias not in aliases:
+                            continue
+                        base_module, imported_symbol = aliases[module_alias]
+                        if imported_symbol is not None:
+                            continue
+                        if base_expr.attr not in class_definitions.get(base_module, {}):
+                            continue
+                        target_module, target_class = base_module, base_expr.attr
                     else:
                         continue
                     if symbol not in class_methods.get(target_module, {}).get(target_class, {}):
                         continue
                     inheritance_depth = 1
                 target_definition_line = class_methods[target_module][target_class][symbol]
+                target_method_kind = class_method_kinds[target_module][target_class][symbol]
+                if target_method_kind == "unknown":
+                    continue
+                if bound == "cls" and target_method_kind not in {"class", "static"}:
+                    continue
                 receiver_kind = bound
                 resolution_kind = "inherited-method" if inheritance_depth else "lexical-receiver-method"
                 call_form = "self-method" if bound == "self" else "cls-method"
@@ -628,7 +685,8 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "kind": "call-site-reference", "source_module": module,
                 "source_file": source_file, "target_module": target_module,
                 "target_file": modules[target_module].relative_to(root_path).as_posix(),
-                "symbol": symbol, "target_class": target_class, "line": node.lineno,
+                "symbol": symbol, "target_class": target_class,
+                "target_method_kind": target_method_kind, "line": node.lineno,
                 "column": node.col_offset, "call_form": call_form,
                 "resolution_kind": resolution_kind,
                 "caller_scope": caller_scope,
@@ -694,8 +752,10 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             "only to imported top-level Python functions and one-level module-qualified "
             "function calls. Bounded call chains compose these references to a "
             "maximum depth of eight; they are static candidates, not execution paths. "
-            "Instance-variable methods, inherited methods, attribute chains, "
-            "dynamic dispatch, and lexically ambiguous bindings remain unresolved. "
-            "Only direct methods on an exactly imported top-level class are recognized."
+            "Instance-variable type inference, multiple/deep inheritance, dynamic "
+            "dispatch, and lexically ambiguous bindings remain unresolved. Direct "
+            "receiver calls support one explicit local or exactly imported base; "
+            "module-qualified imported bases require an exact module alias. "
+            "Class receivers resolve only known class/static descriptors."
         ),
     }
