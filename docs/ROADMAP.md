@@ -197,6 +197,11 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
 بعد بوابة FP على 20 مستودعاً — لا قبلها.
 
 ## توسعات كشف محدودة ومقاسة — 2026-12-03
+- **MAGED — طبقة تجميع الأدلة** (`mizan maged`): الأقسام العشرة المطلوبة تُجمع مرة واحدة، مع fingerprint/severity/provenance، وcoverage fail-closed، وredaction قبل إخراج التقرير. المخطط المنشور `docs/schemas/maged.v1.json` محروس باختبار Draft 2020-12 ضد تقرير حقيقي.
+- **الارتباط الحذر**: مجموعات مرشحة فقط على مسار نسبي متطابق أو هوية (ecosystem, package) أو CVE متطابق؛ لا يُستنتج منها causal path أو independent corroboration. تعارضات severity لنفس fingerprint تُسجل مع مصادرها، بلا اختيار تلقائي للفائز.
+- **تدفقات ثابتة داخل ملف واحد**: taint يحتفظ بأسطر المصدر عبر الإسنادات، ومحلل Python يخرج evidence محددًا للمصدر/المصب. MAGED يقبل ذلك فقط من MIZAN AST Analyzer بعد التحقق من وجود ملف Python داخل الجذر وصحة حدود الأسطر، وبحد 2,000 مسار؛ `flow_paths_truncated` يكشف بلوغ الحد. هذا ليس call graph ولا cross-file taint ولا runtime exploitability.
+- **التحقق على الرأس `312c60f` قبل تقوية حد المسارات**: 1,316 اختبارًا ناجحًا على Python 3.11–3.15، wheel/CLI smoke، Security Scan، Vulnerability Scan، وMODEL-COUNCIL branch audit. التغييرات اللاحقة لتقييد مصدر evidence والتحقق من الملفات والحد الأقصى تنتظر CI على الرأس الجديد؛ لا تُنسب إليها نتيجة هذا التشغيل.
+
 
 - **CI/CD — `workflow-expression-injection`**: يكشف إدخال سياقات GitHub غير الموثوقة
   مباشرة داخل `run:` inline أو block (مثل عنوان/نص PR أو issue أو comment واسم الفرع).
@@ -326,10 +331,10 @@ Engineering Platform» (2026-11-28) + بنود MIZAN-P1 من وثيقة الاس
 |---|---|---|---|
 | 1 | تقوية Core والأدلة والسياسات | P0 | **منفذة**: الأمواج 1-6 — E-01…E-05، F-01/F-02 (approve read-only + RW-205)، F-07 (بوابة provenance)، F-03 (أساس المحتوى)، 6-a/6-b (792 اختبارًا + 152 اختبارًا فرعيًا أخضر) |
 | 2 | Threat Intelligence وربط KEV/OSV/GHSA | P0 | **الموجة 7-A منفذة (2026-11-29)**: بنود 7.1/7.2/7.3/7.6 مقاسة (إثبات النسخة + حقول المشورة الموحدة + KEV حي + incomplete الصادقة + إصلاحا العطل المقيّسَين حيًا)؛ **7-D منفذة (SBOM CycloneDX 1.5 + استنفاد ملفات القفل المقاس: 2/3 على العينة، فجوة uv.lock مسمّاة — MEASUREMENT.md §5)**؛ **7-F منفذة (عشرة فحوص سلامة محايدة القرار + إغلاق فجوتين مقاستين في قاعدتي unpinned-action وpull-request-target — MEASUREMENT.md §6)**؛ **7-E منفذة (تكافؤ SARIF الموسّع: خصائص 7-A تعبر المستورد + مقارنة حية على 5 مستودعات مجمدة — MEASUREMENT.md §7)**؛ **7-G منفذة (قاعدة ai-dangerous-deserialization خلف بوابة FP الإلزامية المقاسة + المشترك الذهبي 21 قاعدة — MEASUREMENT.md §8)**؛ **7-H منفذة (مذكرة قرار dataflow عبر الملفات: قياس معزول على 23 مستودعًا مجمّدًا — ‏+14 TP و1 TP-mitigated و0 FN و−10 FP بتكلفة ×6.6 وقرار مكتوب: عزل الدالة يعتمد مبدئيًا والملخصات عبر الوحدات تؤجل — MEASUREMENT.md §9 والمذكرة في docs/security/notes/)**؛ **7.5 منفذة (بوابة FP لتفويض مستوى الكائن — عائلة OWASP API #1 — على عزل الدالة، بأساس مثبّت قبل التغيير: صفر إصابة وبصمة SHA-256 متطابقة على الخمسي والـ23 — MEASUREMENT.md §10)**؛ **إكمال 7.4 منفذ (2026-11-29): القواعد الثلاث لفئات الفجوة المقاسة خلف بوابة FP الإلزامية — الاستقصاء قاس قبل أي قاعدة (measure_74_gap_probe)، الثلاث المنشورة: xml-external-entity-parser (Bandit B316–B319 — sax/minidom/pulldom) وxml-parser-dangerous-settings (وثائق lxml API مُتحقق منها) وuntrusted-proxy-header-trust (PortSwigger/OWASP)، والخمسي 54→54 بصفر إصابات وبصمات متطابقة، والـ23 311→315 بأربع إصابات حُكمت يدويًا 4/4 مرشّحات حقيقية صفر إيجابيات كاذبة (markitdown EPUB/RSS مرفوع من مستخدم)، والبقايا مقفلة بوعي (ElementTree/lxml كل-الاستخدام، huge_tree، عائلة X-Forwarded-For، DoS معاملات الطلب — كلها تحتاج taint) — MEASUREMENT.md §11 |
-| 3 | Security Graph وAttack Surface Intelligence | P0→P1 | مسودة مواصفة فقط — لا كود قبل بوابة FP |
-| 4 | Vulnerability Intelligence وتحليل مسارات الهجوم | P1 | تُبنى على بيانات الموجة 7 (KEV/الثقة/المقفول) |
+| 3 | Security Graph وAttack Surface Intelligence | P0→P1 | **جزئي في MAGED**: فهرسة ارتباطات دقيقة للملف/الحزمة/CVE مع provenance وحد 2,000 مجموعة؛ ليس رسمًا بيانيًا للأصول ولا اكتشافًا للسطح الخارجي ولا علاقات سببية |
+| 4 | Vulnerability Intelligence وتحليل مسارات الهجوم | P1 | **جزئي**: `flow_paths` يحمل مصدر/مصرف Taint داخل ملف Python مع أسطر مثبتة من المحلل؛ لا يثبت قابلية استغلال وقت التشغيل ولا reachability عبر الوحدات أو الاعتماديات |
 | 5 | AI Threat Defense وحماية الوكلاء | P1 | المواصفة الستة أدناه — خلف البوابات |
-| 6 | Threat Correlation وIncident Investigation | P1 | خلف الموجة 7 — مسودة مواصفة |
+| 6 | Threat Correlation وIncident Investigation | P1 | **جزئي في MAGED**: تطابقات exact-identity + تعارضات شدة لنفس fingerprint مع مراجعة بشرية؛ لا تحقيق حوادث متعدد المصادر/الزمن بعد |
 | 7 | Active Defense وRuntime Containment | P2 | يتطلب سياسة تفويض وموافقة صريحة أولًا |
 | 8 | Autonomous Remediation (تمديد) | P2 | أتمتة PR — البند 1 في قسم P2 أعلاه |
 | 9 | Independent Verification وContinuous Security | P2 | امتداد للأساس القائم (verify-repair / ledger / Action) |
