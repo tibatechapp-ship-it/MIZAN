@@ -21,7 +21,8 @@
     "interpretation",
     "conflicts",
     "flow_paths",
-    "flow_paths_truncated"
+    "flow_paths_truncated",
+    "security_graph"
   ],
   "properties": {
     "schema": {
@@ -137,7 +138,9 @@
       "required": [
         "scanner_sections",
         "findings_unique",
-        "findings_by_severity"
+        "findings_by_severity",
+        "security_graph_nodes",
+        "security_graph_edges"
       ],
       "properties": {
         "scanner_sections": {
@@ -160,6 +163,14 @@
           "minimum": 0
         },
         "static_flow_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "security_graph_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "security_graph_edges": {
           "type": "integer",
           "minimum": 0
         }
@@ -204,6 +215,71 @@
     },
     "flow_paths_truncated": {
       "type": "boolean"
+    },
+    "security_graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "state",
+        "nodes",
+        "edges",
+        "node_count",
+        "edge_count",
+        "node_limit",
+        "edge_limit",
+        "truncated",
+        "causal_edges_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "mizan.security-graph.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphEdge"
+          }
+        },
+        "node_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edge_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "node_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "edge_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "causal_edges_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
     }
   },
   "$defs": {
@@ -631,6 +707,65 @@
         },
         "runtime_exploitability_claimed": {
           "const": false
+        }
+      }
+    },
+    "graphNode": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "finding",
+            "file",
+            "dependency",
+            "vulnerability",
+            "static-flow",
+            "source-location",
+            "sink-location"
+          ]
+        }
+      }
+    },
+    "graphEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "target",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "located-in",
+            "references-dependency",
+            "references-vulnerability",
+            "has-static-flow",
+            "has-source-location",
+            "has-sink-location"
+          ]
         }
       }
     }
