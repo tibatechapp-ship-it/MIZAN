@@ -57,6 +57,39 @@ class SecurityGraphTests(unittest.TestCase):
         flow_nodes = [n for n in graph["nodes"] if n["kind"] == "static-flow"]
         self.assertEqual(len(flow_nodes), 1)
 
+    def test_cross_file_references_become_explicit_graph_edges(self):
+        references = {
+            "module_imports": [{
+                "source_module": "app", "source_file": "app.py",
+                "target_module": "service", "target_file": "service.py",
+                "status": "resolved-in-repo",
+            }],
+            "symbol_references": [{
+                "source_module": "app", "source_file": "app.py",
+                "target_module": "service", "target_file": "service.py",
+                "symbol": "run", "status": "resolved-in-repo",
+            }],
+            "call_site_references": [{
+                "source_module": "app", "source_file": "app.py",
+                "target_module": "service", "target_file": "service.py",
+                "symbol": "run", "status": "resolved-in-repo",
+            }],
+            "unresolved_references": [{
+                "source_module": "app", "target": "external",
+                "status": "unresolved",
+            }],
+        }
+        graph = build_security_graph([], cross_file_references=references)
+        self.assertEqual(
+            {edge["kind"] for edge in graph["edges"]},
+            {"imports-module", "references-symbol", "calls-symbol"},
+        )
+        self.assertEqual(
+            {node["kind"] for node in graph["nodes"]},
+            {"module", "symbol"},
+        )
+        self.assertEqual(graph["causal_edges_claimed"], 0)
+
     def test_graph_caps_are_fail_visible(self):
         from unittest.mock import patch
         findings = [
