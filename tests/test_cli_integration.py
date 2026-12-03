@@ -32,6 +32,7 @@ class MasterEngineTests(unittest.TestCase):
             "scanner",
             "git",
             "ci",
+            "containers",
             "dependencies",
             "change_risk",
         }
@@ -64,6 +65,12 @@ class MasterEngineTests(unittest.TestCase):
         ):
             with self.subTest(engine=engine):
                 self.assertIsInstance(result[engine], dict)
+
+    def test_container_engine_is_read_only(self):
+        result = full_scan_repository(self.root)
+        self.assertEqual(result["containers"]["mode"], "read-only")
+        self.assertFalse(result["containers"]["execution_performed"])
+        self.assertEqual(result["containers"]["files_scanned"], 0)
 
     def test_invalid_directory(self):
         with self.assertRaises(ValueError):
