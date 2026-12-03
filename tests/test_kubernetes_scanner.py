@@ -18,27 +18,27 @@ class KubernetesScannerTests(unittest.TestCase):
     def test_pod_flags_privileged_root_escalation_and_host_exposure(self):
         result = self._scan({
             "k8s/pod.yaml": (
-                "apiVersion: v1\\n"
-                "kind: Pod\\n"
-                "metadata:\\n"
-                "  name: risky\\n"
-                "spec:\\n"
-                "  hostNetwork: true\\n"
-                "  hostPID: true\\n"
-                "  automountServiceAccountToken: true\\n"
-                "  volumes:\\n"
-                "    - name: host\\n"
-                "      hostPath:\\n"
-                "        path: /var/run/docker.sock\\n"
-                "  containers:\\n"
-                "    - name: app\\n"
-                "      image: example/app:1.0\\n"
-                "      securityContext:\\n"
-                "        privileged: true\\n"
-                "        runAsUser: 0\\n"
-                "        allowPrivilegeEscalation: true\\n"
-                "        capabilities:\\n"
-                "          add: [SYS_ADMIN]\\n"
+                "apiVersion: v1\n"
+                "kind: Pod\n"
+                "metadata:\n"
+                "  name: risky\n"
+                "spec:\n"
+                "  hostNetwork: true\n"
+                "  hostPID: true\n"
+                "  automountServiceAccountToken: true\n"
+                "  volumes:\n"
+                "    - name: host\n"
+                "      hostPath:\n"
+                "        path: /var/run/docker.sock\n"
+                "  containers:\n"
+                "    - name: app\n"
+                "      image: example/app:1.0\n"
+                "      securityContext:\n"
+                "        privileged: true\n"
+                "        runAsUser: 0\n"
+                "        allowPrivilegeEscalation: true\n"
+                "        capabilities:\n"
+                "          add: [SYS_ADMIN]\n"
             )
         })
         rules = {item["rule"] for item in result["findings"]}
@@ -56,17 +56,17 @@ class KubernetesScannerTests(unittest.TestCase):
     def test_deployment_scans_pod_template_security_context(self):
         result = self._scan({
             "kubernetes/deployment.yaml": (
-                "apiVersion: apps/v1\\n"
-                "kind: Deployment\\n"
-                "metadata: {name: app}\\n"
-                "spec:\\n"
-                "  template:\\n"
-                "    spec:\\n"
-                "      containers:\\n"
-                "        - name: app\\n"
-                "          image: example/app:1.0\\n"
-                "          securityContext:\\n"
-                "            allowPrivilegeEscalation: true\\n"
+                "apiVersion: apps/v1\n"
+                "kind: Deployment\n"
+                "metadata: {name: app}\n"
+                "spec:\n"
+                "  template:\n"
+                "    spec:\n"
+                "      containers:\n"
+                "        - name: app\n"
+                "          image: example/app:1.0\n"
+                "          securityContext:\n"
+                "            allowPrivilegeEscalation: true\n"
             )
         })
         self.assertIn(
@@ -77,21 +77,21 @@ class KubernetesScannerTests(unittest.TestCase):
     def test_safe_pod_has_no_findings(self):
         result = self._scan({
             "manifests/pod.yaml": (
-                "apiVersion: v1\\n"
-                "kind: Pod\\n"
-                "metadata: {name: safe}\\n"
-                "spec:\\n"
-                "  automountServiceAccountToken: false\\n"
-                "  securityContext:\\n"
-                "    runAsNonRoot: true\\n"
-                "    runAsUser: 10001\\n"
-                "  containers:\\n"
-                "    - name: app\\n"
-                "      image: example/app:1.0\\n"
-                "      securityContext:\\n"
-                "        allowPrivilegeEscalation: false\\n"
-                "        capabilities:\\n"
-                "          drop: [ALL]\\n"
+                "apiVersion: v1\n"
+                "kind: Pod\n"
+                "metadata: {name: safe}\n"
+                "spec:\n"
+                "  automountServiceAccountToken: false\n"
+                "  securityContext:\n"
+                "    runAsNonRoot: true\n"
+                "    runAsUser: 10001\n"
+                "  containers:\n"
+                "    - name: app\n"
+                "      image: example/app:1.0\n"
+                "      securityContext:\n"
+                "        allowPrivilegeEscalation: false\n"
+                "        capabilities:\n"
+                "          drop: [ALL]\n"
             )
         })
         self.assertEqual(result["findings"], [])
@@ -100,16 +100,16 @@ class KubernetesScannerTests(unittest.TestCase):
     def test_multidocument_yaml_scans_workload_documents(self):
         result = self._scan({
             "k8s/multi.yaml": (
-                "apiVersion: v1\\n"
-                "kind: Service\\n"
-                "metadata: {name: app}\\n"
-                "---\\n"
-                "apiVersion: v1\\n"
-                "kind: Pod\\n"
-                "metadata: {name: app}\\n"
-                "spec:\\n"
-                "  hostNetwork: true\\n"
-                "  containers: [{name: app, image: example/app:1.0}]\\n"
+                "apiVersion: v1\n"
+                "kind: Service\n"
+                "metadata: {name: app}\n"
+                "---\n"
+                "apiVersion: v1\n"
+                "kind: Pod\n"
+                "metadata: {name: app}\n"
+                "spec:\n"
+                "  hostNetwork: true\n"
+                "  containers: [{name: app, image: example/app:1.0}]\n"
             )
         })
         self.assertIn(
@@ -126,10 +126,10 @@ class KubernetesScannerTests(unittest.TestCase):
     def test_unhinted_generic_yaml_is_not_misclassified_as_kubernetes(self):
         result = self._scan({
             "config/app.yaml": (
-                "apiVersion: v1\\n"
-                "kind: Pod\\n"
-                "metadata: {name: app}\\n"
-                "spec: {hostNetwork: true}\\n"
+                "apiVersion: v1\n"
+                "kind: Pod\n"
+                "metadata: {name: app}\n"
+                "spec: {hostNetwork: true}\n"
             )
         })
         self.assertEqual(result["files_scanned"], 0)
