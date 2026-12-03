@@ -111,12 +111,12 @@ jobs:
       - name: Adjudicate TypeScript parser warnings against pinned TypeScript parsers
         run: |
           set -euo pipefail
+          hono_ts_entry="$(node -p "require.resolve('typescript', { paths: ['$RUNNER_TEMP/typescript-hono'] })")"
+          vitest_ts_entry="$(node -p "require.resolve('typescript', { paths: ['$RUNNER_TEMP/typescript-vitest'] })")"
           node scripts/typescript_parse_adjudication.mjs \
-            external-corpus/hono hono-tree-sitter.json \
-            "$RUNNER_TEMP/typescript-hono/node_modules/typescript/lib/typescript.js"
+            external-corpus/hono hono-tree-sitter.json "$hono_ts_entry"
           node scripts/typescript_parse_adjudication.mjs \
-            external-corpus/vitest vitest-tree-sitter.json \
-            "$RUNNER_TEMP/typescript-vitest/node_modules/typescript/lib/typescript.js"
+            external-corpus/vitest vitest-tree-sitter.json "$vitest_ts_entry"
 
   package:
     name: Wheel build & installed-CLI smoke
