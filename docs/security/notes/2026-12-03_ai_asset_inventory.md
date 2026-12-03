@@ -52,14 +52,20 @@ An optional operator-supplied manifest can explicitly group hashed paths into
       "revision": "immutable-revision-claimed-by-operator",
       "license": "Apache-2.0",
       "purl": "pkg:generic/organization/model@revision",
-      "asset_paths": ["models/model.safetensors", "models/config.json"]
+      "asset_paths": ["models/model.safetensors", "models/config.json"],
+      "asset_hashes": {
+        "models/model.safetensors": "replace-with-64-character-sha256"
+      }
     }
   ]
 }
 ```
 
 The model grouping and all metadata above are supplied claims. Source URI,
-revision, license, and PURL are explicitly marked `not-verified` in the BOM;
+revision, license, and PURL are explicitly marked `not-verified` in the BOM.
+An optional `asset_hashes` map is compared with locally computed SHA-256;
+a match is labelled only as `matched-operator-supplied-digest-only`, not as
+signature or publisher verification. A mismatch blocks BOM generation.
 MIZAN does not contact registries, verify signatures, validate publisher
 identity, or certify license compliance. Every referenced asset must have
 been hashed successfully by this scan, and a file cannot be assigned to
