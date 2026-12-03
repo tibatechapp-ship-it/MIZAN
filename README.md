@@ -142,6 +142,12 @@ mizan full-scan . --gate critical,high
 
 # Do the docs still match the code?
 mizan doc-scan . --format text
+
+# Inventory local AI model-weight files without loading them
+mizan ai-assets . --output reports/ai-assets.json
+
+# Export CycloneDX 1.6 AI/ML BOM
+mizan ai-assets . --bom reports/ai-models.cdx.json
 ```
 
 ## The gate: honest exit codes
