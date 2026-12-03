@@ -60,6 +60,7 @@ class MasterEngineTests(unittest.TestCase):
             "scanner",
             "git",
             "ci",
+            "containers",
             "dependencies",
             "change_risk",
         ):
