@@ -158,7 +158,8 @@ symbol, call form, and resolution kind. The Security Graph preserves a
 location is not collapsed into a generic module edge.
 
 This is deliberately not a general call graph. Only module-scope imports are
-promoted to cross-file aliases. Function-local imports, ambiguous package attribute-versus-submodule imports,
+promoted to cross-file aliases; an unaliased dotted import is not mistaken for
+a package-object alias. Function-local imports, ambiguous package attribute-versus-submodule imports,
 attribute chains, instance methods, inherited methods, re-exports, dynamic
 dispatch, reflection,
 and lexically ambiguous name bindings are not resolved. Local parameter,
