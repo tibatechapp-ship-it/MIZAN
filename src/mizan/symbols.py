@@ -1,0 +1,432 @@
+"""Conservative Python symbol and lexical-scope inventory.
+
+This module is an isolated analysis primitive. It does not execute source,
+resolve imports from the environment, or claim complete Python semantics.
+Unsupported dynamic-name operations are surfaced as diagnostics.
+"""
+from __future__ import annotations
+
+import ast
+import builtins
+from dataclasses import dataclass
+
+from .language_analysis import ParseDiagnostic, SourceSpan, _source_digest
+
+
+@dataclass(frozen=True, slots=True)
+class ScopeRecord:
+    scope_id: str
+    kind: str
+    name: str
+    parent_id: str | None
+    span: SourceSpan | None
+    symbol_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class SymbolRecord:
+    symbol_id: str
+    name: str
+    kind: str
+    scope_id: str
+    declarations: tuple[SourceSpan, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class NameReference:
+    reference_id: str
+    name: str
+    scope_id: str
+    span: SourceSpan
+    resolution: str
+    symbol_id: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class SymbolAnalysisResult:
+    status: str
+    source_sha256: str
+    scopes: tuple[ScopeRecord, ...]
+    symbols: tuple[SymbolRecord, ...]
+    references: tuple[NameReference, ...]
+    diagnostics: tuple[ParseDiagnostic, ...]
+
+    @property
+    def complete(self) -> bool:
+        return self.status == "complete" and not self.diagnostics
+
+
+def _span(node: ast.AST) -> SourceSpan | None:
+    line = getattr(node, "lineno", None)
+    if line is None:
+        return None
+    column = int(getattr(node, "col_offset", 0))
+    return SourceSpan(
+        start_line=int(line),
+        start_column=column,
+        end_line=int(getattr(node, "end_lineno", line)),
+        end_column=int(getattr(node, "end_col_offset", column)),
+    )
+
+
+class _SymbolCollector(ast.NodeVisitor):
+    def __init__(self) -> None:
+        self.scope_stack = ["s000000"]
+        self.scopes = {
+            "s000000": {
+                "kind": "module",
+                "name": "<module>",
+                "parent_id": None,
+                "span": None,
+                "symbols": {},
+                "globals": set(),
+                "nonlocals": set(),
+            }
+        }
+        self.symbol_order: list[tuple[str, str]] = []
+        self.references: list[tuple[str, str, SourceSpan]] = []
+        self.diagnostics: list[ParseDiagnostic] = []
+
+    @property
+    def scope_id(self) -> str:
+        return self.scope_stack[-1]
+
+    def _new_scope(self, kind: str, name: str, node: ast.AST) -> str:
+        scope_id = f"s{len(self.scopes):06d}"
+        self.scopes[scope_id] = {
+            "kind": kind,
+            "name": name,
+            "parent_id": self.scope_id,
+            "span": _span(node),
+            "symbols": {},
+            "globals": set(),
+            "nonlocals": set(),
+        }
+        return scope_id
+
+    def _add_symbol(
+        self, name: str, kind: str, node: ast.AST, scope_id: str | None = None
+    ) -> None:
+        target_scope = scope_id or self.scope_id
+        table = self.scopes[target_scope]["symbols"]
+        span = _span(node)
+        if span is None:
+            return
+        existing = table.get(name)
+        if existing is None:
+            table[name] = {"kind": kind, "declarations": [span]}
+            self.symbol_order.append((target_scope, name))
+        else:
+            existing["declarations"].append(span)
+            if existing["kind"] == "variable" and kind != "variable":
+                existing["kind"] = kind
+
+    def _binding_scope(self, name: str) -> str:
+        current = self.scopes[self.scope_id]
+        if name in current["globals"]:
+            return "s000000"
+        if name in current["nonlocals"]:
+            parent_id = current["parent_id"]
+            while parent_id is not None:
+                parent = self.scopes[parent_id]
+                if parent["kind"] in {"function", "lambda"}:
+                    return parent_id
+                parent_id = parent["parent_id"]
+        return self.scope_id
+
+    def _enter_scope(self, scope_id: str, body) -> None:
+        self.scope_stack.append(scope_id)
+        for statement in body:
+            self.visit(statement)
+        self.scope_stack.pop()
+
+    def _visit_outer_function_expressions(self, node) -> None:
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        for default in node.args.defaults:
+            self.visit(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                self.visit(default)
+        for arg in (
+            list(node.args.posonlyargs)
+            + list(node.args.args)
+            + list(node.args.kwonlyargs)
+        ):
+            if arg.annotation is not None:
+                self.visit(arg.annotation)
+        if node.args.vararg and node.args.vararg.annotation:
+            self.visit(node.args.vararg.annotation)
+        if node.args.kwarg and node.args.kwarg.annotation:
+            self.visit(node.args.kwarg.annotation)
+        if node.returns is not None:
+            self.visit(node.returns)
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
+
+    def _bind_parameters(self, args: ast.arguments) -> None:
+        params = (
+            list(args.posonlyargs)
+            + list(args.args)
+            + list(args.kwonlyargs)
+        )
+        if args.vararg is not None:
+            params.append(args.vararg)
+        if args.kwarg is not None:
+            params.append(args.kwarg)
+        for parameter in params:
+            self._add_symbol(parameter.arg, "parameter", parameter)
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if isinstance(node.ctx, ast.Load):
+            span = _span(node)
+            if span is not None:
+                self.references.append((node.id, self.scope_id, span))
+        elif isinstance(node.ctx, (ast.Store, ast.Del)):
+            self._add_symbol(
+                node.id, "variable", node, self._binding_scope(node.id)
+            )
+
+    def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
+        self._add_symbol(node.name, "function", node)
+        self._visit_outer_function_expressions(node)
+        scope_id = self._new_scope("function", node.name, node)
+        self.scope_stack.append(scope_id)
+        self._bind_parameters(node.args)
+        for statement in node.body:
+            self.visit(statement)
+        self.scope_stack.pop()
+
+    def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
+        self.visit_FunctionDef(node)
+
+    def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        self._add_symbol(node.name, "class", node)
+        for expression in node.decorator_list + node.bases:
+            self.visit(expression)
+        for keyword in node.keywords:
+            self.visit(keyword.value)
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
+        scope_id = self._new_scope("class", node.name, node)
+        self._enter_scope(scope_id, node.body)
+
+    def visit_Lambda(self, node: ast.Lambda) -> None:
+        for default in node.args.defaults:
+            self.visit(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                self.visit(default)
+        scope_id = self._new_scope("lambda", "<lambda>", node)
+        self.scope_stack.append(scope_id)
+        self._bind_parameters(node.args)
+        self.visit(node.body)
+        self.scope_stack.pop()
+
+    def visit_Import(self, node: ast.Import) -> None:
+        for alias in node.names:
+            bound_name = alias.asname or alias.name.split(".", 1)[0]
+            self._add_symbol(bound_name, "import", node)
+
+    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
+        for alias in node.names:
+            if alias.name == "*":
+                self.diagnostics.append(ParseDiagnostic(
+                    code="star-import-unresolved",
+                    message="Star imports prevent a complete local symbol inventory.",
+                    line=getattr(node, "lineno", None),
+                    column=getattr(node, "col_offset", None),
+                ))
+                continue
+            self._add_symbol(alias.asname or alias.name, "import", node)
+
+    def visit_Global(self, node: ast.Global) -> None:
+        self.scopes[self.scope_id]["globals"].update(node.names)
+
+    def visit_Nonlocal(self, node: ast.Nonlocal) -> None:
+        self.scopes[self.scope_id]["nonlocals"].update(node.names)
+
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.type is not None:
+            self.visit(node.type)
+        if node.name:
+            self._add_symbol(node.name, "exception", node)
+        for statement in node.body:
+            self.visit(statement)
+
+    def _visit_comprehension(self, node: ast.AST, values) -> None:
+        generators = node.generators
+        if generators:
+            self.visit(generators[0].iter)
+        scope_id = self._new_scope("comprehension", "<comprehension>", node)
+        self.scope_stack.append(scope_id)
+        for index, generator in enumerate(generators):
+            if index:
+                self.visit(generator.iter)
+            self.visit(generator.target)
+            for condition in generator.ifs:
+                self.visit(condition)
+        for value in values:
+            if value is not None:
+                self.visit(value)
+        self.scope_stack.pop()
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension(node, (node.elt,))
+
+    def visit_SetComp(self, node: ast.SetComp) -> None:
+        self._visit_comprehension(node, (node.elt,))
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
+        self._visit_comprehension(node, (node.elt,))
+
+    def visit_DictComp(self, node: ast.DictComp) -> None:
+        self._visit_comprehension(node, (node.key, node.value))
+
+    def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
+        self.visit(node.value)
+        if isinstance(node.target, ast.Name):
+            target_scope = self.scope_id
+            while self.scopes[target_scope]["kind"] == "comprehension":
+                parent_id = self.scopes[target_scope]["parent_id"]
+                if parent_id is None:
+                    break
+                target_scope = parent_id
+            self._add_symbol(node.target.id, "variable", node.target, target_scope)
+        else:
+            self.visit(node.target)
+
+    def visit_Call(self, node: ast.Call) -> None:
+        target = node.func.id if isinstance(node.func, ast.Name) else None
+        if target in {"eval", "exec", "globals", "locals", "vars", "__import__"}:
+            self.diagnostics.append(ParseDiagnostic(
+                code="dynamic-name-resolution",
+                message=f"{target}() can make static name resolution incomplete.",
+                line=getattr(node, "lineno", None),
+                column=getattr(node, "col_offset", None),
+            ))
+        self.generic_visit(node)
+
+    def visit_MatchAs(self, node: ast.MatchAs) -> None:
+        if node.pattern is not None:
+            self.visit(node.pattern)
+        if node.name:
+            self._add_symbol(node.name, "variable", node)
+
+    def visit_MatchStar(self, node: ast.MatchStar) -> None:
+        if node.name:
+            self._add_symbol(node.name, "variable", node)
+
+    def _resolve(self, name: str, scope_id: str) -> tuple[str, str | None]:
+        current = self.scopes[scope_id]
+        if name in current["globals"]:
+            symbol = self.scopes["s000000"]["symbols"].get(name)
+            return ("module", symbol["symbol_id"]) if symbol else ("unresolved", None)
+        if name in current["nonlocals"]:
+            parent_id = current["parent_id"]
+            while parent_id is not None:
+                parent = self.scopes[parent_id]
+                if parent["kind"] in {"function", "lambda"}:
+                    symbol = parent["symbols"].get(name)
+                    if symbol:
+                        return "enclosing", symbol["symbol_id"]
+                parent_id = parent["parent_id"]
+            return "unresolved", None
+
+        cursor: str | None = scope_id
+        first = True
+        while cursor is not None:
+            scope = self.scopes[cursor]
+            if first or scope["kind"] != "class":
+                symbol = scope["symbols"].get(name)
+                if symbol:
+                    if cursor == scope_id:
+                        return "local", symbol["symbol_id"]
+                    if scope["kind"] == "module":
+                        return "module", symbol["symbol_id"]
+                    return "enclosing", symbol["symbol_id"]
+            cursor = scope["parent_id"]
+            first = False
+
+        if name in builtins.__dict__:
+            return "builtin", None
+        return "unresolved", None
+
+    def result(self, source: str, tree: ast.AST) -> SymbolAnalysisResult:
+        for statement in tree.body:
+            self.visit(statement)
+
+        symbols: list[SymbolRecord] = []
+        symbol_ids: dict[tuple[str, str], str] = {}
+        for scope_id, name in self.symbol_order:
+            record = self.scopes[scope_id]["symbols"][name]
+            symbol_id = f"sym{len(symbols):06d}"
+            symbol_ids[(scope_id, name)] = symbol_id
+            symbols.append(SymbolRecord(
+                symbol_id=symbol_id,
+                name=name,
+                kind=record["kind"],
+                scope_id=scope_id,
+                declarations=tuple(record["declarations"]),
+            ))
+        for scope_id, scope in self.scopes.items():
+            for name, record in scope["symbols"].items():
+                record["symbol_id"] = symbol_ids[(scope_id, name)]
+
+        references: list[NameReference] = []
+        for name, scope_id, span in self.references:
+            resolution, symbol_id = self._resolve(name, scope_id)
+            references.append(NameReference(
+                reference_id=f"ref{len(references):06d}",
+                name=name,
+                scope_id=scope_id,
+                span=span,
+                resolution=resolution,
+                symbol_id=symbol_id,
+            ))
+
+        scopes = tuple(
+            ScopeRecord(
+                scope_id=scope_id,
+                kind=scope["kind"],
+                name=scope["name"],
+                parent_id=scope["parent_id"],
+                span=scope["span"],
+                symbol_ids=tuple(
+                    symbol_ids[(scope_id, name)] for name in scope["symbols"]
+                ),
+            )
+            for scope_id, scope in self.scopes.items()
+        )
+        return SymbolAnalysisResult(
+            status="partial" if self.diagnostics else "complete",
+            source_sha256=_source_digest(source),
+            scopes=scopes,
+            symbols=tuple(symbols),
+            references=tuple(references),
+            diagnostics=tuple(self.diagnostics),
+        )
+
+
+def analyze_python_symbols(
+    source: str, *, path: str = "<memory>"
+) -> SymbolAnalysisResult:
+    """Build conservative Python scopes, declarations, and name references."""
+    try:
+        tree = ast.parse(source, filename=path, type_comments=True)
+    except SyntaxError as exc:
+        diagnostic = ParseDiagnostic(
+            code="python-syntax-error",
+            message=exc.msg,
+            line=exc.lineno,
+            column=max(0, (exc.offset or 1) - 1),
+        )
+        return SymbolAnalysisResult(
+            status="failed",
+            source_sha256=_source_digest(source),
+            scopes=(),
+            symbols=(),
+            references=(),
+            diagnostics=(diagnostic,),
+        )
+    return _SymbolCollector().result(source, tree)
