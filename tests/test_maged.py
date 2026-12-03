@@ -1,9 +1,12 @@
 """MAGED meta-scanner contract tests."""
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from mizan.cli import main
 from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
 
 
@@ -83,6 +86,17 @@ class MagedTests(unittest.TestCase):
         self.assertEqual(result["scan_state"], "incomplete")
         self.assertIn("missing-scanner:iac",
                       result["coverage"]["incomplete_sources"])
+
+    def test_maged_cli_dispatch_emits_maged_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = io.StringIO()
+            with patch("mizan.cli.full_scan_repository",
+                       return_value=_complete_report()):
+                with redirect_stdout(output):
+                    code = main(["maged", temp])
+        self.assertEqual(code, 0)
+        self.assertIn('"engine": "MAGED"', output.getvalue())
+        self.assertIn('"scan_state": "complete-clean"', output.getvalue())
 
     def test_invalid_jobs_are_rejected(self):
         with tempfile.TemporaryDirectory() as temp:
