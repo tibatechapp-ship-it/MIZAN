@@ -1218,3 +1218,7 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Recognize conventional `src/` import roots so `src/package/module.py`
   resolves as `package.module`; duplicate module paths across roots remain
   unresolved.
+
+- Call-site evidence now identifies caller scope/function and target definition
+  line; Security Graph projects direct static calls as caller-function →
+  call-site → callee-function nodes/edges.
