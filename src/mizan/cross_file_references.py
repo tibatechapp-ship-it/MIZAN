@@ -197,6 +197,7 @@ def _build_call_chains(call_references: list[dict]) -> tuple[list[dict], bool]:
         caller_line = row.get("caller_definition_line")
         target_module = row.get("target_module")
         target = row.get("symbol")
+        target_class = row.get("target_class")
         target_line = row.get("target_definition_line")
         call_id = row.get("id")
         call_line = row.get("line")
@@ -210,13 +211,14 @@ def _build_call_chains(call_references: list[dict]) -> tuple[list[dict], bool]:
         ):
             continue
         source_id = f"{source_module}|{caller}|{caller_line}"
-        target_id = f"{target_module}|{target}|{target_line}"
+        target_symbol = f"{target_class}.{target}" if isinstance(target_class, str) else target
+        target_id = f"{target_module}|{target_symbol}|{target_line}"
         function_data[source_id] = {
             "module": source_module, "symbol": caller,
             "definition_line": caller_line,
         }
         function_data[target_id] = {
-            "module": target_module, "symbol": target,
+            "module": target_module, "symbol": target_symbol,
             "definition_line": target_line,
         }
         adjacency.setdefault(source_id, []).append({
@@ -548,7 +550,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             emit(call_refs, {
                 "id": _id(
                     "call", module, str(node.lineno), str(node.col_offset),
-                    target_module, symbol, call_form or "",
+                    target_module, target_class or "", symbol, call_form or "",
                 ),
                 "kind": "call-site-reference", "source_module": module,
                 "source_file": source_file, "target_module": target_module,
