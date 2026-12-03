@@ -762,12 +762,15 @@ class PythonSecurityVisitor(ast.NodeVisitor):
     """Detect security-sensitive Python constructs."""
 
     def __init__(self, tainted_names=None, zipfile_vars=None,
-                 request_tainted=None, placeholder_vars=None):
+                 request_tainted=None, placeholder_vars=None,
+                 llm_tainted=None):
         self.findings = []
         self.tainted_names = tainted_names or set()
         # v0.14.0-dev PoC: plain names tainted by ``request.*`` data
         # (Flask/Django request attributes), used by ``request-to-sql``.
         self.request_tainted = request_tainted or set()
+        # Selected LLM response-producing calls, propagated within this file.
+        self.llm_tainted = llm_tainted or set()
         # v0.14.0: names bound to dynamic-IN placeholder builders (e.g.
         # placeholders = ",".join("?" * len(STATUSES))) — exempted from the
         # f-string sql-injection shape; pre-pass collected per file.
@@ -1119,6 +1122,16 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     )
                     break
 
+            for arg in node.args:
+                if _taint.expr_tainted(arg, self.llm_tainted,
+                                       _taint.is_llm_output_source):
+                    self.add(
+                        node, "llm-output-to-dangerous-sink", "high",
+                        "LLM-generated content reaches a process-execution "
+                        "sink in the same Python file."
+                    )
+                    break
+
         # -- v0.9.0 P1 rules ---------------------------------------------
 
         # unsafe-deserialization: pickle.loads / dill.load / marshal.loads…
@@ -1231,6 +1244,22 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 node, "request-to-sql", "high",
                 "Query text reaches execute() from request.* data — "
                 "injection path confirmed by dataflow; parameterize."
+            )
+
+        # LLM output passed directly as SQL is a distinct taint source;
+        # interpolation cases remain covered by the structural SQL rule.
+        if (
+            name in {"execute", "executemany", "executescript"}
+            and isinstance(node.func, ast.Attribute)
+            and node.args
+            and not injectable
+            and _taint.expr_tainted(node.args[0], self.llm_tainted,
+                                    _taint.is_llm_output_source)
+        ):
+            self.add(
+                node, "llm-output-to-dangerous-sink", "high",
+                "LLM-generated content reaches a SQL execution sink "
+                "in the same Python file."
             )
 
         # path-traversal: open(<user-controlled path>).
@@ -1836,6 +1865,11 @@ def _collect_request_taints(tree):
     return _taint.propagate(tree, _taint.is_request_source)
 
 
+def _collect_llm_taints(tree):
+    """Selected LLM response values propagated within one Python file."""
+    return _taint.collect_llm_taints(tree)
+
+
 def _is_excluded(rel_posix, filename):
     """v0.9.0 P0 exclusion check (memo EXCLUDE_PATTERNS)."""
     prefixed = "/" + rel_posix
@@ -1896,6 +1930,7 @@ def analyze_file(path, root, custom_rules=()):
                 zipfile_vars=_collect_zipfile_vars(tree),
                 request_tainted=_collect_request_taints(tree),
                 placeholder_vars=_collect_placeholder_vars(tree),
+                llm_tainted=_collect_llm_taints(tree),
             )
             visitor.visit(tree)
 
