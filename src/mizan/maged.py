@@ -59,17 +59,21 @@ def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
     """Project a finding onto the stable, non-source-snippet report contract."""
     occurrence = {
         "section": section,
-        "engine": engine or "unspecified",
-        "rule": str(finding.get("rule") or "unclassified"),
+        "engine": redact(str(engine or "unspecified")),
+        "rule": redact(str(finding.get("rule") or "unclassified")),
         "severity": normalize_severity(finding.get("severity")),
-        "file": str(finding.get("file") or ""),
+        "file": redact(str(finding.get("file") or "")),
         "line": finding.get("line", 0),
-        "message": str(finding.get("message") or ""),
+        "message": redact(str(finding.get("message") or "")),
     }
     dependency = finding.get("dependency")
     if isinstance(dependency, dict):
         safe_dependency = {
-            key: dependency[key]
+            key: (
+                redact(dependency[key])
+                if isinstance(dependency[key], str)
+                else dependency[key]
+            )
             for key in ("name", "version", "ecosystem", "manifest")
             if isinstance(dependency.get(key), (str, int, float))
         }
