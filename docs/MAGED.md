@@ -39,11 +39,9 @@ change-risk, and documentation intelligence.
 
 The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`, with a report/schema drift test) and contains:
 
-- `coverage`: required sections, missing sections, failed scanners, and
-  incomplete sources.
-- `findings`: stable groups with the canonical fingerprint, normalized
-  severity, and the originating scanner sections/engines.
-- `summary`: unique finding count and counts by severity.
+- `coverage`: required sections, missing sections, failed scanners, incomplete sources, and explicit numerator/denominator metrics for scanner sections, files, languages, and rules. File/language/rule dimensions remain `unknown` until scanner-native eligible/analyzed counters exist; the frozen 29-rule fixture corpus is not substituted for live repository rule coverage.
+- `findings`: stable groups with the canonical fingerprint, normalized severity, originating scanner sections/engines, and a separate `risk_assessment` that keeps severity, confidence, reachability, and impact distinct.
+- `summary`: unique finding count, counts by severity, and the number of risk assessments that remain not assessed.
 - `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths, exact dependency ecosystem/package identity, or exact vulnerability identifiers.
 - `conflicts`: same-fingerprint severity disagreements with the original scanner sources preserved; MAGED requires review and never chooses a winning severity.
 - `security_graph`: bounded typed nodes and edges for findings, repository-relative files, dependency identities, vulnerability identifiers, and validated static-flow source/sink locations;
@@ -271,3 +269,20 @@ The MAGED report remains backward-compatible as `mizan.maged.v1`. Three reusable
 These schemas are additive contracts. `mizan maged --contracts-output PATH` exports a companion bundle containing one scan envelope, finding candidates and occurrence-level evidence records, while the default `mizan.maged.v1` output remains unchanged. Scan IDs are generated per export; evidence IDs are deterministic for the same finding/occurrence identity. The adapter preserves finding-group IDs and does not treat repeated scanner output as independent proof. Current scanner occurrence data does not expose a rule version or independently re-read the source file, so the adapter records a null rule version and `validation.state=unvalidated` rather than overstating verification. The export requires the optional `contracts` extra (`pip install 'mizan-engine[contracts]'`).
 
 Contract tests cover adapter output as well as valid samples and negative cases for contradictory clean/incomplete states, read-only execution claims, duplicate IDs, unsafe paths, invalid line ranges, missing provenance fields, and unknown payload fields. A schema contract passing does not prove the underlying evidence is true; it proves only that serialized records conform to the declared shape.
+
+
+## Coverage and risk model — P1 foundation
+
+Each coverage dimension carries an explicit numerator, denominator, unit, status,
+and reason. A missing denominator is `unknown`, not zero; an explicitly empty
+eligible population is `not_applicable`, not 100% coverage. Scanner-section
+coverage is measured against MAGED's declared required sections. File,
+language, and live rule coverage remain unknown until producer-native inventory
+counters are exposed. The 29-rule accuracy fixture corpus remains a separate
+measurement and is not used as a live scan denominator.
+
+Each finding preserves scanner-reported severity separately from confidence,
+reachability, and impact. Until independent calibration/evidence exists,
+confidence and impact remain unknown, priority is `not_assessed`, and no
+composite numeric risk score is emitted. A static source-to-sink observation
+is labeled `static-candidate`; it is not upgraded to runtime reachability.
