@@ -177,6 +177,7 @@ class CweMappingTests(unittest.TestCase):
         expected = {
             "iac-iam-full-wildcard-policy": "CWE-250",
             "iac-s3-public-access-unblocked": "CWE-732",
+            "iac-s3-public-bucket-policy": "CWE-732",
             "iac-open-admin-ingress": "CWE-668",
             "iac-public-rds-instance": "CWE-668",
         }
