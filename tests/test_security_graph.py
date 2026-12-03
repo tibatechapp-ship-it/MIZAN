@@ -121,6 +121,38 @@ class SecurityGraphTests(unittest.TestCase):
         self.assertEqual(target["scope"], "class-method")
         self.assertEqual(target["definition_line"], 7)
 
+    def test_graph_preserves_lexical_receiver_and_inheritance_metadata(self):
+        references = {
+            "call_site_references": [{
+                "status": "resolved-in-repo",
+                "source_module": "child", "target_module": "base",
+                "symbol": "run", "target_class": "Base",
+                "source_file": "child.py", "target_file": "base.py",
+                "line": 8, "column": 15,
+                "call_form": "self-method",
+                "resolution_kind": "inherited-method",
+                "caller_scope": "function", "caller_function": "Child.handle",
+                "caller_definition_line": 5, "target_definition_line": 2,
+                "caller_class": "Child", "caller_method": "handle",
+                "receiver_kind": "self", "inheritance_depth": 1,
+            }],
+        }
+        graph = build_security_graph([], cross_file_references=references)
+        call_node = next(node for node in graph["nodes"] if node["kind"] == "call-site")
+        caller = next(
+            node for node in graph["nodes"]
+            if node["kind"] == "function" and node.get("class_name") == "Child"
+        )
+        target = next(
+            node for node in graph["nodes"]
+            if node["kind"] == "function" and node.get("class_name") == "Base"
+        )
+        self.assertEqual(call_node["receiver_kind"], "self")
+        self.assertEqual(call_node["inheritance_depth"], 1)
+        self.assertEqual(caller["method_name"], "handle")
+        self.assertEqual(target["scope"], "class-method")
+        self.assertEqual(graph["causal_edges_claimed"], 0)
+
     def test_graph_caps_are_fail_visible(self):
         from unittest.mock import patch
         findings = [
