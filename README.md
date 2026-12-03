@@ -66,7 +66,7 @@ your terms.
 | Secrets & Patterns | `mizan scan` | curated detection rules for keys, tokens and credentials, plus code-quality checks |
 | Git Hygiene | `mizan git-scan` | repository-level risk in history and configuration — read-only |
 | CI Auditor | `mizan ci-scan` | workflow hardening gaps, including untrusted GitHub event expressions interpolated directly into shell `run:` scripts |
-| Container Security | `mizan container-scan` | Dockerfile and Compose risks — privileged mode, Docker socket, host networking, root user, floating tags, remote downloads |
+| Container Security | `mizan container-scan` | Dockerfile, Compose, and Kubernetes risks — privileged mode, Docker socket/hostPath, host namespaces, root user, capabilities, floating tags, remote downloads |
 | Dependency Scanner | `mizan dependency-scan` | manifests and lockfiles per ecosystem — npm, crates.io, Go, Packagist, PyPI (including `uv.lock`) |
 | SBOM Export | `mizan sbom` | CycloneDX 1.5 inventory from the same dependency walk — deterministic, version_source provenance, unresolved ranges flagged, zero network (wave 7-D) |
 | Vulnerability Feed | `mizan vuln-scan` | known vulnerabilities via OSV.dev — batched, cached, offline-capable |
@@ -92,7 +92,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1275 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1282 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
