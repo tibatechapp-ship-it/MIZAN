@@ -602,3 +602,9 @@ dependency/vulnerability/static-flow/source-location/sink-location،
   conservative symbol binding and ambiguity tests are designed.
 - [ ] Evaluate cross-language resolvers independently; do not infer runtime
   execution from static call chains.
+
+
+- [x] Resolve direct methods declared on an exactly imported top-level class
+  alias; preserve class/method identity and method definition line.
+- [ ] Resolve instance-variable and inherited method calls only after
+  type-origin and override ambiguity can be represented without guessing.
