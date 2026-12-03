@@ -1214,3 +1214,7 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 
 - Dotted imports without an explicit alias no longer bind their top-level
   package name to a submodule target for call-site resolution.
+
+- Recognize conventional `src/` import roots so `src/package/module.py`
+  resolves as `package.module`; duplicate module paths across roots remain
+  unresolved.
