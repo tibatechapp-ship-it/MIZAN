@@ -43,6 +43,29 @@ class DependencyReachabilityTests(unittest.TestCase):
         self.assertEqual(item["matched_source_files_count"], 1)
         self.assertFalse(item["matched_source_files_truncated"])
 
+    def test_literal_python_dynamic_import_is_reported_separately(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "dynamic.py").write_text(
+                "import importlib\\nimportlib.import_module('requests')\\n",
+                encoding="utf-8",
+            )
+            (root / "legacy.py").write_text(
+                "__import__('flask')\\n", encoding="utf-8"
+            )
+            result = build_dependency_reachability([
+                {"name": "requests", "ecosystem": "PyPI",
+                 "source": "requirements.txt", "version": "2.32.0",
+                 "version_source": "manifest-pin"},
+            ], root)
+        item = result["items"][0]
+        self.assertEqual(item["import_status"], "not-import-referenced")
+        self.assertEqual(
+            item["dynamic_import_status"],
+            "literal-dynamic-import-referenced",
+        )
+        self.assertEqual(item["matched_dynamic_source_files"], ["dynamic.py"])
+
     def test_no_import_match_is_not_runtime_unreachable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
