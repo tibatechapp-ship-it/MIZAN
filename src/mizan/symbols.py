@@ -393,9 +393,46 @@ class _SymbolCollector(ast.NodeVisitor):
     def _position(span: SourceSpan) -> tuple[int, int]:
         return span.start_line, span.start_column
 
+    def _deferred_scope_rebinds(
+        self, symbol: dict, reference_scope_id: str, binding_scope_id: str
+    ) -> bool:
+        """Return true when deferred code may observe a later outer binding.
+
+        Function and lambda bodies execute after their definition statement.
+        A source-order lookup inside such a body cannot assume that an outer
+        name still has its definition-time value when the body eventually runs.
+        """
+        cursor = reference_scope_id
+        while cursor != binding_scope_id:
+            scope = self.scopes[cursor]
+            if scope["kind"] in {"function", "lambda"}:
+                definition_span = scope["span"]
+                if definition_span is None:
+                    return True
+                definition_position = self._position(definition_span)
+                if any(
+                    self._position(event[0]) > definition_position
+                    for event in symbol.get("declaration_events", ())
+                ):
+                    return True
+            parent_id = scope["parent_id"]
+            if parent_id is None:
+                return False
+            cursor = parent_id
+        return False
+
     def _resolved_binding(
-        self, symbol: dict, resolution: str, reference_span: SourceSpan
+        self,
+        symbol: dict,
+        resolution: str,
+        reference_span: SourceSpan,
+        reference_scope_id: str,
+        binding_scope_id: str,
     ) -> tuple[str, str | None]:
+        if self._deferred_scope_rebinds(
+            symbol, reference_scope_id, binding_scope_id
+        ):
+            return "ambiguous-rebound", None
         position = self._position(reference_span)
         preceding = [
             event for event in symbol.get("declaration_events", ())
@@ -422,7 +459,7 @@ class _SymbolCollector(ast.NodeVisitor):
         current = self.scopes[scope_id]
         if name in current["globals"]:
             symbol = self.scopes["s000000"]["symbols"].get(name)
-            return self._resolved_binding(symbol, "module", reference_span) if symbol else ("unresolved", None)
+            return self._resolved_binding(symbol, "module", reference_span, scope_id, "s000000") if symbol else ("unresolved", None)
         if name in current["nonlocals"]:
             parent_id = current["parent_id"]
             while parent_id is not None:
@@ -430,7 +467,7 @@ class _SymbolCollector(ast.NodeVisitor):
                 if parent["kind"] in {"function", "lambda"}:
                     symbol = parent["symbols"].get(name)
                     if symbol:
-                        return self._resolved_binding(symbol, "enclosing", reference_span)
+                        return self._resolved_binding(symbol, "enclosing", reference_span, scope_id, parent_id)
                 parent_id = parent["parent_id"]
             return "unresolved", None
 
@@ -442,10 +479,10 @@ class _SymbolCollector(ast.NodeVisitor):
                 symbol = scope["symbols"].get(name)
                 if symbol:
                     if cursor == scope_id:
-                        return self._resolved_binding(symbol, "local", reference_span)
+                        return self._resolved_binding(symbol, "local", reference_span, scope_id, cursor)
                     if scope["kind"] == "module":
-                        return self._resolved_binding(symbol, "module", reference_span)
-                    return self._resolved_binding(symbol, "enclosing", reference_span)
+                        return self._resolved_binding(symbol, "module", reference_span, scope_id, cursor)
+                    return self._resolved_binding(symbol, "enclosing", reference_span, scope_id, cursor)
             cursor = scope["parent_id"]
             first = False
 
