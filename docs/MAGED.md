@@ -1,0 +1,67 @@
+# MAGED — MIZAN's evidence-preserving meta-scanner
+
+MAGED is the unified synthesis layer over MIZAN's existing read-only
+specialist scanners. It is not a replacement for their detection logic:
+it runs the established suite once, keeps the provenance of each result,
+deduplicates identical findings with MIZAN's canonical fingerprint, and
+reports coverage gaps explicitly.
+
+## Run
+
+```bash
+mizan maged .
+mizan maged . --output reports/maged.json
+mizan maged . --jobs 6
+mizan maged . --gate critical,high
+```
+
+Exit behavior:
+
+- `0`: complete scan, no blocking findings (with `--gate`) or complete-clean
+  report (without `--gate`).
+- `1`: complete scan with findings when the gate is enabled and a blocking
+  finding exists; without a gate, a complete scan with findings also exits 1.
+- `2`: incomplete coverage, missing required scanner, or scanner/process
+  failure. An incomplete report never becomes a clean pass.
+
+## What MAGED combines
+
+The required sections are analysis, project detection, source scanner,
+Git, CI/CD, containers, infrastructure-as-code, dependencies/OSV,
+change-risk, and documentation intelligence.
+
+The result schema is `mizan.maged.v1` and contains:
+
+- `coverage`: required sections, missing sections, failed scanners, and
+  incomplete sources.
+- `findings`: stable groups with the canonical fingerprint, normalized
+  severity, and the originating scanner sections/engines.
+- `summary`: unique finding count and counts by severity.
+- `interpretation`: explicit evidence and scope limitations.
+
+## Evidence rules
+
+1. Duplicate findings are grouped using the same canonical fingerprint and
+   normalized severity used by MIZAN's gate. A repeated finding is not counted
+   as a second vulnerability.
+2. Every grouped finding retains its scanner-section provenance.
+3. Repeated reports are not treated as independent evidence. MAGED does not
+   increase confidence merely because two sections mention the same issue.
+   In particular, the analysis and source-scanner sections may share the same
+   analysis snapshot.
+4. MAGED projects findings onto an allowlisted report shape. It does not copy
+   arbitrary scanner fields such as source snippets or secret values.
+5. A missing required scanner, failed scanner, unresolved coverage condition,
+   or incomplete source keeps the overall state at `incomplete`.
+
+## Safety and limitations
+
+MAGED is read-only: it does not execute repository code, deploy infrastructure,
+call cloud control planes, modify files, approve pull requests, or remediate
+findings. It does not establish exploitability, runtime reachability, or
+comprehensive coverage beyond the documented scope of each underlying
+scanner. Findings remain candidates for human verification.
+
+MAGED's strength is orchestration, provenance, deduplication, and honest
+coverage accounting—not an unsupported claim that the union of static
+scanners can prove a system secure.
