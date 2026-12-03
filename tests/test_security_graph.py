@@ -1,0 +1,74 @@
+import unittest
+
+from mizan.security_graph import build_security_graph
+
+
+class SecurityGraphTests(unittest.TestCase):
+    def test_graph_uses_explicit_evidence_edges_only(self):
+        findings = [{
+            "id": "finding-1", "rule": "dependency-vuln",
+            "severity": "high", "occurrences": [{
+                "file": "src/app.py", "line": 12,
+                "dependency": {
+                    "name": "requests", "ecosystem": "PyPI", "version": "2.0"
+                },
+                "vulnerability_id": "CVE-2026-12345",
+            }],
+        }]
+        graph = build_security_graph(findings)
+        self.assertEqual(graph["state"], "complete")
+        self.assertEqual(graph["causal_edges_claimed"], 0)
+        self.assertEqual(
+            {edge["kind"] for edge in graph["edges"]},
+            {"located-in", "references-dependency", "references-vulnerability"},
+        )
+        self.assertEqual(
+            {node["kind"] for node in graph["nodes"]},
+            {"finding", "file", "dependency", "vulnerability"},
+        )
+
+    def test_graph_excludes_absolute_and_traversal_paths(self):
+        findings = [{
+            "id": "f", "occurrences": [
+                {"file": "../outside.py"},
+                {"file": "/etc/passwd"},
+                {"file": "C:\\outside\\secret.py"},
+                {"file": "src/inside.py"},
+            ],
+        }]
+        graph = build_security_graph(findings)
+        file_nodes = [n["path"] for n in graph["nodes"] if n["kind"] == "file"]
+        self.assertEqual(file_nodes, ["src/inside.py"])
+
+    def test_static_flow_requires_consistent_line_evidence(self):
+        findings = [{"id": "f", "occurrences": []}]
+        valid = {
+            "id": "flow-1", "finding_id": "f", "file": "src/app.py",
+            "source_lines": [2, 4], "sink_line": 8,
+            "source_family": "request", "sink_kind": "subprocess",
+            "analysis_scope": "single-file-static",
+        }
+        invalid = {**valid, "id": "flow-2", "source_lines": [9]}
+        graph = build_security_graph(findings, [valid, invalid])
+        kinds = {edge["kind"] for edge in graph["edges"]}
+        self.assertIn("has-static-flow", kinds)
+        self.assertIn("has-source-location", kinds)
+        self.assertIn("has-sink-location", kinds)
+        flow_nodes = [n for n in graph["nodes"] if n["kind"] == "static-flow"]
+        self.assertEqual(len(flow_nodes), 1)
+
+    def test_graph_caps_are_fail_visible(self):
+        from unittest.mock import patch
+        findings = [
+            {"id": f"f-{i}", "occurrences": []}
+            for i in range(4)
+        ]
+        with patch("mizan.security_graph.MAX_GRAPH_NODES", 2):
+            graph = build_security_graph(findings)
+        self.assertEqual(graph["state"], "partial")
+        self.assertTrue(graph["truncated"])
+        self.assertEqual(graph["node_count"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
