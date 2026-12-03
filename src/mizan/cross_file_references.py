@@ -98,6 +98,21 @@ def _defined_symbols(tree: ast.AST) -> set[str]:
     return names
 
 
+def _defined_class_methods(tree: ast.AST) -> dict[str, dict[str, int]]:
+    """Return direct methods of top-level classes, without guessing inheritance."""
+    result = {}
+    for node in getattr(tree, "body", []):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        methods = {
+            child.name: child.lineno
+            for child in node.body
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        result[node.name] = methods
+    return result
+
+
 def _defined_functions(tree: ast.AST) -> set[str]:
     """Return only top-level callable definitions; do not treat constants as calls."""
     return {
@@ -323,6 +338,9 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     symbol_refs = []
     call_refs = []
     functions = {name: _defined_functions(tree) for name, tree in trees.items()}
+    class_methods = {
+        name: _defined_class_methods(tree) for name, tree in trees.items()
+    }
     function_lines = {
         name: {
             node.name: node.lineno for node in getattr(tree, "body", [])
@@ -507,13 +525,26 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 else 0
             )
             target_module, imported_symbol = aliases[bound]
+            target_class = None
             if imported_symbol:
                 if symbol is not None:
+                    method_line = class_methods.get(target_module, {}).get(
+                        imported_symbol, {}
+                    ).get(symbol)
+                    if method_line is None:
+                        continue
+                    target_class = imported_symbol
+                    resolution_kind = "imported-class-method"
+                    call_form = "imported-class-method"
+                else:
+                    symbol = imported_symbol
+                    resolution_kind = "imported-symbol"
+            if target_class is None:
+                if not symbol or symbol not in functions.get(target_module, set()):
                     continue
-                symbol = imported_symbol
-                resolution_kind = "imported-symbol"
-            if not symbol or symbol not in functions.get(target_module, set()):
-                continue
+                target_definition_line = function_lines[target_module][symbol]
+            else:
+                target_definition_line = class_methods[target_module][target_class][symbol]
             emit(call_refs, {
                 "id": _id(
                     "call", module, str(node.lineno), str(node.col_offset),
@@ -522,13 +553,13 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "kind": "call-site-reference", "source_module": module,
                 "source_file": source_file, "target_module": target_module,
                 "target_file": modules[target_module].relative_to(root_path).as_posix(),
-                "symbol": symbol, "line": node.lineno,
+                "symbol": symbol, "target_class": target_class, "line": node.lineno,
                 "column": node.col_offset, "call_form": call_form,
                 "resolution_kind": resolution_kind,
                 "caller_scope": caller_scope,
                 "caller_function": caller_function,
                 "caller_definition_line": caller_definition_line,
-                "target_definition_line": function_lines[target_module][symbol],
+                "target_definition_line": target_definition_line,
                 "status": "resolved-in-repo",
             })
 
