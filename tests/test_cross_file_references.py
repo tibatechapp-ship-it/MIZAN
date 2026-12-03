@@ -33,6 +33,34 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(len(result["call_site_references"]), 1)
         self.assertEqual(result["call_site_references"][0]["line"], 2)
 
+    def test_resolves_module_qualified_function_call(self):
+        result = self.scan({
+            "app.py": "import service as svc\nsvc.run()\n",
+            "service.py": "def run():\n    return 1\n",
+        })
+        self.assertEqual(len(result["module_imports"]), 1)
+        self.assertEqual(len(result["call_site_references"]), 1)
+        call = result["call_site_references"][0]
+        self.assertEqual(call["symbol"], "run")
+        self.assertEqual(call["call_form"], "module-qualified-symbol")
+        self.assertEqual(call["resolution_kind"], "module-qualified-symbol")
+        self.assertEqual(call["line"], 2)
+        self.assertEqual(call["column"], 0)
+
+    def test_does_not_resolve_calls_to_imported_constants(self):
+        result = self.scan({
+            "app.py": "import service as svc\nsvc.VALUE()\n",
+            "service.py": "VALUE = 1\n",
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_does_not_resolve_attribute_chains(self):
+        result = self.scan({
+            "app.py": "import service as svc\nsvc.api.run()\n",
+            "service.py": "def run():\n    return 1\n",
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_resolves_relative_import(self):
         result = self.scan({
             "pkg/__init__.py": "",
