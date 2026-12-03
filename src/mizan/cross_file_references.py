@@ -343,6 +343,13 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     class_methods = {
         name: _defined_class_methods(tree) for name, tree in trees.items()
     }
+    class_definitions = {
+        name: {
+            node.name: node for node in getattr(tree, "body", [])
+            if isinstance(node, ast.ClassDef)
+        }
+        for name, tree in trees.items()
+    }
     function_lines = {
         name: {
             node.name: node.lineno for node in getattr(tree, "body", [])
@@ -491,7 +498,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 symbol = func.attr
                 call_form = "module-qualified-symbol"
                 resolution_kind = "module-qualified-symbol"
-            if not bound or bound not in aliases:
+            if not bound or (bound not in aliases and bound not in {"self", "cls"}):
                 continue
             scope = parent_nodes.get(node)
             while scope is not None and not isinstance(
@@ -526,27 +533,67 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef))
                 else 0
             )
-            target_module, imported_symbol = aliases[bound]
             target_class = None
-            if imported_symbol:
-                if symbol is not None:
-                    method_line = class_methods.get(target_module, {}).get(
-                        imported_symbol, {}
-                    ).get(symbol)
-                    if method_line is None:
-                        continue
-                    target_class = imported_symbol
-                    resolution_kind = "imported-class-method"
-                    call_form = "imported-class-method"
-                else:
-                    symbol = imported_symbol
-                    resolution_kind = "imported-symbol"
-            if target_class is None:
-                if not symbol or symbol not in functions.get(target_module, set()):
+            receiver_kind = None
+            inheritance_depth = 0
+            if bound in {"self", "cls"}:
+                # Resolve only the lexical receiver of a method directly declared
+                # in a top-level class. Never infer a receiver type from a variable
+                # name, assignment, annotation, or runtime value.
+                if not isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
-                target_definition_line = function_lines[target_module][symbol]
-            else:
+                owner = parent_nodes.get(scope)
+                if not isinstance(owner, ast.ClassDef) or not symbol:
+                    continue
+                positional = list(scope.args.posonlyargs) + list(scope.args.args)
+                if not positional or positional[0].arg != bound:
+                    continue
+                owner_name = owner.name
+                owner_methods = class_methods.get(module, {}).get(owner_name, {})
+                target_module = module
+                target_class = owner_name
+                if symbol not in owner_methods:
+                    # Support a single, statically named direct base only.
+                    # Multiple inheritance and unresolved/external bases remain
+                    # unresolved rather than guessing Python's runtime MRO.
+                    if len(owner.bases) != 1 or not isinstance(owner.bases[0], ast.Name):
+                        continue
+                    base_name = owner.bases[0].id
+                    if base_name in class_definitions.get(module, {}):
+                        target_module = module
+                        target_class = base_name
+                    elif base_name in aliases and aliases[base_name][1]:
+                        target_module, target_class = aliases[base_name]
+                    else:
+                        continue
+                    if symbol not in class_methods.get(target_module, {}).get(target_class, {}):
+                        continue
+                    inheritance_depth = 1
                 target_definition_line = class_methods[target_module][target_class][symbol]
+                receiver_kind = bound
+                resolution_kind = "inherited-method" if inheritance_depth else "lexical-receiver-method"
+                call_form = "self-method" if bound == "self" else "cls-method"
+            else:
+                target_module, imported_symbol = aliases[bound]
+                if imported_symbol:
+                    if symbol is not None:
+                        method_line = class_methods.get(target_module, {}).get(
+                            imported_symbol, {}
+                        ).get(symbol)
+                        if method_line is None:
+                            continue
+                        target_class = imported_symbol
+                        resolution_kind = "imported-class-method"
+                        call_form = "imported-class-method"
+                    else:
+                        symbol = imported_symbol
+                        resolution_kind = "imported-symbol"
+                if target_class is None:
+                    if not symbol or symbol not in functions.get(target_module, set()):
+                        continue
+                    target_definition_line = function_lines[target_module][symbol]
+                else:
+                    target_definition_line = class_methods[target_module][target_class][symbol]
             emit(call_refs, {
                 "id": _id(
                     "call", module, str(node.lineno), str(node.col_offset),
@@ -561,6 +608,20 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "caller_scope": caller_scope,
                 "caller_function": caller_function,
                 "caller_definition_line": caller_definition_line,
+                "caller_class": (
+                    parent_nodes[scope].name
+                    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and isinstance(parent_nodes.get(scope), ast.ClassDef)
+                    else None
+                ),
+                "caller_method": (
+                    scope.name
+                    if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and isinstance(parent_nodes.get(scope), ast.ClassDef)
+                    else None
+                ),
+                "receiver_kind": receiver_kind,
+                "inheritance_depth": inheritance_depth,
                 "target_definition_line": target_definition_line,
                 "status": "resolved-in-repo",
             })
