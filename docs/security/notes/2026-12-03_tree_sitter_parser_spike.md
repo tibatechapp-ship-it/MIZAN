@@ -224,11 +224,21 @@ parsing, or Android packaging.
 JavaScript results on the frozen Express corpus are encouraging. The compiler
 cross-check shows that all eight Hono TS files and six of seven Vitest TS files
 flagged by Tree-sitter parse without diagnostics under TypeScript 6.0.3; the
-remaining Vitest file is an intentionally malformed fixture. The Vitest
-TypeScript 7.0.2 root compiler has not yet been independently exercised, so
-TypeScript support remains unaccepted. Next gate: compare the Vitest flagged
-files with its TypeScript 7.0.2 CLI/compiler, then add explicit positive and
-negative syntax fixtures. Only after that should we design the unified AST
-adapter and JS/TS security rules.
+remaining Vitest file is an intentionally malformed fixture. The TypeScript 7.0.2 root compiler has now been exercised through its CLI
+with `--noCheck`, `--noResolve`, and `--noLib`; six of the seven
+Tree-sitter-only Vitest files had no TypeScript 7.0.2 syntax diagnostics, and
+the shared flagged file is the intentionally malformed fixture. This is
+syntax-parser adjudication only; it does not establish type correctness,
+module-resolution correctness, or security-analysis quality.
+
+The harness now routes `.jsx` files through the JavaScript grammar and
+`.tsx` files through the TypeScript TSX grammar. This avoids treating plain
+JavaScript JSX as TypeScript TSX by extension alone. The mapping is covered by
+a unit test.
+
+**Decision remains unchanged:** keep Tree-sitter experimental and out of
+runtime dependencies. The next gate is explicit positive/negative syntax
+fixtures plus a security-rule corpus with adjudicated ground truth. Only after
+those gates should we design the unified AST adapter and JS/TS security rules.
 
 No scanner integration and no multilingual capability claim is made by this PR.

@@ -18,7 +18,7 @@ import tracemalloc
 from pathlib import Path
 
 SKIP_DIRS = {".git", ".venv", "venv", "node_modules", "__pycache__", "dist", "build"}
-EXTENSIONS = {".js": "javascript", ".jsx": "tsx", ".mjs": "javascript",
+EXTENSIONS = {".js": "javascript", ".jsx": "javascript", ".mjs": "javascript",
               ".cjs": "javascript", ".ts": "typescript", ".tsx": "tsx"}
 DISTRIBUTIONS = ("tree-sitter", "tree-sitter-javascript", "tree-sitter-typescript")
 

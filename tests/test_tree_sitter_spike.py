@@ -22,6 +22,10 @@ class _Node:
 
 
 class DiscoveryTests(unittest.TestCase):
+    def test_jsx_uses_javascript_grammar_not_typescript_tsx_grammar(self):
+        self.assertEqual(SPIKE.EXTENSIONS[".jsx"], "javascript")
+        self.assertEqual(SPIKE.EXTENSIONS[".tsx"], "tsx")
+
     def test_discovers_js_ts_and_skips_vendor_and_symlinks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
