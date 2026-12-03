@@ -65,9 +65,19 @@ def distribution_footprint(names=DISTRIBUTIONS) -> dict:
             result[name] = {"installed": False}
             continue
         total = 0
+        license_files = []
         for entry in dist.files or ():
+            located = dist.locate_file(entry)
             try:
-                total += (dist.locate_file(entry)).stat().st_size
+                total += located.stat().st_size
+                if any(token in entry.name.lower()
+                       for token in ("license", "copying", "notice")):
+                    raw = located.read_bytes()
+                    license_files.append({
+                        "path": str(entry),
+                        "sha256": __import__("hashlib").sha256(raw).hexdigest(),
+                        "text_preview": raw[:3000].decode("utf-8", errors="replace"),
+                    })
             except OSError:
                 continue
         result[name] = {
@@ -76,6 +86,7 @@ def distribution_footprint(names=DISTRIBUTIONS) -> dict:
             "installed_bytes": total,
             "license_metadata": dist.metadata.get("License"),
             "license_expression": dist.metadata.get("License-Expression"),
+            "license_files": license_files,
         }
     return result
 
@@ -126,18 +137,39 @@ def run_spike(directory: str, max_files: int = 2000) -> dict:
                    for name in parsers}
     tracemalloc.start()
     started = time.perf_counter()
+    error_files = []
+    parse_failures = []
     for path in files:
         language = EXTENSIONS[path.suffix.lower()]
-        data = path.read_bytes()
+        try:
+            data = path.read_bytes()
+        except OSError as exc:
+            parse_failures.append({
+                "path": path.relative_to(root).as_posix(),
+                "reason": type(exc).__name__,
+            })
+            continue
         before = time.perf_counter()
         tree = parsers[language].parse(data)
         elapsed = time.perf_counter() - before
+        if tree is None:
+            parse_failures.append({
+                "path": path.relative_to(root).as_posix(),
+                "reason": "parser_returned_none",
+            })
+            continue
         errors = count_parse_errors(tree.root_node)
         row = by_language[language]
         row["files"] += 1
         row["files_with_errors"] += int(errors > 0)
         row["error_nodes"] += errors
         row["parse_seconds"] += elapsed
+        if errors:
+            error_files.append({
+                "path": path.relative_to(root).as_posix(),
+                "language": language,
+                "error_nodes": errors,
+            })
     total_seconds = time.perf_counter() - started
     _, peak_python_bytes = tracemalloc.get_traced_memory()
     tracemalloc.stop()
@@ -153,6 +185,8 @@ def run_spike(directory: str, max_files: int = 2000) -> dict:
         "peak_python_traced_bytes": peak_python_bytes,
         "memory_note": "Python tracemalloc only; excludes native parser allocations.",
         "languages": by_language,
+        "error_files": sorted(error_files, key=lambda item: item["path"]),
+        "parse_failures": sorted(parse_failures, key=lambda item: item["path"]),
         "distributions": distribution_footprint(),
         "limits": [
             "Syntax parsing only; no security rules or taint analysis.",
