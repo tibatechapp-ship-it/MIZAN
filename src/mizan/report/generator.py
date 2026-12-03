@@ -65,6 +65,7 @@ DEFAULT_CWE_BY_RULE = {
     "dynamic-execution": "CWE-94",
     "hardcoded-secret-candidate": "CWE-798",
     "insecure-tempfile": "CWE-377",
+    "android-exported-component": "CWE-926",
 }
 
 _LEVEL_BY_BAND = {
