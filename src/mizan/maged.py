@@ -563,6 +563,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "cross_file_module_imports": len(cross_file_references["module_imports"]),
             "cross_file_symbol_references": len(cross_file_references["symbol_references"]),
             "cross_file_call_sites": len(cross_file_references["call_site_references"]),
+            "cross_file_call_chains": len(cross_file_references["call_chains"]),
         },
         "findings": findings,
         "conflicts": _detect_severity_conflicts(findings),
