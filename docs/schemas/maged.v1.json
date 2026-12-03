@@ -22,7 +22,8 @@
     "conflicts",
     "flow_paths",
     "flow_paths_truncated",
-    "security_graph"
+    "security_graph",
+    "dependency_reachability"
   ],
   "properties": {
     "schema": {
@@ -215,6 +216,52 @@
     },
     "flow_paths_truncated": {
       "type": "boolean"
+    },
+    "dependency_reachability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "state", "items", "counts", "source_files_considered", "dependency_limit", "truncated", "runtime_reachability_claimed", "interpretation"],
+      "properties": {
+        "schema": {"const": "mizan.dependency-reachability.v1"},
+        "state": {"enum": ["complete", "partial"]},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "ecosystem", "declaration", "manifest_sources", "lock_status", "lock_sources", "versions", "import_status", "inventory_records"],
+            "properties": {
+              "name": {"type": "string"},
+              "ecosystem": {"type": "string"},
+              "declaration": {"enum": ["declared", "inventory-only"]},
+              "manifest_sources": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
+              "lock_status": {"enum": ["locked", "not-confirmed-locked"]},
+              "lock_sources": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
+              "versions": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
+              "import_status": {"enum": ["import-referenced", "not-import-referenced", "not-evaluable"]},
+              "inventory_records": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["dependencies", "declared", "locked", "import_referenced", "not_import_referenced", "not_evaluable"],
+          "properties": {
+            "dependencies": {"type": "integer", "minimum": 0},
+            "declared": {"type": "integer", "minimum": 0},
+            "locked": {"type": "integer", "minimum": 0},
+            "import_referenced": {"type": "integer", "minimum": 0},
+            "not_import_referenced": {"type": "integer", "minimum": 0},
+            "not_evaluable": {"type": "integer", "minimum": 0}
+          }
+        },
+        "source_files_considered": {"type": "integer", "minimum": 0},
+        "dependency_limit": {"type": "integer", "minimum": 1},
+        "truncated": {"type": "boolean"},
+        "runtime_reachability_claimed": {"const": false},
+        "interpretation": {"type": "string"}
+      }
     },
     "security_graph": {
       "type": "object",
