@@ -204,7 +204,7 @@ def _pod_spec(document):
     if not isinstance(template, dict):
         return None
     pod_spec = template.get("spec", {})
-    return pod_spec if isinstance(pod_spec, dict) else None
+    return pod_spec if isinstance(pod_spec, dict) and pod_spec else None
 
 
 def _scan_kubernetes(relative, content):
