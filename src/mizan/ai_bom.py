@@ -57,6 +57,7 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
 
     manifest = _load_manifest(manifest_path) if manifest_path else {"models": []}
     assigned: dict[str, str] = {}
+    expected_hashes: dict[str, str] = {}
     model_ids = set()
     components = []
     dependencies = []
@@ -80,6 +81,11 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
         if len(set(paths)) != len(paths):
             raise ValueError(f"model {model_id} repeats an asset_path")
         file_refs = []
+        model_hashes = model.get("asset_hashes", {})
+        if not isinstance(model_hashes, dict):
+            raise ValueError(f"model {model_id}.asset_hashes must be an object")
+        if any(path not in paths for path in model_hashes):
+            raise ValueError(f"model {model_id}.asset_hashes contains a path outside asset_paths")
         for asset_path in paths:
             if asset_path not in hashed:
                 raise ValueError(f"model {model_id} references an asset not hashed by this scan: {asset_path!r}")
@@ -87,6 +93,13 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
                 raise ValueError(f"asset assigned to more than one model: {asset_path}")
             assigned[asset_path] = model_id
             asset = hashed[asset_path]
+            expected = model_hashes.get(asset_path)
+            if expected is not None:
+                if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", expected):
+                    raise ValueError(f"model {model_id} has invalid expected SHA-256 for {asset_path}")
+                if expected.lower() != asset["sha256"].lower():
+                    raise ValueError(f"model {model_id} expected SHA-256 mismatch for {asset_path}")
+                expected_hashes[asset_path] = expected.lower()
             file_ref = "mizan:file:" + hashlib.sha256(asset_path.encode("utf-8")).hexdigest()
             file_refs.append(file_ref)
 
@@ -135,6 +148,12 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
             {"name": "mizan:asset:format", "value": str(asset.get("format", "unknown"))},
             {"name": "mizan:asset:provenance-status", "value": "not-collected"},
         ]
+        if path in expected_hashes:
+            props.extend([
+                {"name": "mizan:provenance:expected-sha256", "value": expected_hashes[path]},
+                {"name": "mizan:provenance:expected-sha256-verification",
+                 "value": "matched-operator-supplied-digest-only"},
+            ])
         components.append({
             "type": "file",
             "bom-ref": file_ref,
