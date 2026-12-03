@@ -1,7 +1,6 @@
 """Independent scan/evidence JSON Schema contract tests."""
 import json
 import unittest
-from datetime import datetime, timezone
 from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
