@@ -1,0 +1,104 @@
+"""Tests for CycloneDX 1.6 AI/ML BOM generation and claim boundaries."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from mizan.ai_bom import SCHEMA, build_ai_bom, write_ai_bom
+
+
+class AiBomTests(unittest.TestCase):
+    def setUp(self):
+        self.inventory = {
+            "assets": [
+                {"path": "models/weights.safetensors", "format": "safetensors",
+                 "status": "hashed", "sha256": "a" * 64},
+                {"path": "models/config.onnx", "format": "onnx",
+                 "status": "hashed", "sha256": "b" * 64},
+                {"path": "other/loose.gguf", "format": "gguf",
+                 "status": "hashed", "sha256": "c" * 64},
+                {"path": "skip/link.pt", "format": "pytorch-checkpoint",
+                 "status": "skipped_symlink"},
+            ]
+        }
+        self.temp = tempfile.TemporaryDirectory(prefix="mizan-ai-bom-")
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _manifest(self, models):
+        path = self.root / "models.json"
+        path.write_text(json.dumps({"schema": SCHEMA, "models": models}), encoding="utf-8")
+        return path
+
+    def test_inventory_only_bom_does_not_invent_model_identity(self):
+        bom = build_ai_bom(self.inventory)
+        self.assertEqual(bom["bomFormat"], "CycloneDX")
+        self.assertEqual(bom["specVersion"], "1.6")
+        self.assertFalse(any(c["type"] == "machine-learning-model" for c in bom["components"]))
+        self.assertEqual(len([c for c in bom["components"] if c["type"] == "file"]), 3)
+
+    def test_explicit_model_group_emits_machine_learning_component_and_dependencies(self):
+        manifest = self._manifest([{
+            "id": "demo-model",
+            "name": "Demo model",
+            "version": "rev-123",
+            "source_uri": "https://huggingface.co/example/demo",
+            "revision": "1234567890abcdef",
+            "license": "Apache-2.0",
+            "purl": "pkg:generic/demo-model@rev-123",
+            "asset_paths": ["models/weights.safetensors", "models/config.onnx"],
+        }])
+        bom = build_ai_bom(self.inventory, manifest)
+        model = next(c for c in bom["components"] if c["type"] == "machine-learning-model")
+        props = {p["name"]: p["value"] for p in model["properties"]}
+        self.assertEqual(props["mizan:provenance:status"], "user-supplied-unverified")
+        self.assertEqual(props["mizan:provenance:source-uri:verification"], "not-verified")
+        self.assertEqual(props["mizan:provenance:revision:verification"], "not-verified")
+        self.assertEqual(props["mizan:provenance:claimed-license:verification"], "not-verified")
+        dependency = next(d for d in bom["dependencies"] if d["ref"] == model["bom-ref"])
+        self.assertEqual(len(dependency["dependsOn"]), 2)
+        self.assertEqual(len([c for c in bom["components"] if c["type"] == "file"]), 3)
+
+    def test_manifest_cannot_assign_missing_or_unhashed_assets(self):
+        manifest = self._manifest([{
+            "id": "bad", "name": "Bad", "asset_paths": ["skip/link.pt"],
+        }])
+        with self.assertRaisesRegex(ValueError, "not hashed"):
+            build_ai_bom(self.inventory, manifest)
+
+    def test_duplicate_asset_assignment_is_rejected(self):
+        manifest = self._manifest([
+            {"id": "one", "name": "One", "asset_paths": ["models/weights.safetensors"]},
+            {"id": "two", "name": "Two", "asset_paths": ["models/weights.safetensors"]},
+        ])
+        with self.assertRaisesRegex(ValueError, "more than one model"):
+            build_ai_bom(self.inventory, manifest)
+
+    def test_source_url_must_be_https(self):
+        manifest = self._manifest([{
+            "id": "bad-url", "name": "Bad URL", "source_uri": "http://example.invalid/model",
+            "asset_paths": ["models/weights.safetensors"],
+        }])
+        with self.assertRaisesRegex(ValueError, "HTTPS"):
+            build_ai_bom(self.inventory, manifest)
+
+    def test_purl_must_be_explicit_package_url(self):
+        manifest = self._manifest([{
+            "id": "bad-purl", "name": "Bad PURL", "purl": "huggingface/model",
+            "asset_paths": ["models/weights.safetensors"],
+        }])
+        with self.assertRaisesRegex(ValueError, "pkg:"):
+            build_ai_bom(self.inventory, manifest)
+
+    def test_bom_is_written_as_json(self):
+        target = self.root / "ai-bom.json"
+        bom = write_ai_bom(self.inventory, target)
+        parsed = json.loads(target.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["serialNumber"], bom["serialNumber"])
+        self.assertEqual(parsed["specVersion"], "1.6")
+
+
+if __name__ == "__main__":
+    unittest.main()
