@@ -39,6 +39,69 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
 
+  ai-bom-schema-validation:
+    name: CycloneDX 1.6 AI BOM schema validation
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/ai-model-asset-inventory'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MIZAN
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Checkout pinned CycloneDX 1.6 schema
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: CycloneDX/specification
+          ref: 5fee6af48d43c751dc6a5b31138f06af2b10bac5
+          path: cyclonedx-spec
+          persist-credentials: false
+      - name: Install schema validator
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[ai-provenance]" "jsonschema==4.25.1"
+      - name: Run Ed25519 manifest verification tests
+        run: python -m unittest discover -s tests -p test_ai_bom.py -v
+      - name: Generate and validate representative AI/ML BOM
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from mizan.ai_bom import SCHEMA, build_ai_bom
+
+          inventory = {"assets": [
+              {"path": "weights/model.safetensors", "format": "safetensors",
+               "status": "hashed", "sha256": "a" * 64},
+              {"path": "config/config.onnx", "format": "onnx",
+               "status": "hashed", "sha256": "b" * 64},
+          ]}
+          manifest = {
+              "schema": SCHEMA,
+              "models": [{
+                  "id": "schema-fixture",
+                  "name": "Schema fixture model",
+                  "version": "rev-123",
+                  "source_uri": "https://huggingface.co/example/model",
+                  "revision": "1234567890abcdef",
+                  "license": "Apache-2.0",
+                  "purl": "pkg:generic/example/model@rev-123",
+                  "asset_paths": ["weights/model.safetensors", "config/config.onnx"],
+                  "asset_hashes": {"weights/model.safetensors": "a" * 64},
+              }],
+          }
+          with TemporaryDirectory() as tmp:
+              manifest_path = Path(tmp) / "manifest.json"
+              manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+              bom = build_ai_bom(inventory, manifest_path)
+              schema_path = Path("cyclonedx-spec/schema/bom-1.6.schema.json")
+              schema = json.loads(schema_path.read_text(encoding="utf-8"))
+              import jsonschema
+              jsonschema.validate(instance=bom, schema=schema)
+          print("CycloneDX 1.6 schema validation: PASS")
+          PY
+
   package:
     name: Wheel build & installed-CLI smoke
     runs-on: ubuntu-latest

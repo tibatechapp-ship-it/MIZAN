@@ -1,0 +1,108 @@
+"""Acceptance tests for the offline AI model-asset inventory."""
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+
+from mizan.ai_assets import inventory_ai_assets, run_cli
+
+
+class AiAssetInventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="mizan-ai-assets-")
+        self.root = Path(self.temp.name)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_hashes_supported_weight_files_without_loading_them(self):
+        payload = b"opaque model bytes; never deserialize"
+        target = self.root / "weights" / "model.safetensors"
+        target.parent.mkdir()
+        target.write_bytes(payload)
+        report = inventory_ai_assets(self.root)
+        self.assertEqual(report["scan_state"], "complete")
+        self.assertEqual(report["assets_count"], 1)
+        item = report["assets"][0]
+        self.assertEqual(item["status"], "hashed")
+        self.assertEqual(item["sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(item["provenance_status"], "not-collected")
+        self.assertFalse(report["execution_performed"])
+        self.assertFalse(report["network_accessed"])
+        self.assertFalse(report["file_contents_uploaded"])
+
+    def test_ambiguous_bin_is_not_reported_as_a_model(self):
+        (self.root / "artifact.bin").write_bytes(b"generic")
+        report = inventory_ai_assets(self.root)
+        self.assertEqual(report["assets_count"], 0)
+        self.assertEqual(report["scan_state"], "complete")
+
+    def test_size_limit_is_visible_and_makes_inventory_partial(self):
+        (self.root / "large.gguf").write_bytes(b"123456")
+        report = inventory_ai_assets(self.root, max_file_bytes=5)
+        self.assertEqual(report["scan_state"], "partial")
+        self.assertIn("file_size_limit", report["partial_reasons"])
+        self.assertEqual(report["assets"][0]["status"], "skipped_file_size_limit")
+
+    def test_total_hash_budget_is_visible(self):
+        (self.root / "a.onnx").write_bytes(b"1234")
+        (self.root / "b.pt").write_bytes(b"5678")
+        report = inventory_ai_assets(self.root, max_total_bytes=4)
+        self.assertEqual(report["scan_state"], "partial")
+        self.assertIn("total_hash_budget", report["partial_reasons"])
+        self.assertEqual(report["hashed_count"], 1)
+
+    def test_symlink_is_never_followed(self):
+        target = self.root / "outside.safetensors"
+        target.write_bytes(b"secret bytes")
+        link = self.root / "link.safetensors"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on this platform")
+        report = inventory_ai_assets(self.root)
+        item = next(x for x in report["assets"] if x["path"] == "link.safetensors")
+        self.assertEqual(item["status"], "skipped_symlink")
+
+    def test_output_is_deterministic_and_json_serializable(self):
+        (self.root / "b.pt").write_bytes(b"b")
+        (self.root / "a.gguf").write_bytes(b"a")
+        first = inventory_ai_assets(self.root)
+        second = inventory_ai_assets(self.root)
+        self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
+        self.assertEqual([x["path"] for x in first["assets"]], ["a.gguf", "b.pt"])
+
+    def test_file_count_limit_also_bounds_symlink_records(self):
+        target = self.root / "target"
+        target.write_bytes(b"target")
+        first = self.root / "a.safetensors"
+        second = self.root / "b.gguf"
+        try:
+            first.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on this platform")
+        second.write_bytes(b"weights")
+        report = inventory_ai_assets(self.root, max_files=1)
+        self.assertEqual(report["assets_count"], 1)
+        self.assertEqual(report["assets"][0]["status"], "skipped_symlink")
+        self.assertIn("file_count_limit", report["partial_reasons"])
+
+    def test_trusted_key_requires_manifest_and_bom(self):
+        error = io.StringIO()
+        with redirect_stderr(error):
+            result = run_cli(str(self.root), trusted_key="trusted.pem")
+        self.assertEqual(result, 2)
+        self.assertIn("--trusted-key requires both --manifest and --bom",
+                      error.getvalue())
+
+    def test_invalid_directory_refused(self):
+        with self.assertRaises(ValueError):
+            inventory_ai_assets(self.root / "missing")
+
+
+if __name__ == "__main__":
+    unittest.main()

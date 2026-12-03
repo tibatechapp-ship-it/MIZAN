@@ -83,7 +83,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1172 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1198 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -142,6 +142,17 @@ mizan full-scan . --gate critical,high
 
 # Do the docs still match the code?
 mizan doc-scan . --format text
+
+# Inventory local AI model-weight files without loading them
+mizan ai-assets . --output reports/ai-assets.json
+
+# Export CycloneDX 1.6 AI/ML BOM
+mizan ai-assets . --bom reports/ai-models.cdx.json
+
+# Optional: verify an Ed25519-signed manifest against your pinned public key
+# (install mizan-engine[ai-provenance] first)
+mizan ai-assets . --bom reports/ai-models.cdx.json \
+  --manifest .mizan/ai-models.json --trusted-key /path/to/trusted-key.pem
 ```
 
 ## The gate: honest exit codes
