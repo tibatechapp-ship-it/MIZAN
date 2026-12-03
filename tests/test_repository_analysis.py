@@ -118,5 +118,17 @@ class PythonRepositoryAnalysisTests(unittest.TestCase):
         self.assertTrue(any(item.code == "invalid-source-entry" for item in result.diagnostics))
 
 
+    def test_repository_ids_and_edges_ignore_mapping_insertion_order(self):
+        entries = [
+            ("pkg/__init__.py", ""),
+            ("pkg/zeta.py", "def finish():\n    pass\n"),
+            ("pkg/alpha.py", "def start():\n    finish()\n"),
+            ("app.py", "from pkg.alpha import start\nstart()\n"),
+        ]
+        forward = analyze_python_repository(dict(entries))
+        reverse = analyze_python_repository(dict(reversed(entries)))
+        self.assertEqual(forward, reverse)
+
+
 if __name__ == "__main__":
     unittest.main()
