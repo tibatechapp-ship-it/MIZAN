@@ -1,0 +1,111 @@
+"""Tests for bounded cross-file static reference evidence."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from mizan.cross_file_references import build_cross_file_references
+
+
+class CrossFileReferenceTests(unittest.TestCase):
+    def scan(self, files):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        for name, source in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source, encoding="utf-8")
+        return build_cross_file_references(root)
+
+    def test_resolves_local_module_import(self):
+        result = self.scan({"app.py": "import helpers\n", "helpers.py": "VALUE = 1\n"})
+        self.assertEqual(len(result["module_imports"]), 1)
+        self.assertEqual(result["module_imports"][0]["target_file"], "helpers.py")
+
+    def test_resolves_imported_symbol_and_alias_call(self):
+        result = self.scan({
+            "app.py": "from service import run as execute\nexecute()\n",
+            "service.py": "def run():\n    return 1\n",
+        })
+        self.assertEqual(len(result["symbol_references"]), 1)
+        self.assertEqual(result["symbol_references"][0]["alias"], "execute")
+        self.assertEqual(len(result["call_site_references"]), 1)
+        self.assertEqual(result["call_site_references"][0]["line"], 2)
+
+    def test_resolves_relative_import(self):
+        result = self.scan({
+            "pkg/__init__.py": "",
+            "pkg/api.py": "from . import core\n",
+            "pkg/core.py": "VALUE = 1\n",
+        })
+        self.assertTrue(any(
+            item.get("target_file") == "pkg/core.py"
+            for item in result["module_imports"]
+        ))
+
+    def test_resolves_package_init(self):
+        result = self.scan({
+            "app.py": "import pkg\n",
+            "pkg/__init__.py": "VALUE = 1\n",
+        })
+        self.assertEqual(result["module_imports"][0]["target_file"], "pkg/__init__.py")
+
+    def test_same_named_external_module_is_unresolved(self):
+        result = self.scan({
+            "app.py": "import requests\n",
+            "local/requests.py": "VALUE = 1\n",
+        })
+        self.assertFalse(result["module_imports"])
+        self.assertEqual(result["unresolved_references"][0]["target"], "requests")
+
+    def test_unresolved_symbol_is_explicit(self):
+        result = self.scan({
+            "app.py": "from service import missing\n",
+            "service.py": "def present():\n    pass\n",
+        })
+        self.assertTrue(any(
+            item.get("symbol") == "missing"
+            for item in result["unresolved_references"]
+        ))
+
+    def test_star_import_is_unresolved(self):
+        result = self.scan({
+            "app.py": "from service import *\n",
+            "service.py": "VALUE = 1\n",
+        })
+        self.assertTrue(any(
+            item["kind"] == "star-import"
+            for item in result["unresolved_references"]
+        ))
+
+    def test_import_cycle_is_indexed_without_recursion(self):
+        result = self.scan({
+            "a.py": "import b\n",
+            "b.py": "import a\n",
+        })
+        self.assertEqual(len(result["module_imports"]), 2)
+        self.assertEqual(result["state"], "complete")
+
+    def test_path_outside_root_is_not_resolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            root.mkdir()
+            outside = Path(temp) / "outside.py"
+            outside.write_text("VALUE = 1\n", encoding="utf-8")
+            (root / "app.py").write_text("import outside\n", encoding="utf-8")
+            result = build_cross_file_references(root)
+        self.assertFalse(result["module_imports"])
+        self.assertEqual(result["unresolved_references"][0]["status"], "unresolved")
+
+    def test_dynamic_import_does_not_become_local_static_reference(self):
+        result = self.scan({
+            "app.py": "import importlib\nimportlib.import_module('service')\n",
+            "service.py": "VALUE = 1\n",
+        })
+        self.assertFalse(result["module_imports"])
+        self.assertFalse(result["call_site_references"])
+        self.assertFalse(result["runtime_reachability_claimed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
