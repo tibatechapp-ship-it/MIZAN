@@ -7,6 +7,7 @@ interpreted as runtime-unreachable or safe.
 """
 from __future__ import annotations
 
+import ast
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,34 @@ def _safe_text(value: Any) -> str:
     return redact(str(value))[:512]
 
 
+def _python_literal_dynamic_import_roots(path: Path) -> set[str]:
+    """Return package roots from literal __import__/importlib.import_module calls."""
+    try:
+        tree = ast.parse(
+            path.read_text(encoding="utf-8", errors="replace"),
+            filename=str(path),
+        )
+    except (OSError, SyntaxError, ValueError):
+        return set()
+    roots = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        function = node.func
+        supported = (
+            isinstance(function, ast.Name) and function.id == "__import__"
+        ) or (
+            isinstance(function, ast.Attribute)
+            and function.attr == "import_module"
+            and isinstance(function.value, ast.Name)
+            and function.value.id == "importlib"
+        )
+        argument = node.args[0]
+        if supported and isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+            roots.add(argument.value.split(".")[0].replace("-", "").replace("_", "").lower())
+    return roots
+
+
 def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tuple[str, dict]]:
     """Collect import roots per repository-relative source file."""
     collected = []
@@ -56,6 +85,7 @@ def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tup
             suffix = path.suffix.lower()
             if suffix == ".py":
                 names = _python_import_roots(path)
+                dynamic_names = _python_literal_dynamic_import_roots(path)
                 family = "python"
             elif suffix in _JS_EXT:
                 names = _js_import_names(
@@ -79,13 +109,16 @@ def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tup
                 family = "php"
             else:
                 continue
+            if suffix != ".py":
+                dynamic_names = set()
         except (OSError, ValueError):
             continue
         per_file = {
             "python": set(), "npm": set(), "go": set(),
-            "rust": set(), "php": set(),
+            "rust": set(), "php": set(), "python_dynamic": set(),
         }
         per_file[family] = names
+        per_file["python_dynamic"] = dynamic_names
         collected.append((relative, per_file))
     return collected
 
@@ -138,6 +171,7 @@ def build_dependency_reachability(
         ecosystem = str(first.get("ecosystem", "")).strip()
         ecosystems_supported = ecosystem_key in _SUPPORTED_ECOSYSTEMS
         matched_files = []
+        dynamic_matched_files = []
         checks_exhausted = False
         if ecosystems_supported and source_files:
             canonical_ecosystem = _CANONICAL_ECOSYSTEMS[ecosystem_key]
@@ -150,6 +184,13 @@ def build_dependency_reachability(
                 reference_checks += 1
                 if _was_imported(canonical_ecosystem, name, file_import):
                     matched_files.append(path)
+                if ecosystem_key == "pypi":
+                    dynamic_imports = {
+                        "python": file_import["python_dynamic"],
+                        "npm": set(), "go": set(), "rust": set(), "php": set(),
+                    }
+                    if _was_imported(canonical_ecosystem, name, dynamic_imports):
+                        dynamic_matched_files.append(path)
         imported = bool(matched_files)
         if not ecosystems_supported or not source_files:
             import_status = "not-evaluable"
@@ -189,6 +230,20 @@ def build_dependency_reachability(
             "matched_source_files_count": len(matched_files),
             "matched_source_files_truncated": (
                 len(matched_files) > MAX_MATCHED_SOURCE_FILES
+            ),
+            "dynamic_import_status": (
+                "literal-dynamic-import-referenced" if dynamic_matched_files
+                else "not-observed" if ecosystems_supported and source_files
+                and not checks_exhausted and not source_files_truncated
+                else "not-evaluable"
+            ),
+            "matched_dynamic_source_files": [
+                _safe_text(path)
+                for path in dynamic_matched_files[:MAX_MATCHED_SOURCE_FILES]
+            ],
+            "matched_dynamic_source_files_count": len(dynamic_matched_files),
+            "matched_dynamic_source_files_truncated": (
+                len(dynamic_matched_files) > MAX_MATCHED_SOURCE_FILES
             ),
             "inventory_records": len(entries),
         })
