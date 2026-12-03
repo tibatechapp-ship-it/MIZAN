@@ -23,6 +23,25 @@ class DependencyReachabilityTests(unittest.TestCase):
         self.assertEqual(item["import_status"], "import-referenced")
         self.assertFalse(result["runtime_reachability_claimed"])
 
+    def test_import_match_is_attributed_to_exact_source_file(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "api.py").write_text("import requests\\n", encoding="utf-8")
+            (root / "worker.py").write_text("print('worker')\\n", encoding="utf-8")
+            (root / "nested").mkdir()
+            (root / "nested" / "other.py").write_text(
+                "import flask\\n", encoding="utf-8"
+            )
+            result = build_dependency_reachability([
+                {"name": "requests", "ecosystem": "PyPI",
+                 "source": "requirements.txt", "version": "2.32.0",
+                 "version_source": "manifest-pin"},
+            ], root)
+        item = result["items"][0]
+        self.assertEqual(item["matched_source_files"], ["api.py"])
+        self.assertEqual(item["matched_source_files_count"], 1)
+        self.assertFalse(item["matched_source_files_truncated"])
+
     def test_no_import_match_is_not_runtime_unreachable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
