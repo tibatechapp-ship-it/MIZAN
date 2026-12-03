@@ -178,31 +178,62 @@ def build_security_graph(
         )
         add_edge(source_node, target_node, "imports-module")
 
-    for collection, edge_kind in (
-        ("symbol_references", "references-symbol"),
-        ("call_site_references", "calls-symbol"),
-    ):
-        for row in references.get(collection, []):
-            if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
-                continue
-            source_module = row.get("source_module")
-            target_module = row.get("target_module")
-            symbol = row.get("symbol")
-            source_path = _safe_repo_path(row.get("source_file"))
-            target_path = _safe_repo_path(row.get("target_file"))
-            if not all(isinstance(value, str) and value for value in (
-                source_module, target_module, symbol, source_path, target_path
-            )):
-                continue
-            source_node = add_node(
-                "module", source_module, module_name=source_module, file=source_path
-            )
-            symbol_identity = f"{target_module}|{symbol}"
-            symbol_node = add_node(
-                "symbol", symbol_identity, module_name=target_module,
-                symbol=symbol, file=target_path,
-            )
-            add_edge(source_node, symbol_node, edge_kind)
+    for row in references.get("symbol_references", []):
+        if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
+            continue
+        source_module = row.get("source_module")
+        target_module = row.get("target_module")
+        symbol = row.get("symbol")
+        source_path = _safe_repo_path(row.get("source_file"))
+        target_path = _safe_repo_path(row.get("target_file"))
+        if not all(isinstance(value, str) and value for value in (
+            source_module, target_module, symbol, source_path, target_path
+        )):
+            continue
+        source_node = add_node(
+            "module", source_module, module_name=source_module, file=source_path
+        )
+        symbol_node = add_node(
+            "symbol", f"{target_module}|{symbol}", module_name=target_module,
+            symbol=symbol, file=target_path,
+        )
+        add_edge(source_node, symbol_node, "references-symbol")
+
+    for row in references.get("call_site_references", []):
+        if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
+            continue
+        source_module = row.get("source_module")
+        target_module = row.get("target_module")
+        symbol = row.get("symbol")
+        source_path = _safe_repo_path(row.get("source_file"))
+        target_path = _safe_repo_path(row.get("target_file"))
+        line = row.get("line")
+        column = row.get("column")
+        call_form = row.get("call_form")
+        resolution_kind = row.get("resolution_kind")
+        if (
+            not all(isinstance(value, str) and value for value in (
+                source_module, target_module, symbol, source_path, target_path,
+                call_form, resolution_kind,
+            ))
+            or not isinstance(line, int) or isinstance(line, bool) or line < 1
+            or not isinstance(column, int) or isinstance(column, bool) or column < 0
+        ):
+            continue
+        source_node = add_node(
+            "module", source_module, module_name=source_module, file=source_path
+        )
+        call_identity = f"{source_path}|{line}|{column}|{target_module}|{symbol}"
+        call_node = add_node(
+            "call-site", call_identity, file=source_path, line=line,
+            column=column, call_form=call_form, resolution_kind=resolution_kind,
+        )
+        symbol_node = add_node(
+            "symbol", f"{target_module}|{symbol}", module_name=target_module,
+            symbol=symbol, file=target_path,
+        )
+        add_edge(source_node, call_node, "contains-call-site")
+        add_edge(call_node, symbol_node, "calls-symbol")
 
     return {
         "schema": "mizan.security-graph.v1",
