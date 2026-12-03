@@ -18,10 +18,10 @@ class ContainerScannerTests(unittest.TestCase):
     def test_dockerfile_flags_explicit_risky_build_instructions(self):
         result = self._scan({
             "Dockerfile": (
-                "FROM ubuntu:latest\\n"
-                "USER root\\n"
-                "ADD https://example.invalid/tool.sh /tmp/tool.sh\\n"
-                "RUN curl -fsSL https://example.invalid/install.sh | sh\\n"
+                "FROM ubuntu:latest\n"
+                "USER root\n"
+                "ADD https://example.invalid/tool.sh /tmp/tool.sh\n"
+                "RUN curl -fsSL https://example.invalid/install.sh | sh\n"
             )
         })
         rules = {item["rule"] for item in result["findings"]}
@@ -35,12 +35,12 @@ class ContainerScannerTests(unittest.TestCase):
     def test_dockerfile_does_not_flag_stage_alias_digest_or_scratch(self):
         result = self._scan({
             "Dockerfile": (
-                "FROM python:3.12-slim AS builder\\n"
-                "RUN python -m compileall .\\n"
-                "FROM builder AS final\\n"
-                "FROM scratch\\n"
-                "FROM registry.example:5000/app:1.2\\n"
-                "FROM example/app@sha256:abcdef\\n"
+                "FROM python:3.12-slim AS builder\n"
+                "RUN python -m compileall .\n"
+                "FROM builder AS final\n"
+                "FROM scratch\n"
+                "FROM registry.example:5000/app:1.2\n"
+                "FROM example/app@sha256:abcdef\n"
             )
         })
         self.assertNotIn(
@@ -51,17 +51,17 @@ class ContainerScannerTests(unittest.TestCase):
     def test_compose_flags_privilege_host_network_socket_and_capabilities(self):
         result = self._scan({
             "compose.yaml": (
-                "services:\\n"
-                "  app:\\n"
-                "    privileged: true\\n"
-                "    network_mode: host\\n"
-                "    user: root\\n"
-                "    cap_add:\\n"
-                "      - SYS_ADMIN\\n"
-                "    security_opt:\\n"
-                "      - seccomp:unconfined\\n"
-                "    volumes:\\n"
-                "      - /var/run/docker.sock:/var/run/docker.sock\\n"
+                "services:\n"
+                "  app:\n"
+                "    privileged: true\n"
+                "    network_mode: host\n"
+                "    user: root\n"
+                "    cap_add:\n"
+                "      - SYS_ADMIN\n"
+                "    security_opt:\n"
+                "      - seccomp:unconfined\n"
+                "    volumes:\n"
+                "      - /var/run/docker.sock:/var/run/docker.sock\n"
             )
         })
         rules = {item["rule"] for item in result["findings"]}
@@ -77,13 +77,13 @@ class ContainerScannerTests(unittest.TestCase):
     def test_compose_safe_service_has_no_findings(self):
         result = self._scan({
             "compose.yaml": (
-                "services:\\n"
-                "  app:\\n"
-                "    image: example/app:1.2\\n"
-                "    user: '10001:10001'\\n"
-                "    read_only: true\\n"
-                "    cap_drop:\\n"
-                "      - ALL\\n"
+                "services:\n"
+                "  app:\n"
+                "    image: example/app:1.2\n"
+                "    user: '10001:10001'\n"
+                "    read_only: true\n"
+                "    cap_drop:\n"
+                "      - ALL\n"
             )
         })
         self.assertEqual(result["findings"], [])
@@ -96,7 +96,7 @@ class ContainerScannerTests(unittest.TestCase):
         self.assertIn("error", result)
 
     def test_scanner_is_read_only_and_reports_its_scope(self):
-        result = self._scan({"Dockerfile": "FROM alpine:3.20\\n"})
+        result = self._scan({"Dockerfile": "FROM alpine:3.20\n"})
         self.assertEqual(result["files_scanned"], 1)
         self.assertEqual(result["mode"], "read-only")
         self.assertFalse(result["execution_performed"])
