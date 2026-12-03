@@ -195,6 +195,26 @@ def _module_rebound_names(tree: ast.AST) -> set[str]:
     return names
 
 
+def _module_assigned_names(tree: ast.AST) -> set[str]:
+    """Return module-level names rebound by statements other than definitions.
+
+    Top-level class definitions are valid local inheritance targets; assignments
+    or imports that subsequently replace those names are not.
+    """
+    names = set()
+    for statement in getattr(tree, "body", []):
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(statement, ast.Import):
+            names.update(alias.asname or alias.name.split(".")[0] for alias in statement.names)
+        elif isinstance(statement, ast.ImportFrom):
+            names.update(alias.asname or alias.name for alias in statement.names if alias.name != "*")
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                names.add(node.id)
+    return names
+
+
 def _id(kind: str, *parts: str) -> str:
     return hashlib.sha256((kind + "|" + "|".join(parts)).encode()).hexdigest()[:20]
 
@@ -507,6 +527,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             for child in ast.iter_child_nodes(parent)
         }
         module_rebound = _module_rebound_names(tree)
+        module_assigned = _module_assigned_names(tree)
         function_bindings = {}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
@@ -616,7 +637,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     base_expr = owner.bases[0]
                     if isinstance(base_expr, ast.Name):
                         base_name = base_expr.id
-                        if base_name in module_rebound:
+                        if base_name in module_assigned:
                             continue
                         if base_name in class_definitions.get(module, {}):
                             target_module = module
