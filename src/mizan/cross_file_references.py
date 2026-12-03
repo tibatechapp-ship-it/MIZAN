@@ -615,7 +615,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     # Support a single, statically named direct base only.
                     # Multiple inheritance and unresolved/external bases remain
                     # unresolved rather than guessing Python's runtime MRO.
-                    if len(owner.bases) != 1 or not isinstance(owner.bases[0], ast.Name):
+                    if len(owner.bases) != 1:
                         continue
                     base_expr = owner.bases[0]
                     if isinstance(base_expr, ast.Name):
