@@ -1,0 +1,116 @@
+"""MAGED meta-scanner contract tests."""
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
+
+
+def _complete_report():
+    report = {
+        "version": "test-version",
+        "execution": {"jobs": 2, "wall_seconds": 0.1},
+        "scanners_failed": [],
+    }
+    for name in REQUIRED_SECTIONS:
+        report[name] = {
+            "engine": f"engine-{name}",
+            "findings_count": 0,
+            "findings": [],
+            "mode": "read-only",
+            "execution_performed": False,
+        }
+    return report
+
+
+class MagedTests(unittest.TestCase):
+    def test_complete_empty_scan_is_complete_clean(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository",
+                       return_value=_complete_report()):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["engine"], "MAGED")
+        self.assertEqual(result["scan_state"], "complete-clean")
+        self.assertTrue(result["coverage"]["complete"])
+        self.assertEqual(result["summary"]["findings_unique"], 0)
+        self.assertFalse(result["execution_performed"])
+
+    def test_duplicate_shared_snapshot_finding_is_grouped_with_provenance(self):
+        report = _complete_report()
+        finding = {
+            "rule": "hardcoded-secret-candidate",
+            "severity": "high",
+            "file": "src/app.py",
+            "line": 12,
+            "message": "Possible hardcoded credential. Manual verification required.",
+        }
+        report["analysis"]["findings"] = [finding]
+        report["analysis"]["findings_count"] = 1
+        report["scanner"]["findings"] = [finding]
+        report["scanner"]["findings_count"] = 1
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "src").mkdir()
+            (Path(temp) / "src" / "app.py").write_text(
+                "\n" * 11 + "TOKEN = 'placeholder'\n", encoding="utf-8"
+            )
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["summary"]["findings_unique"], 1)
+        group = result["findings"][0]
+        self.assertEqual(group["severity"], "high")
+        self.assertEqual(set(group["scanner_sources"]), {"analysis", "scanner"})
+        self.assertEqual(len(group["occurrences"]), 2)
+        self.assertEqual(result["scan_state"], "complete-with-findings")
+
+    def test_failed_scanner_forces_incomplete_even_when_no_findings(self):
+        report = _complete_report()
+        report["scanners_failed"] = ["iac"]
+        report["iac"]["error"] = "invalid template"
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertFalse(result["coverage"]["complete"])
+        self.assertIn("iac", result["coverage"]["incomplete_sources"])
+
+    def test_missing_required_scanner_forces_incomplete(self):
+        report = _complete_report()
+        del report["iac"]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertIn("missing-scanner:iac",
+                      result["coverage"]["incomplete_sources"])
+
+    def test_invalid_jobs_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                run_maged_scan(temp, jobs=0)
+
+    def test_invalid_directory_is_rejected_before_scanning(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaises(ValueError):
+                run_maged_scan(Path(temp) / "missing")
+
+    def test_output_does_not_copy_arbitrary_finding_fields(self):
+        report = _complete_report()
+        report["analysis"]["findings"] = [{
+            "rule": "example",
+            "severity": "medium",
+            "file": "a.py",
+            "line": 1,
+            "message": "review this",
+            "source_snippet": "PRIVATE_SENTINEL",
+            "secret_value": "PRIVATE_SENTINEL",
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        rendered = str(result)
+        self.assertNotIn("PRIVATE_SENTINEL", rendered)
+
+
+if __name__ == "__main__":
+    unittest.main()
