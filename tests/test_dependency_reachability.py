@@ -65,6 +65,7 @@ class DependencyReachabilityTests(unittest.TestCase):
             "literal-dynamic-import-referenced",
         )
         self.assertEqual(item["matched_dynamic_source_files"], ["dynamic.py"])
+        self.assertEqual(result["counts"]["dynamic_import_referenced"], 1)
 
     def test_no_import_match_is_not_runtime_unreachable(self):
         with tempfile.TemporaryDirectory() as temp:
