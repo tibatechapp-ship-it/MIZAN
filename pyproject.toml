@@ -40,3 +40,7 @@ norecursedirs = ["fixtures", ".*", "build", "dist", "node_modules", "venv"]
 # its own dependencies. Originally pinned to requests==2.0.0 (13 vulns);
 # MIZAN detected and upgraded to 2.33.0 via `mizan fix --apply`.
 self-test = ["requests==2.34.2"]
+
+# Optional offline Ed25519 verification for operator-trusted AI model manifests.
+# Kept out of the default install to preserve the lightweight scanner footprint.
+ai-provenance = ["cryptography==51.0.0"]
