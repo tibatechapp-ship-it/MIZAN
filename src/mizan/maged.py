@@ -446,6 +446,12 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
 
     raw = full_scan_repository(str(root), jobs=jobs)
     incomplete_sources = list(_collect_incomplete_sources(raw))
+    analysis_result = raw.get("analysis")
+    if isinstance(analysis_result, dict) and any(
+        isinstance(item, dict) and item.get("rule") == "file-read-error"
+        for item in analysis_result.get("findings", [])
+    ):
+        incomplete_sources.append("source-read-errors")
     missing_sections = [
         name for name in REQUIRED_SECTIONS
         if not isinstance(raw.get(name), dict)
