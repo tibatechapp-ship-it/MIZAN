@@ -184,6 +184,7 @@ def build_security_graph(
         source_module = row.get("source_module")
         target_module = row.get("target_module")
         symbol = row.get("symbol")
+        target_class = row.get("target_class")
         source_path = _safe_repo_path(row.get("source_file"))
         target_path = _safe_repo_path(row.get("target_file"))
         if not all(isinstance(value, str) and value for value in (
@@ -245,7 +246,10 @@ def build_security_graph(
                 symbol=caller_function, file=source_path,
                 definition_line=caller_definition_line, scope="caller",
             )
-        call_identity = f"{source_path}|{line}|{column}|{target_module}|{symbol}"
+        target_symbol = (
+            f"{target_class}.{symbol}" if isinstance(target_class, str) else symbol
+        )
+        call_identity = f"{source_path}|{line}|{column}|{target_module}|{target_symbol}"
         call_node = add_node(
             "call-site", call_identity, file=source_path, line=line,
             column=column, call_form=call_form, resolution_kind=resolution_kind,
@@ -253,8 +257,8 @@ def build_security_graph(
             caller_definition_line=caller_definition_line,
         )
         target_node = add_node(
-            "function", f"{target_module}|{symbol}", module_name=target_module,
-            symbol=symbol, file=target_path,
+            "function", f"{target_module}|{target_symbol}", module_name=target_module,
+            symbol=target_symbol, file=target_path,
             definition_line=target_definition_line, scope="top-level",
         )
         add_edge(source_node, call_node, "contains-call-site")
