@@ -303,5 +303,52 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertIsNone(edge.callee_symbol_id)
 
 
+    def test_finally_rebinding_remains_conservative_after_try(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "try:\n    pass\n"
+            "finally:\n    target = 7\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_break_path_does_not_restore_pre_loop_callable(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "for item in values:\n"
+            "    target = item\n"
+            "    break\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_continue_path_does_not_restore_pre_loop_callable(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "for item in values:\n"
+            "    target = item\n"
+            "    continue\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_multiple_deferred_global_writers_keep_module_binding_uncertain(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "def first_writer():\n    global target\n    target = 1\n"
+            "def second_writer():\n    global target\n    target = 2\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+
 if __name__ == "__main__":
     unittest.main()
