@@ -85,6 +85,14 @@ def _defined_symbols(tree: ast.AST) -> set[str]:
     return names
 
 
+def _defined_functions(tree: ast.AST) -> set[str]:
+    """Return only top-level callable definitions; do not treat constants as calls."""
+    return {
+        node.name for node in getattr(tree, "body", [])
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
 def _id(kind: str, *parts: str) -> str:
     return hashlib.sha256((kind + "|" + "|".join(parts)).encode()).hexdigest()[:20]
 
@@ -147,6 +155,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     module_refs = []
     symbol_refs = []
     call_refs = []
+    functions = {name: _defined_functions(tree) for name, tree in trees.items()}
     unresolved = []
     refs_truncated = False
 
@@ -180,7 +189,15 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                             "line": node.lineno, "status": "resolved-in-repo",
                         })
                         bound = alias.asname or alias.name.split(".")[0]
-                        aliases[bound] = (resolved_target, None)
+                        bound_target = resolved_target
+                        if not alias.asname and "." in alias.name:
+                            top_level_path = _module_path(root_path, alias.name.split(".")[0])
+                            bound_target = (
+                                _module_name(root_path, top_level_path)
+                                if top_level_path else None
+                            )
+                        if bound_target in trees:
+                            aliases[bound] = (bound_target, None)
                     else:
                         emit(unresolved, {
                             "kind": "module-import-reference", "source_module": module,
@@ -247,21 +264,43 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             if not isinstance(node, ast.Call):
                 continue
             func = node.func
-            bound = func.id if isinstance(func, ast.Name) else (
-                func.value.id if isinstance(func, ast.Attribute)
-                and isinstance(func.value, ast.Name) else None
-            )
+            bound = None
+            symbol = None
+            call_form = None
+            resolution_kind = None
+            if isinstance(func, ast.Name):
+                bound = func.id
+                call_form = "direct-imported-symbol"
+                resolution_kind = "imported-symbol"
+            elif (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+            ):
+                bound = func.value.id
+                symbol = func.attr
+                call_form = "module-qualified-symbol"
+                resolution_kind = "module-qualified-symbol"
             if not bound or bound not in aliases:
                 continue
-            target_module, symbol = aliases[bound]
-            if not symbol:
+            target_module, imported_symbol = aliases[bound]
+            if imported_symbol:
+                if symbol is not None:
+                    continue
+                symbol = imported_symbol
+                resolution_kind = "imported-symbol"
+            if not symbol or symbol not in functions.get(target_module, set()):
                 continue
             emit(call_refs, {
-                "id": _id("call", module, str(node.lineno), target_module, symbol),
+                "id": _id(
+                    "call", module, str(node.lineno), str(node.col_offset),
+                    target_module, symbol, call_form or "",
+                ),
                 "kind": "call-site-reference", "source_module": module,
                 "source_file": source_file, "target_module": target_module,
                 "target_file": modules[target_module].relative_to(root_path).as_posix(),
                 "symbol": symbol, "line": node.lineno,
+                "column": node.col_offset, "call_form": call_form,
+                "resolution_kind": resolution_kind,
                 "status": "resolved-in-repo",
             })
 
@@ -291,6 +330,8 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             "Exact static Python import and symbol evidence only. Unresolved "
             "imports, star imports, external modules, dynamic loading, reflection, "
             "and runtime execution are not resolved. Call-site references apply "
-            "only to directly imported local symbols."
+            "only to imported top-level Python functions and one-level module-qualified "
+            "function calls. Attribute chains, methods, dynamic dispatch, and "
+            "lexically ambiguous bindings remain unresolved."
         ),
     }
