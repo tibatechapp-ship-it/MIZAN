@@ -46,7 +46,7 @@ The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`
 - `summary`: unique finding count and counts by severity.
 - `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths, exact dependency ecosystem/package identity, or exact vulnerability identifiers.
 - `conflicts`: same-fingerprint severity disagreements with the original scanner sources preserved; MAGED requires review and never chooses a winning severity.
-- `flow_paths`: static Python source-to-sink evidence paths only when the analyzer supplies source lines and a matching sink line; these do not claim runtime exploitability.
+- `flow_paths`: static Python source-to-sink evidence paths only when the analyzer supplies source lines and a matching sink line; these do not claim runtime exploitability. Paths are accepted only from the MIZAN AST Analyzer, after verifying the repository-relative `.py` file exists, source/sink line bounds are consistent, and the path stays inside the scanned root. Emission is capped at 2,000; `flow_paths_truncated` exposes any cap hit.
 - `interpretation`: explicit evidence and scope limitations.
 
 ## Evidence rules
