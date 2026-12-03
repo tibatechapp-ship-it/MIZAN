@@ -410,6 +410,8 @@ def main(argv=None):
     ai_assets_cmd.add_argument("--bom", default=None, help="write a CycloneDX 1.6 AI/ML BOM")
     ai_assets_cmd.add_argument("--manifest", default=None,
                                help="operator-supplied model grouping/provenance claims JSON")
+    ai_assets_cmd.add_argument("--trusted-key", default=None,
+                               help="operator-pinned PEM Ed25519 public key for offline manifest verification")
 
     risk_cmd = commands.add_parser(
         "risk-scan",
@@ -1058,7 +1060,8 @@ def main(argv=None):
         elif args.command == "ai-assets":
             from .ai_assets import run_cli
             return run_cli(args.path, out=args.output,
-                           bom_out=args.bom, manifest=args.manifest)
+                           bom_out=args.bom, manifest=args.manifest,
+                           trusted_key=args.trusted_key)
 
         elif args.command == "risk-scan":
             result = scan_change_risk(args.path)
