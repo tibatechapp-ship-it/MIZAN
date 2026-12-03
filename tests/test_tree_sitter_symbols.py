@@ -26,7 +26,9 @@ class TreeSitterSymbolTests(unittest.TestCase):
             "const token = 1; let count = 0; var legacy = true;",
             adapter=self.javascript,
         )
-        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.status, "parsed")
+        self.assertTrue(result.syntax_complete)
+        self.assertFalse(result.complete)
         self.assertTrue({("token", "const"), ("count", "let"), ("legacy", "var")}
                         <= self._symbols(result))
 
@@ -82,7 +84,7 @@ class TreeSitterSymbolTests(unittest.TestCase):
             "interface User { id: string } type UserId = string; enum State { Ready }",
             adapter=self.typescript,
         )
-        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.status, "parsed")
         self.assertTrue({("User", "interface"), ("UserId", "type"), ("State", "enum")}
                         <= self._symbols(result))
 

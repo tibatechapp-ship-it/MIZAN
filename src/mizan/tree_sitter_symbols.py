@@ -25,7 +25,13 @@ class TreeSitterSymbolAnalysisResult:
 
     @property
     def complete(self) -> bool:
-        return self.status == "complete" and not self.diagnostics
+        # The current inventory intentionally covers only a conservative
+        # declaration subset; it must never claim semantic completeness.
+        return False
+
+    @property
+    def syntax_complete(self) -> bool:
+        return self.status == "parsed" and not self.diagnostics
 
 
 def _span(node: Any) -> SourceSpan | None:
@@ -344,7 +350,7 @@ class _Collector:
             for key in self.symbol_order
         )
         return TreeSitterSymbolAnalysisResult(
-            status="complete" if parse_result.status == "parsed" else "partial",
+            status="parsed" if parse_result.status == "parsed" else "partial",
             language=parse_result.language,
             source_sha256=parse_result.source_sha256,
             scopes=scopes,
