@@ -1122,7 +1122,16 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     )
                     break
 
-            for arg in node.args:
+            # subprocess APIs accept their first parameter as
+            # args= as well as positionally. Do not inspect unrelated
+            # keywords such as cwd/env: they are not command text.
+            process_args = list(node.args[:1])
+            if not process_args:
+                process_args = [
+                    keyword.value for keyword in node.keywords
+                    if keyword.arg == "args"
+                ]
+            for arg in process_args:
                 if _taint.expr_tainted(arg, self.llm_tainted,
                                        _taint.is_llm_output_source):
                     self.add(
@@ -1248,12 +1257,19 @@ class PythonSecurityVisitor(ast.NodeVisitor):
 
         # LLM output passed directly as SQL is a distinct taint source;
         # interpolation cases remain covered by the structural SQL rule.
+        llm_sql_arg = node.args[0] if node.args else next(
+            (
+                keyword.value for keyword in node.keywords
+                if keyword.arg in {"operation", "query", "sql", "statement"}
+            ),
+            None,
+        )
         if (
             name in {"execute", "executemany", "executescript"}
             and isinstance(node.func, ast.Attribute)
-            and node.args
+            and llm_sql_arg is not None
             and not injectable
-            and _taint.expr_tainted(node.args[0], self.llm_tainted,
+            and _taint.expr_tainted(llm_sql_arg, self.llm_tainted,
                                     _taint.is_llm_output_source)
         ):
             self.add(
