@@ -122,6 +122,26 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertTrue(result["call_chains_truncated"])
         self.assertEqual(result["call_chains"], [])
 
+    def test_resolves_method_qualified_by_exact_imported_class(self):
+        result = self.scan({
+            "app.py": (
+                "from service import Worker as W\\n"
+                "def handler():\\n"
+                "    W.run()\\n"
+            ),
+            "service.py": (
+                "class Worker:\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+            ),
+        })
+        self.assertEqual(len(result["call_site_references"]), 1)
+        call = result["call_site_references"][0]
+        self.assertEqual(call["target_class"], "Worker")
+        self.assertEqual(call["symbol"], "run")
+        self.assertEqual(call["resolution_kind"], "imported-class-method")
+        self.assertEqual(call["target_definition_line"], 2)
+
     def test_function_parameter_shadowing_blocks_call_resolution(self):
         result = self.scan({
             "app.py": (
