@@ -1,8 +1,8 @@
 """Narrow Android manifest checks with explicit, auditable scope.
 
-Only explicit exported=true declarations are considered. Components whose
-export status is implicit are intentionally not guessed because the default
-depends on targetSdkVersion and platform rules.
+The scanner checks explicit debuggable, cleartext, backup, and exported
+component settings. It does not infer omitted defaults or claim runtime
+exploitability; every finding is a review candidate.
 """
 from __future__ import annotations
 
