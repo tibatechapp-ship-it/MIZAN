@@ -47,6 +47,35 @@ def _scan():
     }
 
 
+def _finding():
+    return {
+        "schema": "mizan.finding.v1",
+        "finding_id": "finding-abcdef012345",
+        "fingerprint": "0123456789abcdef0123456789abcdef",
+        "rule_id": "request-to-sql",
+        "severity": "high",
+        "status": "candidate",
+        "description": "Candidate SQL sink finding.",
+        "scanner_sources": ["analysis"],
+        "evidence_ids": ["evidence-abcdef012345"],
+        "limitations": ["Static evidence only."],
+    }
+
+
+def _bundle(evidence=None):
+    evidence = evidence or _evidence()
+    finding = _finding()
+    scan = _scan()
+    scan["finding_ids"] = [finding["finding_id"]]
+    scan["evidence_ids"] = [evidence["evidence_id"]]
+    return {
+        "schema": "mizan.scan-evidence-bundle.v1",
+        "scan": scan,
+        "findings": [finding],
+        "evidence": [evidence],
+    }
+
+
 def _evidence():
     return {
         "schema": "mizan.evidence.v1",
@@ -73,9 +102,9 @@ def _evidence():
         },
         "collected_at": "2026-12-03T12:00:01Z",
         "validation": {
-            "state": "partially-validated",
-            "method": "AST source/sink consistency checks",
-            "checked_at": "2026-12-03T12:00:01Z"
+            "state": "unvalidated",
+            "method": "No independent source recheck",
+            "checked_at": None
         },
         "limitations": ["No runtime execution or exploitability is established."],
         "redaction": {"state": "not-required", "policy": "mizan-report-redaction-v1"}
@@ -126,10 +155,7 @@ class ScanEvidenceContractTests(unittest.TestCase):
         value = _evidence()
         value["locator"]["line_start"] = 20
         value["locator"]["line_end"] = 10
-        bundle = {
-            "schema": "mizan.scan-evidence-bundle.v1",
-            "scan": _scan(), "findings": [], "evidence": [value],
-        }
+        bundle = _bundle(value)
         with self.assertRaisesRegex(ValueError, "line_end"):
             validate_scan_evidence_contracts(bundle)
 
@@ -238,6 +264,10 @@ class ScanEvidenceContractTests(unittest.TestCase):
             },
             "findings": [{
                 "id": "group-12345678",
+                "fingerprint": "0123456789abcdef0123456789abcdef",
+                "rule": "unsafe-path", "severity": "high",
+                "message": "Unsafe path is never exported.",
+                "scanner_sources": ["analysis"],
                 "occurrences": [{
                     "section": "analysis", "engine": "AST", "rule": "unsafe-path",
                     "file": "../../outside.py", "line": 4,
@@ -248,6 +278,18 @@ class ScanEvidenceContractTests(unittest.TestCase):
         bundle = build_scan_evidence_contracts(report)
         self.assertIsNone(bundle["evidence"][0]["locator"]["path"])
         validate_scan_evidence_contracts(bundle)
+
+    def test_bundle_rejects_orphaned_evidence_reference(self):
+        bundle = _bundle()
+        bundle["evidence"][0]["finding_id"] = "other-finding-abcdef"
+        with self.assertRaisesRegex(ValueError, "unknown finding ID"):
+            validate_scan_evidence_contracts(bundle)
+
+    def test_bundle_rejects_scan_reference_mismatch(self):
+        bundle = _bundle()
+        bundle["scan"]["finding_ids"] = []
+        with self.assertRaisesRegex(ValueError, "finding_ids"):
+            validate_scan_evidence_contracts(bundle)
 
     def test_evidence_schema_contains_no_unbounded_free_form_payload(self):
         schema = json.loads((SCHEMAS / "evidence.v1.json").read_text(encoding="utf-8"))
