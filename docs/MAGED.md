@@ -223,7 +223,10 @@ The cross-file index now recognizes self.method() and cls.method() only
 inside a method directly nested in a top-level class, and only when the
 receiver is the exact first positional parameter (self or cls) and is
 not rebound in that method. The caller class/method, receiver form, and
-target definition are retained in each call-site record.
+target definition are retained in each call-site record. A self receiver is
+rejected on an explicit staticmethod or classmethod; a cls receiver requires
+an explicit classmethod decorator. Decorator aliases and computed decorators
+remain unresolved.
 
 For inherited methods, resolution is limited to one explicit, statically
 named base class. The base must resolve either to a class defined in the same
