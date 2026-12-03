@@ -63,6 +63,45 @@ jobs:
           python scripts/tree_sitter_spike.py . --max-files 2000 --output tree-sitter-report.json
           cat tree-sitter-report.json
 
+  tree-sitter-external-corpus:
+    name: Tree-sitter frozen external JS/TS corpus
+    if: github.event_name == 'pull_request' && github.head_ref == 'experiment/tree-sitter-js-ts-spike'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout MIZAN
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.15"
+      - name: Install pinned parser and grammars
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install "tree-sitter==0.27.0" "tree-sitter-javascript==0.25.0" "tree-sitter-typescript==0.23.2"
+      - name: Fetch frozen public repositories by immutable commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          fetch_repo() {
+            local name="$1" url="$2" sha="$3"
+            mkdir -p "external-corpus/$name"
+            git -C "external-corpus/$name" init -q
+            git -C "external-corpus/$name" remote add origin "$url"
+            git -C "external-corpus/$name" fetch --quiet --depth 1 origin "$sha"
+            git -C "external-corpus/$name" checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "external-corpus/$name" rev-parse HEAD)" = "$sha"
+          }
+          fetch_repo express https://github.com/expressjs/express.git 43fca52d28a422c8be48fd489cbd4f2d6152bab6
+          fetch_repo hono https://github.com/honojs/hono.git 717dc17cb80bff270ddc557614fe3c3e1b916a1f
+          fetch_repo vitest https://github.com/vitest-dev/vitest.git fe3a7b275625b7eac1916274726d0a8f3ca98095
+      - name: Parse each frozen corpus and publish raw measurements
+        run: |
+          set -euo pipefail
+          for repo in express hono vitest; do
+            python scripts/tree_sitter_spike.py "external-corpus/$repo" --max-files 10000 --output "$repo-tree-sitter.json"
+            cat "$repo-tree-sitter.json"
+          done
+
   package:
     name: Wheel build & installed-CLI smoke
     runs-on: ubuntu-latest
