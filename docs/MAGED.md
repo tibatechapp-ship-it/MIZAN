@@ -17,7 +17,8 @@ mizan maged . --gate critical,high
 
 The read-only `MIZAN Automated Scan` pull-request workflow also runs MAGED
 with `--gate critical,high` and uploads `maged_report.json` beside the
-existing SAST report artifact. The step uses no repository secrets and runs
+existing SAST report artifact. The step uses only the ephemeral `GITHUB_TOKEN` with the job's `contents: read`
+permission (no repository secrets) and runs
 even if the earlier SAST step fails, so the unified report remains available
 for diagnosis.
 
