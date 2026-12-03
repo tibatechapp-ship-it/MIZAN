@@ -63,7 +63,8 @@ def _policy_statements(policy_document):
 
 def _iam_policy_findings(relative, resource_name, resource_type, properties):
     if resource_type not in {
-        "AWS::IAM::Policy", "AWS::IAM::ManagedPolicy", "AWS::IAM::Role"
+        "AWS::IAM::Policy", "AWS::IAM::ManagedPolicy", "AWS::IAM::Role",
+        "AWS::IAM::User", "AWS::IAM::Group",
     }:
         return []
     documents = []
@@ -108,6 +109,25 @@ def _open_admin_ingress(rule):
     return any(start <= port <= end for port in (22, 3389))
 
 
+def _is_public_principal(value):
+    if value == "*":
+        return True
+    if isinstance(value, dict):
+        return any(_is_public_principal(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_is_public_principal(item) for item in value)
+    return False
+
+
+def _has_s3_action(value):
+    actions = _as_list(value)
+    return any(
+        isinstance(action, str)
+        and (action == "*" or action.lower().startswith("s3:"))
+        for action in actions
+    )
+
+
 def _scan_template(relative, template):
     if not isinstance(template, dict):
         return [_finding(
@@ -133,6 +153,21 @@ def _scan_template(relative, template):
         findings.extend(
             _iam_policy_findings(relative, resource_name, resource_type, properties)
         )
+
+        if resource_type == "AWS::S3::BucketPolicy":
+            for statement in _policy_statements(properties.get("PolicyDocument")):
+                if not isinstance(statement, dict):
+                    continue
+                if (
+                    str(statement.get("Effect", "")).lower() == "allow"
+                    and _is_public_principal(statement.get("Principal"))
+                    and _has_s3_action(statement.get("Action"))
+                ):
+                    findings.append(_finding(
+                        relative, "iac-s3-public-bucket-policy",
+                        f"S3 bucket policy {resource_name!r} grants an S3 action to a public principal.",
+                    ))
+                    break
 
         if resource_type == "AWS::S3::Bucket":
             access_block = properties.get("PublicAccessBlockConfiguration", {})
