@@ -1,4 +1,6 @@
 """Tests for CycloneDX 1.6 AI/ML BOM generation and claim boundaries."""
+import base64
+import importlib.util
 import json
 import tempfile
 import unittest
@@ -132,6 +134,107 @@ class AiBomTests(unittest.TestCase):
         }])
         with self.assertRaisesRegex(ValueError, "pkg:"):
             build_ai_bom(self.inventory, manifest)
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"),
+                         "cryptography is an optional ai-provenance extra")
+    def test_ed25519_signed_manifest_verifies_against_operator_pinned_key(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        manifest = {
+            "schema": SCHEMA,
+            "models": [{
+                "id": "signed-model", "name": "Signed model",
+                "source_uri": "https://huggingface.co/example/signed",
+                "revision": "immutable-revision",
+                "license": "Apache-2.0",
+                "asset_paths": ["models/weights.safetensors"],
+                "asset_hashes": {"models/weights.safetensors": "a" * 64},
+            }],
+        }
+        payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+        private_key = Ed25519PrivateKey.generate()
+        manifest["signature"] = {
+            "algorithm": "Ed25519",
+            "value": base64.b64encode(private_key.sign(payload)).decode("ascii"),
+        }
+        manifest_path = self.root / "signed-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        key_path = self.root / "trusted-ed25519.pem"
+        key_path.write_bytes(private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ))
+
+        bom = build_ai_bom(self.inventory, manifest_path, key_path)
+        model = next(c for c in bom["components"]
+                     if c["type"] == "machine-learning-model")
+        props = {p["name"]: p["value"] for p in model["properties"]}
+        self.assertEqual(props["mizan:provenance:signature-status"], "verified-ed25519")
+        self.assertEqual(props["mizan:provenance:source-uri:claim-authentication"],
+                         "signed-by-operator-trusted-key")
+        self.assertEqual(len(props["mizan:provenance:trusted-key-sha256"]), 64)
+        file_component = next(c for c in bom["components"]
+                              if c["type"] == "file"
+                              and c["name"] == "weights.safetensors")
+        file_props = {p["name"]: p["value"] for p in file_component["properties"]}
+        self.assertEqual(file_props["mizan:provenance:expected-sha256-verification"],
+                         "matched-signed-manifest-digest")
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"),
+                         "cryptography is an optional ai-provenance extra")
+    def test_ed25519_signature_fails_after_manifest_tampering(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        manifest = {"schema": SCHEMA, "models": [{
+            "id": "tampered", "name": "Original",
+            "asset_paths": ["models/weights.safetensors"],
+        }]}
+        payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+        private_key = Ed25519PrivateKey.generate()
+        manifest["signature"] = {
+            "algorithm": "Ed25519",
+            "value": base64.b64encode(private_key.sign(payload)).decode("ascii"),
+        }
+        manifest["models"][0]["name"] = "Tampered after signing"
+        manifest_path = self.root / "tampered-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        key_path = self.root / "trusted-ed25519.pem"
+        key_path.write_bytes(private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ))
+        with self.assertRaisesRegex(ValueError, "signature verification failed"):
+            build_ai_bom(self.inventory, manifest_path, key_path)
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"),
+                         "cryptography is an optional ai-provenance extra")
+    def test_signature_is_not_trusted_without_operator_pinned_key(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        manifest = {"schema": SCHEMA, "models": [{
+            "id": "unsigned-trust", "name": "Claim only",
+            "asset_paths": ["models/weights.safetensors"],
+        }]}
+        payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+        private_key = Ed25519PrivateKey.generate()
+        manifest["signature"] = {
+            "algorithm": "Ed25519",
+            "value": base64.b64encode(private_key.sign(payload)).decode("ascii"),
+        }
+        manifest_path = self.root / "untrusted-signed-manifest.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        bom = build_ai_bom(self.inventory, manifest_path)
+        model = next(c for c in bom["components"]
+                     if c["type"] == "machine-learning-model")
+        props = {p["name"]: p["value"] for p in model["properties"]}
+        self.assertEqual(props["mizan:provenance:signature-status"],
+                         "present-not-verified")
+        self.assertEqual(props["mizan:provenance:status"], "user-supplied-unverified")
 
     def test_bom_is_written_as_json(self):
         target = self.root / "ai-bom.json"
