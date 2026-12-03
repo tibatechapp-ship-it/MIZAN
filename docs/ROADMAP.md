@@ -233,6 +233,13 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
   المعروفة. لا تستنتج قيم options المحسوبة أو wrappers أو تدفقًا عبر الملفات؛
   finding يحدد إعدادًا خطرًا ظاهرًا في الاستدعاء نفسه.
 
+- **CloudFormation / IaC — `iac-scan`**: يفحص القوالب المختارة دون deploy
+  أو اتصال بسحابة. يكشف IAM `Action="*"` مع `Resource="*"`، وتعطيل
+  S3 PublicAccessBlock أو ACL عام، وفتح SSH/RDP إلى الإنترنت، وRDS
+  `PubliclyAccessible=true`. يدعم YAML/JSON وعلامات CloudFormation الشائعة
+  عبر loader آمن. القيم المحسوبة/المراجع الديناميكية لا تُحل؛ القوالب
+  غير الصالحة أو الكبيرة أو غير المقروءة تجعل تغطية IaC غير مكتملة.
+
 ## P3 — بحثي (بلا جدول زمني)
 
 1. Taint عبر الملفات بحد أقصى (bounded) على أنماط source→sink شائعة
