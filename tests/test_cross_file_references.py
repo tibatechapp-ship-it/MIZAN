@@ -171,6 +171,21 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(result["skipped_large_files"], ["large.py"])
         self.assertTrue(result["truncated"])
 
+    def test_ast_node_cap_marks_report_partial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "app.py").write_text("VALUE = 1\n", encoding="utf-8")
+            with patch("mizan.cross_file_references.MAX_AST_NODES", 1):
+                result = build_cross_file_references(root)
+        self.assertEqual(result["state"], "partial")
+        self.assertTrue(result["ast_truncated"])
+        self.assertFalse(result["file_truncated"])
+
+    def test_parse_error_marks_report_partial(self):
+        result = self.scan({"broken.py": "def broken(:\n    pass\n"})
+        self.assertEqual(result["state"], "partial")
+        self.assertEqual(result["parse_errors"], ["broken.py"])
+
     def test_dynamic_import_does_not_become_local_static_reference(self):
         result = self.scan({
             "app.py": "import importlib\nimportlib.import_module('service')\n",
