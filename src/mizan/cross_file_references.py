@@ -24,6 +24,11 @@ def _module_name(root: Path, path: Path) -> str | None:
     except ValueError:
         return None
     parts = list(rel.parts)
+    # src-layout repositories import from src/<package>, not src.<package>.
+    if parts and parts[0] == "src":
+        parts = parts[1:]
+    if not parts:
+        return None
     if parts[-1] == "__init__":
         parts.pop()
     if not parts or any(not p.isidentifier() for p in parts):
@@ -34,18 +39,26 @@ def _module_name(root: Path, path: Path) -> str | None:
 def _module_path(root: Path, module: str) -> Path | None:
     if not module or any(not p.isidentifier() for p in module.split(".")):
         return None
-    base = root.joinpath(*module.split("."))
-    candidates = (base.parent / f"{base.name}.py", base / "__init__.py")
-    found = []
-    for candidate in candidates:
-        try:
-            resolved = candidate.resolve()
-            resolved.relative_to(root)
-        except (OSError, ValueError):
-            continue
-        if resolved.is_file():
-            found.append(resolved)
-    return found[0] if len(found) == 1 else None
+    search_roots = [root]
+    source_root = root / "src"
+    if source_root.is_dir():
+        search_roots.append(source_root)
+    found = set()
+    for import_root in search_roots:
+        base = import_root.joinpath(*module.split("."))
+        candidates = (
+            base.parent / f"{base.name}.py",
+            base / "__init__.py",
+        )
+        for candidate in candidates:
+            try:
+                resolved = candidate.resolve()
+                resolved.relative_to(root)
+            except (OSError, ValueError):
+                continue
+            if resolved.is_file():
+                found.add(resolved)
+    return next(iter(found)) if len(found) == 1 else None
 
 
 def _package_context(path: Path, root: Path) -> tuple[str, ...]:
