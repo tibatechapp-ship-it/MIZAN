@@ -395,6 +395,11 @@ class MagedTests(unittest.TestCase):
 
         Draft202012Validator.check_schema(schema)
         report_data = _complete_report()
+        report_data["dependencies"]["dependencies"] = [{
+            "name": "requests", "ecosystem": "PyPI",
+            "source": "requirements.txt", "version": "2.32.0",
+            "version_source": "manifest-pin",
+        }]
         report_data["analysis"]["findings"] = [{
             "rule": "schema-sample", "severity": "medium",
             "file": "src/sample.py", "line": 5, "message": "sample",
@@ -409,6 +414,7 @@ class MagedTests(unittest.TestCase):
             source = Path(temp) / "src" / "sample.py"
             source.parent.mkdir(parents=True)
             source.write_text("\n" * 4 + "subprocess.run(value)\n", encoding="utf-8")
+            (Path(temp) / "deps.py").write_text("import requests\n", encoding="utf-8")
             report_data["analysis"]["engine"] = "MIZAN AST Analyzer"
             with patch("mizan.cli.full_scan_repository", return_value=report_data):
                 report = run_maged_scan(temp)
@@ -430,6 +436,10 @@ class MagedTests(unittest.TestCase):
         self.assertEqual(report["findings"][0]["occurrences"][0]["vulnerability_id"],
                          "CVE-2026-12345")
 
+        self.assertEqual(
+            report["dependency_reachability"]["items"][0]["import_status"],
+            "import-referenced",
+        )
         self.assertEqual(len(report["flow_paths"]), 1)
         self.assertEqual(report["flow_paths"][0]["source_lines"], [3])
         Draft202012Validator(schema).validate(report)
