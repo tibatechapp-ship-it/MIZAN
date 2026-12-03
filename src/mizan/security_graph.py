@@ -49,8 +49,9 @@ def build_security_graph(
             truncated = True
             return None
         safe_attributes = {
-            key: redact(str(val)) if isinstance(val, str) else val
+            key: redact(val) if isinstance(val, str) else val
             for key, val in attributes.items()
+            if isinstance(val, (str, int, float, bool)) or val is None
         }
         nodes[node_id] = {"id": node_id, "kind": kind, **safe_attributes}
         return node_id
@@ -127,6 +128,11 @@ def build_security_graph(
             or not isinstance(sink_line, int) or isinstance(sink_line, bool)
             or sink_line < 1 or any(n > sink_line for n in source_lines)
             or flow.get("analysis_scope") != "single-file-static"
+            or flow.get("source_family") not in {"input", "request"}
+            or flow.get("sink_kind") not in {
+                "sql-execute", "subprocess", "outbound-http", "file-open"
+            }
+            or not isinstance(flow.get("id"), str) or not flow.get("id")
         ):
             continue
         fnode = _identifier("finding", finding_id)
