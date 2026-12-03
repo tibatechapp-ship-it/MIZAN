@@ -19,7 +19,8 @@
     "findings",
     "correlation",
     "interpretation",
-    "conflicts"
+    "conflicts",
+    "flow_paths"
   ],
   "properties": {
     "schema": {
@@ -156,6 +157,10 @@
         "severity_conflicts": {
           "type": "integer",
           "minimum": 0
+        },
+        "static_flow_paths": {
+          "type": "integer",
+          "minimum": 0
         }
       }
     },
@@ -188,6 +193,12 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/severityConflict"
+      }
+    },
+    "flow_paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/flowPath"
       }
     }
   },
@@ -266,6 +277,49 @@
         },
         "vulnerability_id": {
           "type": "string"
+        },
+        "flow_evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_family",
+            "source_lines",
+            "sink_kind",
+            "sink_line",
+            "analysis_scope"
+          ],
+          "properties": {
+            "source_family": {
+              "enum": [
+                "input",
+                "request"
+              ]
+            },
+            "source_lines": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "sink_kind": {
+              "enum": [
+                "sql-execute",
+                "subprocess",
+                "outbound-http",
+                "file-open"
+              ]
+            },
+            "sink_line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "analysis_scope": {
+              "const": "single-file-static"
+            }
+          }
         }
       }
     },
@@ -506,6 +560,72 @@
           }
         },
         "automatic_resolution": {
+          "const": false
+        }
+      }
+    },
+    "flowPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "finding_id",
+        "file",
+        "source_family",
+        "source_lines",
+        "sink_kind",
+        "sink_line",
+        "analysis_scope",
+        "runtime_exploitability_claimed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "const": "static-candidate"
+        },
+        "finding_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_family": {
+          "enum": [
+            "input",
+            "request"
+          ]
+        },
+        "source_lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "sink_kind": {
+          "enum": [
+            "sql-execute",
+            "subprocess",
+            "outbound-http",
+            "file-open"
+          ]
+        },
+        "sink_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "analysis_scope": {
+          "const": "single-file-static"
+        },
+        "runtime_exploitability_claimed": {
           "const": false
         }
       }
