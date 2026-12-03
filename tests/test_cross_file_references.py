@@ -422,6 +422,70 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(call["target_class"], "Base")
         self.assertEqual(call["inheritance_depth"], 1)
 
+    def test_resolves_single_module_qualified_imported_base(self):
+        result = self.scan({
+            "base.py": (
+                "class Base:\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+            ),
+            "child.py": (
+                "import base as models\\n"
+                "class Child(models.Base):\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
+        self.assertEqual(call["target_module"], "base")
+        self.assertEqual(call["target_class"], "Base")
+        self.assertEqual(call["inheritance_depth"], 1)
+        self.assertEqual(call["resolution_kind"], "inherited-method")
+
+    def test_cls_receiver_does_not_resolve_instance_method(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    @classmethod\\n"
+                "    def build(cls):\\n"
+                "        return cls.run()\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_cls_receiver_resolves_explicit_staticmethod(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    @classmethod\\n"
+                "    def build(cls):\\n"
+                "        return cls.normalize()\\n"
+                "    @staticmethod\\n"
+                "    def normalize():\\n"
+                "        return 1\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "normalize")
+        self.assertEqual(call["target_method_kind"], "static")
+        self.assertEqual(call["receiver_kind"], "cls")
+
+    def test_decorated_method_with_unknown_descriptor_stays_unresolved(self):
+        result = self.scan({
+            "service.py": (
+                "def custom_decorator(fn):\\n"
+                "    return fn\\n"
+                "class Worker:\\n"
+                "    @custom_decorator\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_multiple_inheritance_without_direct_method_stays_unresolved(self):
         result = self.scan({
             "service.py": (
