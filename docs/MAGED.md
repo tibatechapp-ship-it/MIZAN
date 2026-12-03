@@ -44,6 +44,7 @@ The result schema is `mizan.maged.v1` and contains:
 - `findings`: stable groups with the canonical fingerprint, normalized
   severity, and the originating scanner sections/engines.
 - `summary`: unique finding count and counts by severity.
+- `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths or exact dependency ecosystem/package identity.
 - `interpretation`: explicit evidence and scope limitations.
 
 ## Evidence rules
@@ -62,7 +63,7 @@ The result schema is `mizan.maged.v1` and contains:
 5. Before printing or writing JSON, the CLI scans the serialized report for
    remaining secret-shaped values. If any pattern remains, it blocks output
    and returns exit code 2; it does not write a partial report.
-5. A missing required scanner, failed scanner, unresolved coverage condition,
+6. A missing required scanner, failed scanner, unresolved coverage condition,
    or incomplete source keeps the overall state at `incomplete`.
 
 ## Safety and limitations
@@ -74,6 +75,12 @@ report secret scan before output. It does not establish exploitability, runtime 
 comprehensive coverage beyond the documented scope of each underlying
 scanner. Findings remain candidates for human verification.
 
-MAGED's strength is orchestration, provenance, deduplication, and honest
-coverage accounting—not an unsupported claim that the union of static
-scanners can prove a system secure.
+MAGED also indexes exact shared-file and shared-dependency evidence into
+review candidates. These clusters are not causal links or attack paths; no
+reachability, taint flow, exploitability, or confidence increase is inferred.
+The cluster count is bounded; if the limit is reached, `correlation.state`
+is `partial` and `correlation.truncated` is true.
+
+MAGED's strength is orchestration, provenance, deduplication, cautious
+evidence indexing, and honest coverage accounting—not an unsupported claim
+that the union of static scanners can prove a system secure.
