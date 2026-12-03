@@ -80,10 +80,10 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_rebound_function_name_is_not_linked_to_old_definition(self):
         result = analyze_python_call_graph(
-            "def execute():\\n"
-            "    pass\\n"
-            "execute = 7\\n"
-            "execute()\\n"
+            "def execute():\n"
+            "    pass\n"
+            "execute = 7\n"
+            "execute()\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "execute")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
@@ -104,11 +104,11 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_rebound_class_name_is_not_linked_as_inheritance(self):
         result = analyze_python_call_graph(
-            "class Base:\\n"
-            "    pass\\n"
-            "Base = 7\\n"
-            "class Child(Base):\\n"
-            "    pass\\n"
+            "class Base:\n"
+            "    pass\n"
+            "Base = 7\n"
+            "class Child(Base):\n"
+            "    pass\n"
         )
         edge = next(item for item in result.inheritance if item.base_name == "Base")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
