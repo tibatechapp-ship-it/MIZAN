@@ -20,6 +20,7 @@ from .ci_scanner import scan_ci_repository
 from .risk_scanner import scan_change_risk
 from .dependency_scanner import scan_dependencies
 from .doc_intel import scan_documentation_repository, render_doc_intel_text
+from .container_scanner import scan_container_repository
 
 
 def _run_isolated(name, runner, directory):
@@ -75,6 +76,7 @@ def full_scan_repository(directory=".", jobs=4):
         "scanner": lambda d: scan_repository(d, analysis=shared),
         "git": scan_git_repository,
         "ci": scan_ci_repository,
+        "containers": scan_container_repository,
         "dependencies": scan_dependencies,
         "change_risk": scan_change_risk,
         "documentation": scan_documentation_repository,
@@ -370,6 +372,13 @@ def main(argv=None):
     )
     ci_cmd.add_argument("path", nargs="?", default=".")
     ci_cmd.add_argument("--output", default=None)
+
+    container_cmd = commands.add_parser(
+        "container-scan",
+        help="Inspect Dockerfiles and Compose configuration without running containers"
+    )
+    container_cmd.add_argument("path", nargs="?", default=".")
+    container_cmd.add_argument("--output", default=None)
 
     full_cmd = commands.add_parser(
         "full-scan",
@@ -970,6 +979,14 @@ def main(argv=None):
             print(json.dumps(
                 result, indent=2, ensure_ascii=False
             ))
+
+        elif args.command == "container-scan":
+            result = scan_container_repository(args.path)
+            rendered = json.dumps(
+                result, indent=2, ensure_ascii=False
+            )
+            save_or_print(rendered, args.output)
+            return 2 if result.get("error") else 0
 
         elif args.command == "ci-scan":
             result = scan_ci_repository(args.path)
