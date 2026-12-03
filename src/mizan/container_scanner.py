@@ -13,6 +13,8 @@ IGNORED_DIRS = {
     "dist", "build", ".pytest_cache", ".mypy_cache", ".mizan",
 }
 COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
+MAX_CONFIG_BYTES = 2 * 1024 * 1024
+MAX_CONTAINER_FILES = 20000
 _DOCKERFILE_FROM = re.compile(
     r"^\s*FROM\s+(?:--platform=\S+\s+)?(?P<image>[^\s]+)"
     r"(?:\s+AS\s+(?P<alias>[^\s]+))?",
@@ -84,14 +86,26 @@ def _scan_compose(relative, content):
             "Compose configuration is invalid YAML; container security settings were not evaluated.",
         )], True
     if not isinstance(data, dict):
-        return [], False
+        return [_finding(
+            relative, "container-config-invalid-shape", "warning",
+            "Compose configuration root must be a mapping; container security settings were not evaluated.",
+        )], True
     services = data.get("services", {})
     if not isinstance(services, dict):
-        return [], False
+        return [_finding(
+            relative, "container-config-invalid-shape", "warning",
+            "Compose services must be a mapping; container security settings were not evaluated.",
+        )], True
 
     findings = []
+    shape_error = False
     for service_name, service in services.items():
         if not isinstance(service, dict):
+            findings.append(_finding(
+                relative, "container-config-invalid-service", "warning",
+                f"Compose service {service_name!r} must be a mapping; its security settings were not evaluated.",
+            ))
+            shape_error = True
             continue
         prefix = f"Compose service {service_name!r}"
         if service.get("privileged") is True:
@@ -114,7 +128,8 @@ def _scan_compose(relative, content):
         if isinstance(capabilities, str):
             capabilities = [capabilities]
         if isinstance(capabilities, list) and any(
-            str(cap).upper() in {"SYS_ADMIN", "SYS_PTRACE", "NET_ADMIN"}
+            str(cap).upper().removeprefix("CAP_")
+            in {"SYS_ADMIN", "SYS_PTRACE", "NET_ADMIN", "ALL"}
             for cap in capabilities
         ):
             findings.append(_finding(
@@ -125,7 +140,8 @@ def _scan_compose(relative, content):
         if isinstance(security_opts, str):
             security_opts = [security_opts]
         if isinstance(security_opts, list) and any(
-            str(opt).lower() in {"seccomp:unconfined", "apparmor:unconfined"}
+            str(opt).lower().replace("=", ":")
+            in {"seccomp:unconfined", "apparmor:unconfined"}
             for opt in security_opts
         ):
             findings.append(_finding(
@@ -150,7 +166,7 @@ def _scan_compose(relative, content):
                         f"{prefix} mounts the Docker daemon socket, which can grant host-level control.",
                     ))
                     break
-    return findings, False
+    return findings, shape_error
 
 
 def scan_container_repository(directory="."):
@@ -160,7 +176,12 @@ def scan_container_repository(directory="."):
         raise ValueError(f"Invalid repository directory: {root}")
 
     files = []
-    for current, dirs, names in os.walk(root, followlinks=False):
+    errors = []
+
+    def _on_error(error):
+        errors.append(str(getattr(error, "filename", None) or error))
+
+    for current, dirs, names in os.walk(root, followlinks=False, onerror=_on_error):
         current_path = Path(current)
         dirs[:] = sorted(
             name for name in dirs
@@ -171,13 +192,22 @@ def scan_container_repository(directory="."):
             if path.is_symlink() or not path.is_file():
                 continue
             if name == "Dockerfile" or name.startswith("Dockerfile.") or name in COMPOSE_NAMES:
+                if len(files) >= MAX_CONTAINER_FILES:
+                    errors.append("container file collection limit reached")
+                    break
                 files.append(path)
 
     findings = []
-    errors = []
     for path in files:
         relative = path.relative_to(root).as_posix()
         try:
+            if path.stat().st_size > MAX_CONFIG_BYTES:
+                findings.append(_finding(
+                    relative, "container-file-too-large", "warning",
+                    "Container configuration exceeds the size limit; its security settings were not evaluated.",
+                ))
+                errors.append(relative)
+                continue
             content = path.read_text(encoding="utf-8")
         except (OSError, UnicodeError):
             findings.append(_finding(
