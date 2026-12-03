@@ -132,3 +132,11 @@ dispatch. A local module with the same basename is not used as a fallback for
 an unrelated import path. Cycles are indexed as edges and are not recursively
 executed. This output is static reference evidence only: it does not establish
 runtime reachability, causality, exploitability, or an attack path.
+
+
+Resolved cross-file Python references are also projected into `security_graph`
+as `module` and `symbol` nodes with explicit `imports-module`,
+`references-symbol`, and `calls-symbol` edges. Unresolved references are
+kept in the separate `cross_file_references.unresolved_references` list and
+are not drawn as resolved graph edges. These typed static-reference edges
+remain non-causal and do not imply runtime execution or attack paths.
