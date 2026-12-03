@@ -293,6 +293,7 @@ class MagedTests(unittest.TestCase):
 
     def test_static_flow_paths_require_consistent_structured_evidence(self):
         report = _complete_report()
+        report["analysis"]["engine"] = "MIZAN AST Analyzer"
         report["analysis"]["findings"] = [
             {
                 "rule": "input-to-subprocess", "severity": "high",
