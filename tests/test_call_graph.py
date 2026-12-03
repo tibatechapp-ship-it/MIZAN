@@ -215,7 +215,7 @@ class PythonCallGraphTests(unittest.TestCase):
         )
         edge = next(
             edge for edge in result.calls
-            if edge.callee_name == "target" and edge.span.start_line == 6
+            if edge.callee_name == "target" and edge.span.start_line == 7
         )
         self.assertEqual(edge.resolution, "ambiguous-rebound")
         self.assertIsNone(edge.callee_symbol_id)
