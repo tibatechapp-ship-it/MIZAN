@@ -127,7 +127,10 @@ def _correlate_findings(findings: list[dict]) -> dict:
                         and ecosystem and "[REDACTED" not in name + ecosystem):
                     key = ("same-dependency", ecosystem.casefold(), name.casefold())
                     buckets[key].add(group_id)
-                    evidence_by_key[key] = {"ecosystem": ecosystem, "name": name}
+                    evidence_by_key[key] = {
+                        "ecosystem": key[1],
+                        "name": key[2],
+                    }
 
     clusters = []
     truncated = False
