@@ -599,7 +599,7 @@ def _contract_timestamp() -> str:
 
 
 def build_scan_evidence_contracts(
-    report: dict, *, target: str = "repository"
+    report: dict, *, target: str = "repository", started_at: str | None = None
 ) -> dict:
     """Build independent scan/evidence records without changing MAGED v1.
 
@@ -610,6 +610,7 @@ def build_scan_evidence_contracts(
         raise ValueError("contracts export requires a mizan.maged.v1 report")
 
     now = _contract_timestamp()
+    started_at = started_at or now
     coverage = report.get("coverage")
     if not isinstance(coverage, dict):
         raise ValueError("MAGED report has no coverage object")
@@ -646,7 +647,7 @@ def build_scan_evidence_contracts(
             "complete-clean", "complete-with-findings", "incomplete"
         } else "failed"
     )
-    if state == "complete-clean" and coverage_state != "complete":
+    if state in {"complete-clean", "complete-with-findings"} and coverage_state != "complete":
         state = "incomplete"
 
     evidence_records = []
@@ -701,6 +702,7 @@ def build_scan_evidence_contracts(
             evidence_records.append({
                 "schema": "mizan.evidence.v1",
                 "evidence_id": evidence_id,
+                "finding_id": str(finding_id or ""),
                 "kind": "flow-observation" if isinstance(flow, dict)
                 else "source-location" if file_path else "tool-output-summary",
                 "source": {
@@ -723,9 +725,9 @@ def build_scan_evidence_contracts(
                 },
                 "collected_at": now,
                 "validation": {
-                    "state": "partially-validated" if file_path else "unvalidated",
-                    "method": "MAGED allowlisted occurrence projection; no runtime validation",
-                    "checked_at": now,
+                    "state": "unvalidated",
+                    "method": "MAGED allowlisted occurrence projection; no independent source recheck",
+                    "checked_at": None,
                 },
                 "limitations": [
                     "An occurrence is a scanner observation, not proof of exploitability or runtime reachability.",
@@ -745,7 +747,7 @@ def build_scan_evidence_contracts(
         "scan_id": "scan-" + uuid.uuid4().hex,
         "engine": redact(str(report.get("engine") or "MAGED")),
         "engine_version": report.get("version"),
-        "started_at": now,
+        "started_at": started_at,
         "completed_at": now,
         "state": state,
         "mode": "read-only",
@@ -773,9 +775,45 @@ def build_scan_evidence_contracts(
             "A schema-valid record is not proof of runtime reachability or exploitability.",
         ],
     }
+    findings_out = []
+    evidence_by_finding = defaultdict(list)
+    for evidence in evidence_records:
+        evidence_by_finding[evidence["finding_id"]].append(evidence["evidence_id"])
+    for finding in report.get("findings", []):
+        if not isinstance(finding, dict):
+            continue
+        finding_id = finding.get("id")
+        fingerprint_value = finding.get("fingerprint")
+        rule_id = finding.get("rule")
+        severity = finding.get("severity")
+        if not all(isinstance(value, str) and value for value in (
+            finding_id, fingerprint_value, rule_id, severity
+        )):
+            continue
+        findings_out.append({
+            "schema": "mizan.finding.v1",
+            "finding_id": finding_id,
+            "fingerprint": fingerprint_value,
+            "rule_id": redact(rule_id),
+            "severity": severity if severity in {
+                "critical", "high", "medium", "low", "info", "warning", "unknown"
+            } else "unknown",
+            "status": "candidate",
+            "description": redact(str(finding.get("message") or "Security finding candidate."))[:2048],
+            "scanner_sources": sorted({
+                redact(str(value)) for value in finding.get("scanner_sources", [])
+                if isinstance(value, str) and value
+            }),
+            "evidence_ids": sorted(set(evidence_by_finding.get(finding_id, []))),
+            "limitations": [
+                "This record preserves a scanner candidate and its occurrence references; it is not proof of exploitability or runtime reachability."
+            ],
+        })
+    findings_out.sort(key=lambda item: item["finding_id"])
     return {
         "schema": "mizan.scan-evidence-bundle.v1",
         "scan": scan,
+        "findings": findings_out,
         "evidence": evidence_records,
     }
 
@@ -792,7 +830,7 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
     root = Path(__file__).resolve().parents[2]
     checker = FormatChecker()
     validators = {}
-    for name in ("scan.v1.json", "evidence.v1.json"):
+    for name in ("scan.v1.json", "finding.v1.json", "evidence.v1.json"):
         path = root / "docs" / "schemas" / name
         try:
             schema = json.loads(path.read_text(encoding="utf-8"))
@@ -809,6 +847,13 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
             "scan contract validation failed: "
             + "; ".join(error.message for error in scan_errors[:5])
         )
+    for index, record in enumerate(bundle["findings"]):
+        errors = list(validators["finding.v1.json"].iter_errors(record))
+        if errors:
+            raise ValueError(
+                f"finding contract validation failed at item {index}: "
+                + "; ".join(error.message for error in errors[:5])
+            )
     for index, record in enumerate(bundle["evidence"]):
         errors = list(validators["evidence.v1.json"].iter_errors(record))
         if errors:
