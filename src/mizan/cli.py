@@ -963,8 +963,6 @@ def main(argv=None):
             # Both the legacy MAGED report and companion contracts have
             # been validated/redacted before either output is written.
             save_or_print(rendered, args.output)
-            if bundle_text is not None:
-                save_or_print(bundle_text, args.contracts_output)
             if "gate" in result:
                 decision = result["gate"]["decision"]
                 if decision == "fail":
@@ -1114,6 +1112,8 @@ def main(argv=None):
                 )
                 return 2
             save_or_print(rendered, args.output)
+            if bundle_text is not None:
+                save_or_print(bundle_text, args.contracts_output)
             if "gate" in result:
                 decision = result["gate"]["decision"]
                 if decision == "fail":
