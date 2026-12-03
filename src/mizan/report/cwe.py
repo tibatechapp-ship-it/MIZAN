@@ -31,6 +31,7 @@ CWE_DB = {
     "CWE-759": "Use of a One-Way Hash without a Salt",
     "CWE-778": "Insufficient Logging",
     "CWE-798": "Use of Hard-coded Credentials",
+    "CWE-918": "Server-Side Request Forgery (SSRF)",
     "CWE-916": "Use of Password Hash With Insufficient Computational Effort",
 }
 
