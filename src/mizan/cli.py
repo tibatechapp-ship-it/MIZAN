@@ -396,6 +396,10 @@ def main(argv=None):
     maged_cmd.add_argument("path", nargs="?", default=".")
     maged_cmd.add_argument("--output", default=None)
     maged_cmd.add_argument(
+        "--contracts-output", default=None, metavar="PATH",
+        help="write a separately validated scan/evidence contract bundle",
+    )
+    maged_cmd.add_argument(
         "--jobs", type=int, default=4, metavar="N",
         help="Parallel scanner workers (default 4)"
     )
@@ -1045,8 +1049,28 @@ def main(argv=None):
             return 0
 
         elif args.command == "maged":
-            from .maged import run_maged_scan
+            from .maged import (
+                build_scan_evidence_contracts,
+                run_maged_scan,
+                validate_scan_evidence_contracts,
+            )
             result = run_maged_scan(args.path, jobs=args.jobs)
+            if args.contracts_output:
+                bundle = build_scan_evidence_contracts(
+                    result, target=str(Path(args.path).expanduser())
+                )
+                validate_scan_evidence_contracts(bundle)
+                bundle_text = json.dumps(
+                    bundle, indent=2, ensure_ascii=False
+                )
+                from .report.redact import scan_text_for_secrets
+                if scan_text_for_secrets(bundle_text):
+                    print(
+                        "MAGED contracts blocked: secret-shaped content remains.",
+                        file=sys.stderr,
+                    )
+                    return 2
+                save_or_print(bundle_text, args.contracts_output)
             if args.gate is not None:
                 from .gate import apply_gate, validate_blocking
                 severities = [
