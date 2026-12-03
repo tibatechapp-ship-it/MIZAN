@@ -47,6 +47,41 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(call["line"], 2)
         self.assertEqual(call["column"], 0)
 
+    def test_function_parameter_shadowing_blocks_call_resolution(self):
+        result = self.scan({
+            "app.py": (
+                "from service import run as execute\\n"
+                "def wrapper(execute):\\n"
+                "    execute()\\n"
+            ),
+            "service.py": "def run():\\n    return 1\\n",
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_module_reassignment_blocks_call_resolution(self):
+        result = self.scan({
+            "app.py": (
+                "from service import run as execute\\n"
+                "execute = lambda: None\\n"
+                "execute()\\n"
+            ),
+            "service.py": "def run():\\n    return 1\\n",
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_function_local_import_is_not_promoted_to_module_alias(self):
+        result = self.scan({
+            "app.py": (
+                "def first():\\n"
+                "    from service import run as execute\\n"
+                "    execute()\\n"
+                "def second():\\n"
+                "    execute()\\n"
+            ),
+            "service.py": "def run():\\n    return 1\\n",
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_does_not_resolve_calls_to_imported_constants(self):
         result = self.scan({
             "app.py": "import service as svc\nsvc.VALUE()\n",
