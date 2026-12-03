@@ -335,3 +335,92 @@ class CrossFileReferenceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_resolves_lexical_self_method_call(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
+        self.assertEqual(call["target_class"], "Worker")
+        self.assertEqual(call["caller_class"], "Worker")
+        self.assertEqual(call["caller_method"], "handle")
+        self.assertEqual(call["receiver_kind"], "self")
+        self.assertEqual(call["resolution_kind"], "lexical-receiver-method")
+        self.assertEqual(call["inheritance_depth"], 0)
+        self.assertTrue(any(chain["depth"] == 1 for chain in result["call_chains"]) is False)
+
+    def test_resolves_lexical_cls_method_call(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    @classmethod\\n"
+                "    def build(cls):\\n"
+                "        return cls.create()\\n"
+                "    @classmethod\\n"
+                "    def create(cls):\\n"
+                "        return cls()\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "create")
+        self.assertEqual(call["receiver_kind"], "cls")
+        self.assertEqual(call["caller_class"], "Worker")
+        self.assertEqual(call["call_form"], "cls-method")
+
+    def test_resolves_single_local_base_method_conservatively(self):
+        result = self.scan({
+            "service.py": (
+                "class Base:\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+                "class Child(Base):\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
+        self.assertEqual(call["target_class"], "Base")
+        self.assertEqual(call["inheritance_depth"], 1)
+        self.assertEqual(call["resolution_kind"], "inherited-method")
+        self.assertEqual(call["caller_class"], "Child")
+
+    def test_resolves_single_imported_base_method(self):
+        result = self.scan({
+            "base.py": "class Base:\\n    def run(self):\\n        return 1\\n",
+            "child.py": (
+                "from base import Base as Parent\\n"
+                "class Child(Parent):\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
+        self.assertEqual(call["target_module"], "base")
+        self.assertEqual(call["target_class"], "Base")
+        self.assertEqual(call["inheritance_depth"], 1)
+
+    def test_multiple_inheritance_without_direct_method_stays_unresolved(self):
+        result = self.scan({
+            "service.py": (
+                "class Left:\\n    def run(self):\\n        pass\\n"
+                "class Right:\\n    def run(self):\\n        pass\\n"
+                "class Child(Left, Right):\\n"
+                "    def handle(self):\\n        return self.run()\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_does_not_infer_instance_type_from_variable_name(self):
+        result = self.scan({
+            "service.py": "class Worker:\\n    def run(self):\\n        pass\\n",
+            "app.py": (
+                "def handler(worker):\\n"
+                "    return worker.run()\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
