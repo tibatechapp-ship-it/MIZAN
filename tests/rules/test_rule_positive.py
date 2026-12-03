@@ -19,7 +19,7 @@ RULES = [
     "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "insecure-tempfile", "input-to-subprocess",
     "jinja2-autoescape-false", "path-traversal", "process-execution",
-    "request-to-sql", "request-without-timeout", "shell-true",
+    "request-to-sql", "request-to-ssrf", "request-without-timeout", "shell-true",
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
     "unauthorized-object-access-candidate",
