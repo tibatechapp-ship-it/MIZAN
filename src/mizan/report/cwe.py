@@ -33,6 +33,7 @@ CWE_DB = {
     "CWE-798": "Use of Hard-coded Credentials",
     "CWE-918": "Server-Side Request Forgery (SSRF)",
     "CWE-319": "Cleartext Transmission of Sensitive Information",
+    "CWE-347": "Improper Verification of Cryptographic Signature",
     "CWE-489": "Active Debug Code",
     "CWE-921": "Storage of Sensitive Data in a Mechanism without Access Control",
     "CWE-942": "Permissive Cross-domain Policy with Untrusted Domains",
