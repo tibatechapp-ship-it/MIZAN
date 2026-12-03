@@ -47,11 +47,11 @@ class DependencyReachabilityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "dynamic.py").write_text(
-                "import importlib\\nimportlib.import_module('requests')\\n",
+                "import importlib\nimportlib.import_module('requests')\n",
                 encoding="utf-8",
             )
             (root / "legacy.py").write_text(
-                "__import__('flask')\\n", encoding="utf-8"
+                "__import__('flask')\n", encoding="utf-8"
             )
             result = build_dependency_reachability([
                 {"name": "requests", "ecosystem": "PyPI",
