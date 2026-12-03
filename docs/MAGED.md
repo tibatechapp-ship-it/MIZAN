@@ -46,10 +46,13 @@ The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`
 - `summary`: unique finding count and counts by severity.
 - `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths, exact dependency ecosystem/package identity, or exact vulnerability identifiers.
 - `conflicts`: same-fingerprint severity disagreements with the original scanner sources preserved; MAGED requires review and never chooses a winning severity.
+- `security_graph`: bounded typed nodes and edges for findings, repository-relative files, dependency identities, vulnerability identifiers, and validated static-flow source/sink locations;
 - `flow_paths`: static Python source-to-sink evidence paths only when the analyzer supplies source lines and a matching sink line; these do not claim runtime exploitability. Paths are accepted only from the MIZAN AST Analyzer, after verifying the repository-relative `.py` file exists, source/sink line bounds are consistent, and the path stays inside the scanned root. Emission is capped at 2,000; `flow_paths_truncated` exposes any cap hit.
 - `interpretation`: explicit evidence and scope limitations.
 
 ## Evidence rules
+
+8. The `security_graph` is an evidence index, not an attack graph. Edges encode only explicit associations (`located-in`, `references-dependency`, `references-vulnerability`) or source/sink locations already validated in `flow_paths`. It does not infer dependency call reachability, causal transitions, exploit chains, or attacker movement. The graph is capped at 5,000 nodes and 10,000 edges; `state=partial` and `truncated=true` expose a cap hit. `causal_edges_claimed` is fixed at zero.
 
 1. Duplicate findings are grouped using the same canonical fingerprint and
    normalized severity used by MIZAN's gate. A repeated finding is not counted
