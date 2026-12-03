@@ -126,7 +126,8 @@ as unresolved evidence rather than guessed.
 
 The index is limited to 5,000 source files, 2 MB per file, 50 MB total source bytes, 500,000 AST nodes, and 50,000
 references. Oversized files are skipped and make the index partial. Hitting a file, AST, or reference bound makes the index partial.
-Parse errors are reported separately. It does not resolve external packages,
+Parse errors are reported separately and make coverage partial. File, AST-node,
+and reference truncation causes are reported independently. It does not resolve external packages,
 dynamic imports, reflection, re-exports, arbitrary attribute chains, or runtime
 dispatch. A local module with the same basename is not used as a fallback for
 an unrelated import path. Cycles are indexed as edges and are not recursively
@@ -156,9 +157,11 @@ symbol, call form, and resolution kind. The Security Graph preserves a
 `call-site` node between the source module and target symbol so the source
 location is not collapsed into a generic module edge.
 
-This is deliberately not a general call graph. Attribute chains, instance
-methods, inherited methods, re-exports, dynamic dispatch, reflection, and
-lexically ambiguous name bindings are not resolved. A call is emitted only
+This is deliberately not a general call graph. Only module-scope imports are
+promoted to cross-file aliases. Function-local imports, attribute chains,
+instance methods, inherited methods, re-exports, dynamic dispatch, reflection,
+and lexically ambiguous name bindings are not resolved. Local parameter,
+assignment, and import bindings conservatively suppress a candidate call. A call is emitted only
 when the target is a top-level function definition; imported constants and
 classes are not treated as function calls. These edges remain static evidence,
 not proof that a call executes at runtime.
