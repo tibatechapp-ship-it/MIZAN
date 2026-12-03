@@ -160,6 +160,9 @@ mizan scan . --gate critical,high
 # The whole surface, one report, one gate
 mizan full-scan . --gate critical,high
 
+# MAGED: evidence-preserving synthesis across every MIZAN scanner
+mizan maged . --gate critical,high
+
 # Do the docs still match the code?
 mizan doc-scan . --format text
 ```
@@ -244,6 +247,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 
 | Document | Purpose |
 |---|---|
+| [`docs/MAGED.md`](docs/MAGED.md) | MAGED unified meta-scanner: evidence, provenance, coverage and limits |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the engine is built |
 | [`docs/features.md`](docs/features.md) | full capability reference (عربي) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | honest gap analysis and the P2 plan |
