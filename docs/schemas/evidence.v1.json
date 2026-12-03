@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/evidence.v1.json",
+  "title": "MIZAN evidence record",
+  "description": "A bounded, provenance-bearing observation supporting or qualifying a finding. Evidence records observations, not exploitability or causality.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "evidence_id",
+    "kind",
+    "source",
+    "locator",
+    "observation",
+    "collected_at",
+    "validation",
+    "limitations",
+    "redaction"
+  ],
+  "properties": {
+    "schema": { "const": "mizan.evidence.v1" },
+    "evidence_id": { "type": "string", "minLength": 8, "maxLength": 128, "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]+$" },
+    "kind": {
+      "enum": ["source-location", "configuration", "manifest-record", "lock-record", "static-reference", "flow-observation", "tool-output-summary", "external-advisory", "test-result", "other"]
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "engine_version", "rule_id", "rule_version", "source_section"],
+      "properties": {
+        "engine": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "engine_version": { "type": ["string", "null"], "maxLength": 128 },
+        "rule_id": { "type": ["string", "null"], "maxLength": 256 },
+        "rule_version": { "type": ["string", "null"], "maxLength": 128 },
+        "source_section": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "line_start", "line_end"],
+      "properties": {
+        "path": { "type": ["string", "null"], "maxLength": 1024, "pattern": "^(?!/)(?![A-Za-z]:)(?!.*(?:^|/)\\.\\.(?:/|$)).*$" },
+        "line_start": { "type": ["integer", "null"], "minimum": 1 },
+        "line_end": { "type": ["integer", "null"], "minimum": 1 },
+        "subject": { "type": ["string", "null"], "maxLength": 1024 }
+      }
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "value_class"],
+      "properties": {
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "value_class": { "enum": ["metadata", "code-pattern", "dependency-identity", "version", "identifier", "test-outcome", "redacted-content", "other"] },
+        "content_digest": { "type": ["string", "null"], "pattern": "^[a-f0-9]{64}$" }
+      }
+    },
+    "collected_at": { "type": "string", "format": "date-time" },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "method", "checked_at"],
+      "properties": {
+        "state": { "enum": ["validated", "partially-validated", "unvalidated", "rejected", "not-applicable"] },
+        "method": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "checked_at": { "type": ["string", "null"], "format": "date-time" }
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+    },
+    "redaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "policy"],
+      "properties": {
+        "state": { "enum": ["not-required", "applied", "blocked", "unknown"] },
+        "policy": { "type": "string", "minLength": 1, "maxLength": 256 }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "locator": { "properties": { "line_start": { "type": "integer" } }, "required": ["line_start"] } }, "required": ["locator"] },
+      "then": { "properties": { "locator": { "properties": { "line_end": { "type": "integer", "minimum": 1 } } } } }
+    }
+  ]
+}
