@@ -66,6 +66,13 @@ class MasterEngineTests(unittest.TestCase):
             with self.subTest(engine=engine):
                 self.assertIsInstance(result[engine], dict)
 
+    def test_invalid_compose_marks_full_scan_incomplete(self):
+        (self.root / "compose.yaml").write_text(
+            "services: [not-valid", encoding="utf-8")
+        result = full_scan_repository(self.root)
+        self.assertIn("containers", result["scanners_failed"])
+        self.assertIn("error", result["containers"])
+
     def test_container_engine_is_read_only(self):
         result = full_scan_repository(self.root)
         self.assertEqual(result["containers"]["mode"], "read-only")
