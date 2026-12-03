@@ -95,6 +95,22 @@ class ContainerScannerTests(unittest.TestCase):
                       {item["rule"] for item in result["findings"]})
         self.assertIn("error", result)
 
+    def test_invalid_compose_shape_marks_scan_incomplete(self):
+        result = self._scan({"compose.yaml": "services: []\n"})
+        self.assertIn("container-config-invalid-shape",
+                      {item["rule"] for item in result["findings"]})
+        self.assertIn("error", result)
+
+    def test_oversized_dockerfile_marks_scan_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "Dockerfile").write_text(
+                " " * (2 * 1024 * 1024 + 1), encoding="utf-8")
+            result = scan_container_repository(root)
+        self.assertIn("container-file-too-large",
+                      {item["rule"] for item in result["findings"]})
+        self.assertIn("error", result)
+
     def test_scanner_is_read_only_and_reports_its_scope(self):
         result = self._scan({"Dockerfile": "FROM alpine:3.20\n"})
         self.assertEqual(result["files_scanned"], 1)
