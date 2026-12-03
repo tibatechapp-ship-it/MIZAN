@@ -135,6 +135,63 @@ class CIScannerTests(unittest.TestCase):
                 f["rule"] == "pull-request-target"
                 for f in result["findings"]))
 
+    def test_detects_inline_untrusted_pull_request_expression_in_run(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "inject.yml").write_text(
+                "jobs:\n"
+                "  comment:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: 'echo ${{ github.event.pull_request.title }}'\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            finding = next(
+                f for f in result["findings"]
+                if f["rule"] == "workflow-expression-injection")
+            self.assertEqual(finding["severity"], "high")
+            self.assertGreater(finding["line"], 0)
+
+    def test_detects_multiline_untrusted_issue_body_in_run(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "inject.yml").write_text(
+                "jobs:\n"
+                "  comment:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - run: |\n"
+                "          echo ${{ github.event.issue.body }}\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            self.assertTrue(any(
+                f["rule"] == "workflow-expression-injection"
+                for f in result["findings"]))
+
+    def test_environment_indirection_is_not_flagged_as_run_injection(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            workflow = root / ".github/workflows"
+            workflow.mkdir(parents=True)
+            (workflow / "safe.yml").write_text(
+                "jobs:\n"
+                "  comment:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - env:\n"
+                "          PR_TITLE: ${{ github.event.pull_request.title }}\n"
+                "        run: echo $PR_TITLE\n",
+                encoding="utf-8")
+            result = scan_ci_repository(root)
+            self.assertFalse(any(
+                f["rule"] == "workflow-expression-injection"
+                for f in result["findings"]))
+
+
     def test_ignores_unrelated_yaml(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
