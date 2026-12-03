@@ -72,7 +72,10 @@ class SecurityGraphTests(unittest.TestCase):
             "call_site_references": [{
                 "source_module": "app", "source_file": "app.py",
                 "target_module": "service", "target_file": "service.py",
-                "symbol": "run", "status": "resolved-in-repo",
+                "symbol": "run", "line": 9, "column": 4,
+                "call_form": "direct-imported-symbol",
+                "resolution_kind": "imported-symbol",
+                "status": "resolved-in-repo",
             }],
             "unresolved_references": [{
                 "source_module": "app", "target": "external",
@@ -82,11 +85,14 @@ class SecurityGraphTests(unittest.TestCase):
         graph = build_security_graph([], cross_file_references=references)
         self.assertEqual(
             {edge["kind"] for edge in graph["edges"]},
-            {"imports-module", "references-symbol", "calls-symbol"},
+            {
+                "imports-module", "references-symbol",
+                "contains-call-site", "calls-symbol",
+            },
         )
         self.assertEqual(
             {node["kind"] for node in graph["nodes"]},
-            {"module", "symbol"},
+            {"module", "symbol", "call-site"},
         )
         self.assertEqual(graph["causal_edges_claimed"], 0)
 
