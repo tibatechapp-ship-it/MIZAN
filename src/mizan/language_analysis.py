@@ -14,7 +14,7 @@ from typing import Protocol
 
 @dataclass(frozen=True, slots=True)
 class SourceSpan:
-    """Zero-based coordinates; Python AST columns are UTF-8 byte offsets."""
+    """One-based lines and zero-based UTF-8 byte columns for every adapter."""
     start_line: int
     start_column: int
     end_line: int
