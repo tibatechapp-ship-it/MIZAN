@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from mizan.analyzer import analyze_repository
@@ -83,6 +84,42 @@ class AnalyzerTests(unittest.TestCase):
                     for item in result["findings"]
                 )
             )
+
+
+    def test_source_inventory_counts_supported_languages(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "main.py").write_text("value = 1\\n", encoding="utf-8")
+            (root / "app.ts").write_text("const value = 1;\\n", encoding="utf-8")
+            (root / "view.jsx").write_text("const view = 1;\\n", encoding="utf-8")
+            result = analyze_repository(str(root))
+
+        inventory = result["source_inventory"]
+        self.assertEqual(inventory["eligible_files"], 3)
+        self.assertEqual(inventory["analyzed_files"], 3)
+        self.assertEqual(inventory["languages"]["python"]["eligible_files"], 1)
+        self.assertEqual(inventory["languages"]["typescript"]["analyzed_files"], 1)
+        self.assertEqual(inventory["languages"]["javascript"]["analyzed_files"], 1)
+
+    def test_source_inventory_excludes_unreadable_files_from_analyzed_count(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "a.py").write_text("value = 1\\n", encoding="utf-8")
+            (root / "b.js").write_text("const value = 1;\\n", encoding="utf-8")
+
+            def analyze(path, root, custom_rules=()):
+                if path.name == "b.js":
+                    return [{"rule": "file-read-error", "file": "b.js"}]
+                return []
+
+            with patch("mizan.analyzer.analyze_file", side_effect=analyze):
+                result = analyze_repository(str(root))
+
+        inventory = result["source_inventory"]
+        self.assertEqual(inventory["eligible_files"], 2)
+        self.assertEqual(inventory["analyzed_files"], 1)
+        self.assertEqual(inventory["languages"]["javascript"]["analyzed_files"], 0)
+        self.assertEqual(inventory["languages"]["python"]["analyzed_files"], 1)
 
 
 class W1PrecisionClosureTests(unittest.TestCase):
