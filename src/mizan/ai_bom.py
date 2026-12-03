@@ -57,6 +57,7 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
 
     manifest = _load_manifest(manifest_path) if manifest_path else {"models": []}
     assigned: dict[str, str] = {}
+    model_ids = set()
     components = []
     dependencies = []
     model_count = 0
@@ -67,15 +68,20 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
         model_id = _clean_text(model.get("id"), "model.id", max_length=128)
         if not _ID.fullmatch(model_id):
             raise ValueError(f"invalid model id: {model_id!r}")
+        if model_id in model_ids:
+            raise ValueError(f"duplicate model id: {model_id}")
+        model_ids.add(model_id)
         name = _clean_text(model.get("name"), f"model {model_id}.name")
         paths = model.get("asset_paths")
         if not isinstance(paths, list) or not paths:
             raise ValueError(f"model {model_id} must list at least one asset_path")
+        if any(not isinstance(asset_path, str) or not asset_path for asset_path in paths):
+            raise ValueError(f"model {model_id} asset_paths must contain non-empty strings")
         if len(set(paths)) != len(paths):
             raise ValueError(f"model {model_id} repeats an asset_path")
         file_refs = []
         for asset_path in paths:
-            if not isinstance(asset_path, str) or asset_path not in hashed:
+            if asset_path not in hashed:
                 raise ValueError(f"model {model_id} references an asset not hashed by this scan: {asset_path!r}")
             if asset_path in assigned:
                 raise ValueError(f"asset assigned to more than one model: {asset_path}")
