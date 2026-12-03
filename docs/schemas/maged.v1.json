@@ -539,7 +539,11 @@
         "truncated",
         "runtime_reachability_claimed",
         "causal_edges_claimed",
-        "interpretation"
+        "interpretation",
+        "source_bytes",
+        "file_byte_limit",
+        "total_source_byte_limit",
+        "skipped_large_files"
       ],
       "properties": {
         "schema": {
@@ -616,6 +620,25 @@
         },
         "interpretation": {
           "type": "string"
+        },
+        "source_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "file_byte_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total_source_byte_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "skipped_large_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100
         }
       }
     }
