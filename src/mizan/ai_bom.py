@@ -42,7 +42,7 @@ def _load_manifest(path: str | Path) -> dict:
             Path(path).read_text(encoding="utf-8"),
             object_pairs_hook=_reject_duplicate_json_keys,
         )
-    except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError(f"cannot read AI model manifest: {type(exc).__name__}") from exc
     if not isinstance(data, dict) or data.get("schema") != SCHEMA:
         raise ValueError(f"manifest schema must be {SCHEMA}")
