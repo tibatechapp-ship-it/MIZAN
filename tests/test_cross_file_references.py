@@ -107,7 +107,15 @@ class CrossFileReferenceTests(unittest.TestCase):
             for item in result["module_imports"]
         ))
 
-    def test_ambiguous_package_attribute_vs_submodule_stays_unresolved(self):
+    def test_dotted_import_without_alias_does_not_bind_package_attribute(self):
+        result = self.scan({
+            "app.py": "import pkg.worker\npkg.worker()\n",
+            "pkg/__init__.py": "def worker():\n    return 0\n",
+            "pkg/worker.py": "def worker():\n    return 1\n",
+        })
+        self.assertEqual(len(result["module_imports"]), 1)
+        self.assertFalse(result["call_site_references"])
+
         result = self.scan({
             "app.py": "from pkg import worker\nworker()\n",
             "pkg/__init__.py": "worker = object()\n",
