@@ -325,6 +325,25 @@ class _SymbolCollector(ast.NodeVisitor):
             self._add_symbol(node.name, "exception", node)
         for statement in node.body:
             self.visit(statement)
+        if node.name:
+            self._record_exception_target_cleanup(node)
+
+    def _record_exception_target_cleanup(self, node: ast.ExceptHandler) -> None:
+        """Record Python's implicit deletion of an except target after its handler."""
+        if node.end_lineno is None or node.end_col_offset is None:
+            return
+        span = SourceSpan(
+            start_line=int(node.end_lineno),
+            start_column=int(node.end_col_offset),
+            end_line=int(node.end_lineno),
+            end_column=int(node.end_col_offset),
+        )
+        target_scope = self._binding_scope(node.name)
+        symbol = self.scopes[target_scope]["symbols"].get(node.name)
+        if symbol is not None:
+            symbol.setdefault("declaration_events", []).append(
+                (span, "deleted", self.control_depth > 0)
+            )
 
     def _visit_comprehension(self, node: ast.AST, values) -> None:
         generators = node.generators
@@ -442,6 +461,12 @@ class _SymbolCollector(ast.NodeVisitor):
             return "unresolved", None
         latest = max(preceding, key=lambda event: self._position(event[0]))
         _, latest_kind, conditional = latest
+        if latest_kind == "deleted":
+            prior_bindings = [
+                event for event in preceding
+                if event[1] not in {"exception", "deleted"}
+            ]
+            return ("ambiguous-rebound", None) if prior_bindings else ("unresolved", None)
         if conditional:
             return "ambiguous-rebound", None
         callable_events = [e for e in preceding if e[1] in {"function", "class"}]

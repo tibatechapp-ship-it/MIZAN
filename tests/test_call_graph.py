@@ -350,5 +350,22 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertIsNone(edge.callee_symbol_id)
 
 
+    def test_call_after_except_target_cleanup_is_not_linked(self):
+        result = analyze_python_call_graph(
+            "def error():\n"
+            "    pass\n"
+            "try:\n"
+            "    raise ValueError()\n"
+            "except ValueError as error:\n"
+            "    error()\n"
+            "error()\n"
+        )
+        edges = [edge for edge in result.calls if edge.callee_name == "error"]
+        self.assertEqual(len(edges), 2)
+        self.assertEqual(edges[0].resolution, "unresolved")
+        self.assertEqual(edges[1].resolution, "unresolved")
+        self.assertIsNone(edges[1].callee_symbol_id)
+
+
 if __name__ == "__main__":
     unittest.main()

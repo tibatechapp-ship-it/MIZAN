@@ -195,5 +195,33 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
         self.assertIsNone(edge.callee_symbol_id)
 
 
+    def test_exception_target_is_unresolved_after_handler_cleanup(self):
+        result = analyze_python_symbols(
+            "try:\n"
+            "    raise ValueError()\n"
+            "except ValueError as error:\n"
+            "    consume(error)\n"
+            "consume(error)\n"
+        )
+        references = [item for item in result.references if item.name == "error"]
+        self.assertEqual(len(references), 2)
+        self.assertNotEqual(references[0].resolution, "unresolved")
+        self.assertEqual(references[1].resolution, "unresolved")
+        self.assertIsNone(references[1].symbol_id)
+
+    def test_exception_target_cleanup_makes_prior_binding_uncertain(self):
+        result = analyze_python_symbols(
+            "error = 1\n"
+            "try:\n"
+            "    raise ValueError()\n"
+            "except ValueError as error:\n"
+            "    consume(error)\n"
+            "consume(error)\n"
+        )
+        reference = [item for item in result.references if item.name == "error"][-1]
+        self.assertEqual(reference.resolution, "ambiguous-rebound")
+        self.assertIsNone(reference.symbol_id)
+
+
 if __name__ == "__main__":
     unittest.main()
