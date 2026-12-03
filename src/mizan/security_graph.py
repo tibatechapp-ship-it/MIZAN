@@ -259,7 +259,9 @@ def build_security_graph(
         target_node = add_node(
             "function", f"{target_module}|{target_symbol}", module_name=target_module,
             symbol=target_symbol, file=target_path,
-            definition_line=target_definition_line, scope="top-level",
+            definition_line=target_definition_line,
+            scope="class-method" if isinstance(target_class, str) else "top-level",
+            class_name=target_class if isinstance(target_class, str) else "",
         )
         add_edge(source_node, call_node, "contains-call-site")
         add_edge(call_node, target_node, "calls-function")
