@@ -336,11 +336,11 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_resolves_lexical_self_method_call(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "class Worker:\n"
+                "    def run(self):\n"
+                "        return 1\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
@@ -355,14 +355,14 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_receiver_calls_join_bounded_cross_file_call_chains(self):
         result = self.scan({
             "worker.py": (
-                "from helper import finish\\n"
-                "class Worker:\\n"
-                "    def first(self):\\n"
-                "        return self.second()\\n"
-                "    def second(self):\\n"
-                "        return finish()\\n"
+                "from helper import finish\n"
+                "class Worker:\n"
+                "    def first(self):\n"
+                "        return self.second()\n"
+                "    def second(self):\n"
+                "        return finish()\n"
             ),
-            "helper.py": "def finish():\\n    return 1\\n",
+            "helper.py": "def finish():\n    return 1\n",
         })
         self.assertEqual(len(result["call_site_references"]), 2)
         self.assertTrue(any(
@@ -376,13 +376,13 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_resolves_lexical_cls_method_call(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    @classmethod\\n"
-                "    def build(cls):\\n"
-                "        return cls.create()\\n"
-                "    @classmethod\\n"
-                "    def create(cls):\\n"
-                "        return cls()\\n"
+                "class Worker:\n"
+                "    @classmethod\n"
+                "    def build(cls):\n"
+                "        return cls.create()\n"
+                "    @classmethod\n"
+                "    def create(cls):\n"
+                "        return cls()\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "create")
@@ -393,12 +393,12 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_resolves_single_local_base_method_conservatively(self):
         result = self.scan({
             "service.py": (
-                "class Base:\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
-                "class Child(Base):\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "class Base:\n"
+                "    def run(self):\n"
+                "        return 1\n"
+                "class Child(Base):\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
@@ -409,12 +409,12 @@ class CrossFileReferenceTests(unittest.TestCase):
 
     def test_resolves_single_imported_base_method(self):
         result = self.scan({
-            "base.py": "class Base:\\n    def run(self):\\n        return 1\\n",
+            "base.py": "class Base:\n    def run(self):\n        return 1\n",
             "child.py": (
-                "from base import Base as Parent\\n"
-                "class Child(Parent):\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "from base import Base as Parent\n"
+                "class Child(Parent):\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
@@ -425,20 +425,20 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_multiple_inheritance_without_direct_method_stays_unresolved(self):
         result = self.scan({
             "service.py": (
-                "class Left:\\n    def run(self):\\n        pass\\n"
-                "class Right:\\n    def run(self):\\n        pass\\n"
-                "class Child(Left, Right):\\n"
-                "    def handle(self):\\n        return self.run()\\n"
+                "class Left:\n    def run(self):\n        pass\n"
+                "class Right:\n    def run(self):\n        pass\n"
+                "class Child(Left, Right):\n"
+                "    def handle(self):\n        return self.run()\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
 
     def test_does_not_infer_instance_type_from_variable_name(self):
         result = self.scan({
-            "service.py": "class Worker:\\n    def run(self):\\n        pass\\n",
+            "service.py": "class Worker:\n    def run(self):\n        pass\n",
             "app.py": (
-                "def handler(worker):\\n"
-                "    return worker.run()\\n"
+                "def handler(worker):\n"
+                "    return worker.run()\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
