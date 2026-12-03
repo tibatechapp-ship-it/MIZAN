@@ -30,6 +30,10 @@ _BANDIT_TESTS = ("tests/test_bandit_parity.py",)
 _NONPYTHON_TESTS = ("tests/rules/test_nonpython_golden.py",)
 
 
+AI_DANGEROUS_DESERIALIZATION_RULE_ID = "ai-dangerous-deserialization"
+UNAUTHORIZED_OBJECT_ACCESS_RULE_ID = "unauthorized-object-access-candidate"
+
+
 def _plugin_rule(
     rule_id: str,
     family: str,
@@ -90,7 +94,7 @@ RULE_CATALOG = (
     _plugin_rule("request-to-sql", "injection", golden=True),
     _plugin_rule("input-to-subprocess", "command-execution", golden=True),
     RuleDefinition(
-        rule_id="ai-dangerous-deserialization",
+        rule_id=AI_DANGEROUS_DESERIALIZATION_RULE_ID,
         family="ai-supply-chain",
         emitter="analyzer:AST",
         implementation="src/mizan/analyzer.py",
@@ -98,7 +102,7 @@ RULE_CATALOG = (
         measurement_scope="golden-25",
     ),
     RuleDefinition(
-        rule_id="unauthorized-object-access-candidate",
+        rule_id=UNAUTHORIZED_OBJECT_ACCESS_RULE_ID,
         family="authorization-boundary",
         emitter="authorization:AST",
         implementation="src/mizan/authz.py",
@@ -119,10 +123,6 @@ GOLDEN_BENCHMARK_RULE_IDS = tuple(
     for rule in RULE_CATALOG
     if rule.measurement_scope == "golden-25"
 )
-
-AI_DANGEROUS_DESERIALIZATION_RULE_ID = "ai-dangerous-deserialization"
-UNAUTHORIZED_OBJECT_ACCESS_RULE_ID = "unauthorized-object-access-candidate"
-
 
 def get_rule_definition(rule_id: str) -> RuleDefinition:
     """Return one registered source-code security rule or raise KeyError."""
