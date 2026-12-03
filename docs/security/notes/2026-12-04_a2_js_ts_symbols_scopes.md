@@ -21,6 +21,7 @@ ScopeRecord and SymbolRecord shapes.
 ## Deliberate limitations
 
 - This is a declaration inventory, not a complete ECMAScript/TypeScript binder.
+- Result status reports parser completeness only; the semantic complete property remains false by design until broader binding and reference semantics exist.
 - Name references are not yet resolved to declarations.
 - Imports are recorded but not resolved to local modules or package exports.
 - No TypeScript type checking, overload/signature merging, declaration merging,
