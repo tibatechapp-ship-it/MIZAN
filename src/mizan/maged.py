@@ -114,7 +114,7 @@ def _correlate_findings(findings: list[dict]) -> dict:
         for occurrence in group.get("occurrences", []):
             file_path = occurrence.get("file")
             if isinstance(file_path, str) and file_path and "[REDACTED" not in file_path:
-                normalized = posixpath.normpath(file_path.replace("\\\\", "/"))
+                normalized = posixpath.normpath(file_path.replace("\\", "/"))
                 is_windows_absolute = (
                     len(normalized) >= 2 and normalized[1] == ":"
                 )
