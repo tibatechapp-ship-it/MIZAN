@@ -286,3 +286,17 @@ reachability, and impact. Until independent calibration/evidence exists,
 confidence and impact remain unknown, priority is `not_assessed`, and no
 composite numeric risk score is emitted. A static source-to-sink observation
 is labeled `static-candidate`; it is not upgraded to runtime reachability.
+
+
+### Source-file and language denominators
+
+The analyzer reports the eligible source files it enumerates from its declared
+extension set and the subset whose content was read successfully. Language
+coverage uses only languages present in that eligible source inventory; a
+language counts as analyzed only when all its eligible files were readable.
+These counters describe source-analyzer input coverage, not every repository
+file and not complete semantic support for each language. If the repository
+file collection is truncated or contains unreadable directories, MAGED
+withholds these denominators and reports them as `unknown`. Live rule
+coverage remains `unknown` until the rule engine publishes per-rule
+eligibility and execution states.
