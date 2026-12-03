@@ -10,6 +10,7 @@ underlying scanner observation is correct or independently corroborated.
 |---|---|---|
 | `mizan.maged.v1` | Backward-compatible unified meta-scanner report | Emitted by `mizan maged` |
 | `mizan.finding.v1` | Stable candidate identity, fingerprint, severity, scanner sources and evidence references | Emitted by companion contracts export |
+| `mizan.finding.v1` | Candidate identity, fingerprint, severity, scanner provenance and evidence references | Emitted by companion contracts export |
 | `mizan.scan.v1` | Scan-run identity, lifecycle, mode, target and coverage envelope | Schema and sample contract tests added; producer migration pending |
 | `mizan.evidence.v1` | Bounded provenance-bearing observation and validation metadata | Schema and sample contract tests added; producer migration pending |
 | `mizan.repair-request.v1` | Human-reviewable remediation handoff | Existing producer; see schema |
@@ -35,7 +36,7 @@ underlying scanner observation is correct or independently corroborated.
 
 ## Migration sequence
 
-- Add scan-run identity and evidence references to the MAGED adapter without
+- Add scan-run identity, finding records and evidence references to the MAGED adapter without
   changing `mizan.maged.v1` grouping/fingerprint behavior.
 - Validate the generated adapter records against `scan.v1.json` and
   `evidence.v1.json` at the serialization boundary.
