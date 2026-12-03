@@ -406,7 +406,10 @@ def main(argv=None):
         help="Inventory local AI model-weight artifacts offline without loading them",
     )
     ai_assets_cmd.add_argument("path", nargs="?", default=".")
-    ai_assets_cmd.add_argument("--output", default=None)
+    ai_assets_cmd.add_argument("--output", default=None, help="write the local asset inventory JSON")
+    ai_assets_cmd.add_argument("--bom", default=None, help="write a CycloneDX 1.6 AI/ML BOM")
+    ai_assets_cmd.add_argument("--manifest", default=None,
+                               help="operator-supplied model grouping/provenance claims JSON")
 
     risk_cmd = commands.add_parser(
         "risk-scan",
@@ -1054,7 +1057,8 @@ def main(argv=None):
 
         elif args.command == "ai-assets":
             from .ai_assets import run_cli
-            return run_cli(args.path, out=args.output)
+            return run_cli(args.path, out=args.output,
+                           bom_out=args.bom, manifest=args.manifest)
 
         elif args.command == "risk-scan":
             result = scan_change_risk(args.path)
