@@ -984,7 +984,9 @@ class PythonSecurityVisitor(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         previous_request_taint = self.request_tainted
-        self.request_tainted = previous_request_taint | _taint.propagate_scope(
+        local_bindings = _taint.bound_names(node)
+        inherited_taint = previous_request_taint - local_bindings
+        self.request_tainted = inherited_taint | _taint.propagate_scope(
             node, _taint.is_request_source
         )
         self._fn_stack.append({})
@@ -996,7 +998,9 @@ class PythonSecurityVisitor(ast.NodeVisitor):
 
     def visit_AsyncFunctionDef(self, node):
         previous_request_taint = self.request_tainted
-        self.request_tainted = previous_request_taint | _taint.propagate_scope(
+        local_bindings = _taint.bound_names(node)
+        inherited_taint = previous_request_taint - local_bindings
+        self.request_tainted = inherited_taint | _taint.propagate_scope(
             node, _taint.is_request_source
         )
         self._fn_stack.append({})
