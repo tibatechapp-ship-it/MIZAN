@@ -142,20 +142,19 @@ class PythonAstAdapter:
                 nodes=(), diagnostics=(diagnostic,), source_sha256=digest,
             )
 
-        # Breadth-first ordering makes each parent's child IDs contiguous and exact.
+        # Breadth-first ordering keeps queued siblings ahead of their descendants.
         nodes: list[SyntaxNode] = []
         pending = deque([(tree, None)])
         truncated = False
         while pending:
             raw, parent_id = pending.popleft()
-            if len(nodes) >= self.max_nodes:
-                truncated = True
-                break
             node_id = f"n{len(nodes):06d}"
             children = list(ast.iter_child_nodes(raw))
-            child_count = min(len(children), self.max_nodes - len(nodes) - 1)
+            available = self.max_nodes - len(nodes) - len(pending) - 1
+            child_count = max(0, min(len(children), available))
+            first_child_index = len(nodes) + len(pending) + 1
             child_ids = tuple(
-                f"n{len(nodes) + 1 + offset:06d}" for offset in range(child_count)
+                f"n{first_child_index + offset:06d}" for offset in range(child_count)
             )
             nodes.append(SyntaxNode(
                 node_id=node_id, kind=type(raw).__name__, span=_span(raw),
@@ -167,7 +166,6 @@ class PythonAstAdapter:
                 pending.append((child, node_id))
             if child_count < len(children):
                 truncated = True
-                break
 
         diagnostics: tuple[ParseDiagnostic, ...] = ()
         status = "parsed"
