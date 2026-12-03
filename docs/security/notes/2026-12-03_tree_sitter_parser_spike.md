@@ -84,6 +84,35 @@ parse-error ratios as precision/recall, because no independently adjudicated
 ground-truth syntax corpus or security-rule labels are supplied. A truncated
 report is explicitly marked partial by the harness.
 
+The first successful external run was MIZAN CI #674 (before the later
+bounded source-location diagnostic enhancement):
+
+| Repository | JS | TS | TSX | Total | Files with errors | Error nodes | Parse time | Peak Python-traced memory |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Express | 142 | 0 | 0 | 142 | 0 | 0 | 0.307 s | 2.61 MB |
+| Hono | 2 | 394 | 31 | 427 | 8 | 499 | 1.619 s | 11.31 MB |
+| Vitest | 269 | 2,249 | 8 | 2,526 | 9 | 48 | 2.935 s | 6.43 MB |
+| **Total** | **413** | **2,643** | **39** | **3,095** | **17** | **547** | **4.861 s** | per-repository |
+
+All three reports were complete and untruncated. Peak memory is Python
+`tracemalloc` only and excludes native Tree-sitter allocations.
+
+The Hono error-node distribution was dominated by `src/types.ts` (460 of 499
+nodes); the remaining flagged files were `src/context.ts`,
+`src/helper/factory/index.ts`, `src/helper/ssg/middleware.ts`,
+`src/jsx/dom/index.ts`, `src/jsx/hooks/index.ts`, `src/jsx/index.ts`,
+and `src/utils/body.ts`. These are not classified as invalid source without
+independent TypeScript compiler confirmation.
+
+Vitest's flagged files included two deliberately malformed fixtures:
+`test/e2e/fixtures/list-parse-error/broken.test.ts` and
+`test/e2e/fixtures/reporters/with-syntax-error.test.js`. The remaining
+flagged files include advanced type declarations and runtime sources; they
+remain unadjudicated. The diagnostics enhancement now records bounded line,
+column, and source snippets to make this follow-up concrete.
+
+
+
 ## Interpretation and decision
 
 This validates that the pinned parser/grammar set installs and parses the small
