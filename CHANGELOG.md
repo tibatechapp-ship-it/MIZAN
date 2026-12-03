@@ -1211,3 +1211,6 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Ambiguous `from package import name` cases where both a package attribute
   and same-named local submodule exist are now left unresolved rather than
   selecting one interpretation.
+
+- Dotted imports without an explicit alias no longer bind their top-level
+  package name to a submodule target for call-site resolution.
