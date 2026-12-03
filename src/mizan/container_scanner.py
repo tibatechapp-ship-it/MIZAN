@@ -276,7 +276,7 @@ def _scan_kubernetes(relative, content):
                 ))
             run_as_user = security.get("runAsUser", pod_security.get("runAsUser"))
             run_as_non_root = security.get("runAsNonRoot", pod_security.get("runAsNonRoot"))
-            if run_as_user == 0 or (run_as_non_root is False and run_as_user is None):
+            if str(run_as_user).strip() == "0" or (run_as_non_root is False and run_as_user is None):
                 findings.append(_finding(
                     relative, "k8s-root-container", "medium",
                     f"Container {name!r} can run as root; set a non-zero runAsUser and runAsNonRoot: true.",
