@@ -1091,7 +1091,9 @@
             "vulnerability",
             "static-flow",
             "source-location",
-            "sink-location"
+            "sink-location",
+            "module",
+            "symbol"
           ]
         }
       }
@@ -1125,7 +1127,10 @@
             "references-vulnerability",
             "has-static-flow",
             "has-source-location",
-            "has-sink-location"
+            "has-sink-location",
+            "imports-module",
+            "references-symbol",
+            "calls-symbol"
           ]
         }
       }
