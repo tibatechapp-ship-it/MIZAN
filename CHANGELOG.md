@@ -1206,3 +1206,8 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Imported constants/classes and attribute chains do not produce call edges.
 - Parse errors and file/AST/reference caps now independently mark coverage
   partial and expose the specific truncation cause.
+
+
+- Ambiguous `from package import name` cases where both a package attribute
+  and same-named local submodule exist are now left unresolved rather than
+  selecting one interpretation.
