@@ -85,6 +85,11 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
             asset_format = ASSET_FORMATS.get(path.suffix.lower())
             if asset_format is None:
                 continue
+            files_seen += 1
+            if len(assets) >= max_files:
+                partial_reasons.add("file_count_limit")
+                stop = True
+                break
             if path.is_symlink():
                 assets.append({
                     "path": path.relative_to(root).as_posix(),
@@ -93,11 +98,6 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
                 })
                 partial_reasons.add("symlink_asset")
                 continue
-            files_seen += 1
-            if len(assets) >= max_files:
-                partial_reasons.add("file_count_limit")
-                stop = True
-                break
             try:
                 info = path.stat(follow_symlinks=False)
                 if not stat.S_ISREG(info.st_mode):
