@@ -6,6 +6,12 @@
 
 بدء دورة التطوير التالية على رأس v0.16.0.
 
+### MAGED dependency reachability evidence — 2026-12-03
+
+- Added `dependency_reachability` to the MAGED report and versioned schema. It keeps manifest declaration, exact lockfile provenance, and repository-level static import matches as separate evidence states.
+- Added a 5,000-package cap with visible partial/truncated status, unsupported-ecosystem and no-source handling, and tests for declared+locked+imported, no import match, non-evaluable cases, invalid inputs, and truncation.
+- Explicitly does not attribute import matches to individual files, infer runtime reachability, treat a missing import as safe, create causal/attack-path edges, or alter severity.
+
 ### MAGED evidence engine and static-flow provenance — 2026-12-03
 
 - Added the evidence-preserving `mizan maged` synthesis layer over the ten required scanner sections: canonical fingerprint/severity grouping, scanner provenance, fail-closed coverage, redacted output, and a versioned `mizan.maged.v1` JSON Schema with a Draft 2020-12 report-validation test.
