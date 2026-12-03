@@ -211,13 +211,16 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
   قياس الدقة الذهبي نفسه. لا يُدّعى حتى الآن تغطية Android شاملة أو تحليل
   عميق لكل أشكال GitHub Actions injection.
 
-- **Containers — `container-scan`**: فحص Dockerfile وCompose دون build أو تشغيل
-  الحاويات. القواعد الحالية تغطي `USER root`، ووسوم الصور `latest` أو غير
-  الموسومة، و`ADD https://`، وpipe تنزيل إلى shell، وCompose privileged،
-  host network، قدرات Linux الحساسة، ملفات seccomp/AppArmor غير المقيدة،
-  وربط Docker socket. أسماء مراحل Dockerfile و`scratch` وdigest-pinned
-  images مستثناة من قاعدة الوسوم العائمة. YAML غير الصالح أو الملفات غير
-  المقروءة تجعل قسم الحاويات غير مكتمل وتمنع بوابة النجاح الصامت.
+- **Containers / Kubernetes — `container-scan`**: فحص Dockerfile وCompose
+  وملفات Kubernetes المختارة دون build أو تشغيل الحاويات. القواعد الحالية
+  تغطي `USER root`، والوسوم العائمة، و`ADD https://`، وpipe تنزيل إلى shell،
+  وCompose privileged/host network/capabilities/unconfined profiles/Docker
+  socket؛ كما تغطي Kubernetes privileged، root، privilege escalation،
+  hostPath، hostNetwork، hostPID/hostIPC، capabilities الحساسة، وauto-mounted
+  service-account tokens. تُلتقط ملفات Kubernetes في مسارات `k8s/` أو
+  `kubernetes/` أو `manifests/` أو أسماء workloads الشائعة. أسماء مراحل
+  Dockerfile و`scratch` وdigest-pinned images مستثناة من قاعدة الوسوم العائمة.
+  YAML غير الصالح أو الملفات غير المقروءة/الكبيرة تجعل قسم الحاويات غير مكتمل.
 
 - **CORS — `cors-wildcard-with-credentials`**: قاعدة Python AST محدودة
   إلى middleware المستورد من Starlette أو Flask-CORS؛ تتطلب wildcard حرفيًا
