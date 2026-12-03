@@ -181,5 +181,57 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertIsNotNone(edge.callee_symbol_id)
 
 
+    def test_deferred_function_body_does_not_assume_definition_time_binding(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "def wrapper():\n    target()\n"
+            "target = 7\n"
+            "wrapper()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_branch_join_with_reassignment_in_only_one_arm_is_uncertain(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "if flag:\n    target = 7\n"
+            "else:\n    pass\n"
+            "target()\n"
+        )
+        edge = next(
+            edge for edge in result.calls
+            if edge.callee_name == "target" and edge.span.start_line == 7
+        )
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_branch_join_with_rebinding_in_both_arms_is_uncertain(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "if flag:\n    target = left\n"
+            "else:\n    target = right\n"
+            "target()\n"
+        )
+        edge = next(
+            edge for edge in result.calls
+            if edge.callee_name == "target" and edge.span.start_line == 6
+        )
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_method_body_binding_is_not_treated_as_definition_time_execution(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "class Worker:\n"
+            "    def run(self):\n        target()\n"
+            "target = 7\n"
+            "Worker().run()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+
 if __name__ == "__main__":
     unittest.main()
