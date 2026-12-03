@@ -62,6 +62,7 @@ class MasterEngineTests(unittest.TestCase):
             "git",
             "ci",
             "containers",
+            "iac",
             "dependencies",
             "change_risk",
         ):
