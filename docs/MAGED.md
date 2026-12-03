@@ -46,6 +46,7 @@ The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`
 - `summary`: unique finding count and counts by severity.
 - `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths, exact dependency ecosystem/package identity, or exact vulnerability identifiers.
 - `conflicts`: same-fingerprint severity disagreements with the original scanner sources preserved; MAGED requires review and never chooses a winning severity.
+- `flow_paths`: static Python source-to-sink evidence paths only when the analyzer supplies source lines and a matching sink line; these do not claim runtime exploitability.
 - `interpretation`: explicit evidence and scope limitations.
 
 ## Evidence rules
@@ -81,7 +82,7 @@ scanner. Findings remain candidates for human verification.
 
 MAGED also indexes exact shared-file and shared-dependency evidence into
 review candidates (shared files, dependencies, and vulnerability IDs). These clusters are not causal links or attack paths; no
-reachability, taint flow, exploitability, or confidence increase is inferred. If the same canonical fingerprint is reported at different severities, MAGED emits a `severity-disagreement` conflict with each original severity and scanner source; it does not choose a winner.
+reachability, taint flow, exploitability, or confidence increase is inferred. If the same canonical fingerprint is reported at different severities, MAGED emits a `severity-disagreement` conflict with each original severity and scanner source; it does not choose a winner. The Python taint rules also carry source-line provenance into `flow_paths`; the path must match the finding's sink line and declared single-file static-analysis scope.
 The cluster count is bounded; if the limit is reached, `correlation.state`
 is `partial` and `correlation.truncated` is true.
 
