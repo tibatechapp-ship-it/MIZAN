@@ -31,33 +31,42 @@ def _finding(path, rule, severity, message):
 
 def _scan_dockerfile(path, relative, content):
     findings = []
+    stage_names = set()
     for match in _DOCKERFILE_FROM.finditer(content):
         image = match.group("image")
-        if "@" in image:
+        alias = re.search(r"\\s+AS\\s+(\\S+)", match.group(0), re.IGNORECASE)
+        if alias:
+            stage_names.add(alias.group(1).lower())
+        if "@" in image or image.lower() == "scratch" or "$" in image:
             continue
-        image_name, separator, tag = image.rpartition(":")
-        if not separator:
+        final_segment = image.rsplit("/", 1)[-1]
+        if ":" in final_segment:
+            _, _, tag = final_segment.rpartition(":")
+        else:
             tag = "latest"
-        if tag.lower() == "latest":
-            findings.append(_finding(
-                relative, "container-floating-image-tag", "medium",
-                f"Docker base image {image!r} uses a floating latest tag; pin a reviewed version or digest.",
-            ))
-    if re.search(r"^\s*USER\s+(?:root|0(?::0)?)\s*(?:#.*)?$",
+        if image.lower() in stage_names or tag.lower() == "latest":
+            if image.lower() not in stage_names:
+                findings.append(_finding(
+                    relative, "container-floating-image-tag", "medium",
+                    f"Docker base image {image!r} uses a floating latest tag; pin a reviewed version or digest.",
+                ))
+
+    if re.search(r"^\\s*USER\\s+(?:root|0(?::0)?)\\s*(?:#.*)?$",
                  content, re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-root-user", "medium",
             "Dockerfile explicitly switches to root; use a dedicated non-root runtime user where possible.",
         ))
-    if re.search(r"^\s*ADD\s+https?://", content,
+    if re.search(r"^\\s*ADD\\s+https?://", content,
                  re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-remote-add", "high",
             "Dockerfile downloads a remote URL with ADD; fetch with integrity verification or use a pinned build artifact.",
         ))
+    normalized = re.sub(r"\\\\\\s*\\n", " ", content)
     if re.search(
-        r"^\s*RUN\b[^\n]*(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b",
-        content, re.IGNORECASE | re.MULTILINE,
+        r"^\\s*RUN\\b[^\\n]*(?:curl|wget)\\b[^\\n]*\\|\\s*(?:sh|bash)\\b",
+        normalized, re.IGNORECASE | re.MULTILINE,
     ):
         findings.append(_finding(
             relative, "container-shell-pipe", "high",
