@@ -147,6 +147,27 @@ class CweMappingTests(unittest.TestCase):
         self.assertEqual(payload["cwe"]["id"], "CWE-921")
         self.assertEqual(payload["cvss"]["severity"], "Medium")
 
+    def test_container_rules_have_cwe_and_cvss_mappings(self):
+        expected = {
+            "container-root-user": ("CWE-250", "Medium"),
+            "container-host-network": ("CWE-668", "Medium"),
+            "container-floating-image-tag": ("CWE-829", "Medium"),
+            "container-privileged-mode": ("CWE-250", "High"),
+            "container-docker-socket-mounted": ("CWE-250", "High"),
+            "container-dangerous-capability": ("CWE-250", "High"),
+            "container-unconfined-security-profile": ("CWE-250", "High"),
+            "container-remote-add": ("CWE-494", "High"),
+            "container-shell-pipe": ("CWE-494", "High"),
+        }
+        for rule, (cwe_id, band) in expected.items():
+            with self.subTest(rule=rule):
+                finding = {"rule": rule, "file": "Dockerfile",
+                           "line": 0, "severity": band.lower(),
+                           "message": "container security candidate"}
+                payload = generate(finding, "repo-x", CONTACT)
+                self.assertEqual(payload["cwe"]["id"], cwe_id)
+                self.assertEqual(payload["cvss"]["severity"], band)
+
     def test_android_exported_component_reports_cwe_926(self):
         finding = {
             "rule": "android-exported-component",
