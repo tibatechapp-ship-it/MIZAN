@@ -6,6 +6,7 @@ They are never promoted to verified provenance or publisher authenticity.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import base64
 import hashlib
 import json
 import re
@@ -39,8 +40,58 @@ def _load_manifest(path: str | Path) -> dict:
     return data
 
 
-def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> dict:
-    """Build a CycloneDX 1.6 BOM; only explicit manifest groups become ML models."""
+def _verify_manifest_signature(manifest: dict, trusted_key_path: str | Path | None) -> dict:
+    """Verify an Ed25519 manifest signature against an operator-pinned PEM key."""
+    signature = manifest.get("signature")
+    if trusted_key_path is None:
+        return {"status": "present-not-verified" if signature else "not-present"}
+    if not isinstance(signature, dict) or signature.get("algorithm") != "Ed25519":
+        raise ValueError("trusted key supplied but manifest has no Ed25519 signature")
+    encoded = signature.get("value")
+    if not isinstance(encoded, str) or not encoded:
+        raise ValueError("manifest signature.value must be base64 text")
+    try:
+        signature_bytes = base64.b64decode(encoded, validate=True)
+        key_bytes = Path(trusted_key_path).read_bytes()
+    except (ValueError, OSError) as exc:
+        raise ValueError(f"invalid signature or trusted key input: {type(exc).__name__}") from exc
+    try:
+        from cryptography.exceptions import InvalidSignature
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    except ImportError as exc:
+        raise ValueError(
+            "Ed25519 verification requires the optional extra: pip install 'mizan-engine[ai-provenance]'"
+        ) from exc
+    try:
+        public_key = serialization.load_pem_public_key(key_bytes)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("trusted key must be a valid PEM public key") from exc
+    if not isinstance(public_key, Ed25519PublicKey):
+        raise ValueError("trusted key must be Ed25519")
+    unsigned = dict(manifest)
+    unsigned.pop("signature", None)
+    payload = json.dumps(
+        unsigned, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    ).encode("utf-8")
+    try:
+        public_key.verify(signature_bytes, payload)
+    except InvalidSignature as exc:
+        raise ValueError("AI model manifest signature verification failed") from exc
+    key_der = public_key.public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    return {
+        "status": "verified-ed25519",
+        "trusted_key_sha256": hashlib.sha256(key_der).hexdigest(),
+        "signed_payload_sha256": hashlib.sha256(payload).hexdigest(),
+    }
+
+
+def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None,
+                 trusted_key_path: str | Path | None = None) -> dict:
+    """Build CycloneDX 1.6; optional Ed25519 verifies manifest claims, not origin truth."""
     assets = inventory.get("assets")
     if not isinstance(assets, list):
         raise ValueError("inventory assets must be a list")
@@ -55,7 +106,11 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
                 raise ValueError(f"duplicate inventory asset path: {path}")
             hashed[path] = item
 
+    if trusted_key_path and not manifest_path:
+        raise ValueError("--trusted-key requires --manifest")
     manifest = _load_manifest(manifest_path) if manifest_path else {"models": []}
+    signature_result = _verify_manifest_signature(manifest, trusted_key_path)
+    signature_verified = signature_result["status"] == "verified-ed25519"
     assigned: dict[str, str] = {}
     expected_hashes: dict[str, str] = {}
     model_ids = set()
@@ -104,8 +159,18 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
             file_refs.append(file_ref)
 
         properties = [
-            {"name": "mizan:provenance:status", "value": "user-supplied-unverified"},
+            {"name": "mizan:provenance:status",
+             "value": "manifest-signature-verified" if signature_verified else "user-supplied-unverified"},
+            {"name": "mizan:provenance:signature-status", "value": signature_result["status"]},
         ]
+        if signature_verified:
+            properties.extend([
+                {"name": "mizan:provenance:signature-algorithm", "value": "Ed25519"},
+                {"name": "mizan:provenance:trusted-key-sha256",
+                 "value": signature_result["trusted_key_sha256"]},
+                {"name": "mizan:provenance:signed-payload-sha256",
+                 "value": signature_result["signed_payload_sha256"]},
+            ])
         for field, prop in (
             ("source_uri", "mizan:provenance:source-uri"),
             ("revision", "mizan:provenance:revision"),
@@ -120,13 +185,24 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
                 if field == "revision" and len(value) > 256:
                     raise ValueError(f"model {model_id}.revision is too long")
                 properties.append({"name": prop, "value": value})
-                properties.append({"name": prop + ":verification", "value": "not-verified"})
+                properties.append({
+                    "name": prop + ":claim-authentication",
+                    "value": "signed-by-operator-trusted-key" if signature_verified else "unverified-operator-claim",
+                })
+                properties.append({
+                    "name": prop + ":truth-status",
+                    "value": "not-independently-verified",
+                })
         if model.get("purl") is not None:
             purl = _clean_text(model["purl"], f"model {model_id}.purl")
             if not purl.startswith("pkg:"):
                 raise ValueError(f"model {model_id}.purl must start with pkg:")
             properties.append({"name": "mizan:identity:purl-claim", "value": purl})
-            properties.append({"name": "mizan:identity:purl-verification", "value": "not-verified"})
+            properties.append({
+                "name": "mizan:identity:purl-claim-authentication",
+                "value": "signed-by-operator-trusted-key" if signature_verified else "unverified-operator-claim",
+            })
+            properties.append({"name": "mizan:identity:purl-truth-status", "value": "not-independently-verified"})
 
         model_ref = "mizan:model:" + model_id
         component = {
@@ -152,7 +228,8 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
             props.extend([
                 {"name": "mizan:provenance:expected-sha256", "value": expected_hashes[path]},
                 {"name": "mizan:provenance:expected-sha256-verification",
-                 "value": "matched-operator-supplied-digest-only"},
+                 "value": "matched-signed-manifest-digest" if signature_verified
+                 else "matched-operator-supplied-digest-only"},
             ])
         components.append({
             "type": "file",
@@ -179,7 +256,9 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
             "properties": [
                 {"name": "mizan:classification", "value": "AI/ML asset inventory"},
                 {"name": "mizan:model-groups", "value": str(model_count)},
-                {"name": "mizan:provenance-policy", "value": "operator-supplied claims are unverified"},
+                {"name": "mizan:provenance-policy",
+                 "value": "Ed25519 manifest signature checked against operator-pinned key; source claims remain independently unverified"
+                 if signature_verified else "operator-supplied claims are unverified"},
             ],
         },
         "components": sorted(components, key=lambda item: item["bom-ref"]),
@@ -189,7 +268,8 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
 
 
 def write_ai_bom(inventory: dict, output: str | Path,
-                 manifest_path: str | Path | None = None) -> dict:
-    bom = build_ai_bom(inventory, manifest_path)
+                 manifest_path: str | Path | None = None,
+                 trusted_key_path: str | Path | None = None) -> dict:
+    bom = build_ai_bom(inventory, manifest_path, trusted_key_path)
     Path(output).write_text(json.dumps(bom, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return bom
