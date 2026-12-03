@@ -56,8 +56,8 @@ class PythonRepositoryAnalysisTests(unittest.TestCase):
         result = analyze_python_repository({
             "pkg/__init__.py": "",
             "pkg/sub/__init__.py": "",
-            "pkg/base.py": "def dispatch():\\n    pass\\n",
-            "pkg/sub/api.py": "from ..base import dispatch\\ndispatch()\\n",
+            "pkg/base.py": "def dispatch():\n    pass\n",
+            "pkg/sub/api.py": "from ..base import dispatch\ndispatch()\n",
         })
         edge = next(item for item in result.calls if item.callee_name == "dispatch")
         self.assertEqual(edge.resolution, "cross-file-direct")
@@ -65,8 +65,8 @@ class PythonRepositoryAnalysisTests(unittest.TestCase):
 
     def test_namespace_package_is_not_resolved(self):
         result = analyze_python_repository({
-            "ns/mod.py": "def run():\\n    pass\\n",
-            "app.py": "from ns.mod import run\\nrun()\\n",
+            "ns/mod.py": "def run():\n    pass\n",
+            "app.py": "from ns.mod import run\nrun()\n",
         })
         edge = next(item for item in result.calls if item.callee_name == "run")
         self.assertEqual(edge.resolution, "unresolved-module")
