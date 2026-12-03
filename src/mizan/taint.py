@@ -191,6 +191,27 @@ def _walk_scope(root):
             stack.append(child)
 
 
+def bound_names(root):
+    """Names bound in one lexical scope, excluding nested scopes.
+
+    Used to prevent an outer tainted name from leaking into a nested
+    function when that nested function shadows it with a local assignment
+    or parameter. Captured outer names remain tainted when not shadowed.
+    """
+    names = set()
+    for node in _walk_scope(root):
+        if isinstance(node, ast.Name) and isinstance(
+                node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+        elif isinstance(node, ast.alias):
+            names.add(node.asname or node.name.split(".", 1)[0])
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+    return names
+
+
 def propagate_scope(root, source_pred):
     """Fixpoint taint propagation restricted to one lexical scope.
 
