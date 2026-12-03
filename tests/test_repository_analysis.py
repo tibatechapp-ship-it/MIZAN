@@ -52,6 +52,26 @@ class PythonRepositoryAnalysisTests(unittest.TestCase):
         self.assertEqual(edge.resolution, "ambiguous-module")
         self.assertIsNone(edge.target_symbol_id)
 
+    def test_parent_relative_import_resolves_from_nested_package(self):
+        result = analyze_python_repository({
+            "pkg/__init__.py": "",
+            "pkg/sub/__init__.py": "",
+            "pkg/base.py": "def dispatch():\\n    pass\\n",
+            "pkg/sub/api.py": "from ..base import dispatch\\ndispatch()\\n",
+        })
+        edge = next(item for item in result.calls if item.callee_name == "dispatch")
+        self.assertEqual(edge.resolution, "cross-file-direct")
+        self.assertEqual(edge.target_path, "pkg/base.py")
+
+    def test_namespace_package_is_not_resolved(self):
+        result = analyze_python_repository({
+            "ns/mod.py": "def run():\\n    pass\\n",
+            "app.py": "from ns.mod import run\\nrun()\\n",
+        })
+        edge = next(item for item in result.calls if item.callee_name == "run")
+        self.assertEqual(edge.resolution, "unresolved-module")
+        self.assertIsNone(edge.target_path)
+
     def test_shadowed_import_binding_is_not_linked(self):
         result = analyze_python_repository({
             "lib.py": "def run():\n    pass\n",

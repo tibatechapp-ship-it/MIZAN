@@ -6,7 +6,7 @@ code execution.
 
 ## Implemented scope
 
-- Deterministic module index for .py and .pyi files and regular packages.
+- Deterministic module index for .py and .pyi files; dotted package paths are accepted only when every package directory contains __init__.py. Namespace-package paths are deliberately unresolved.
 - Explicit from-import resolution, aliases, and relative imports.
 - Cross-file direct calls to uniquely resolved top-level functions/classes.
 - Cross-file inheritance for uniquely resolved imported classes.

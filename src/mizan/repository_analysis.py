@@ -91,6 +91,15 @@ def _module(path: str) -> tuple[str, bool]:
         parts.pop()
     return ".".join(parts), package
 
+def _regular_package_chain(path: str, source_paths: set[str]) -> bool:
+    """Reject namespace-package paths; every directory must have __init__.py."""
+    parents = PurePosixPath(path).parent.parts
+    for index in range(1, len(parents) + 1):
+        init_path = "/".join((*parents[:index], "__init__.py"))
+        if init_path not in source_paths:
+            return False
+    return True
+
 
 def _resolve_relative(current_module: str, is_package: bool, level: int, suffix: str) -> str | None:
     package = current_module if is_package else current_module.rpartition(".")[0]
@@ -137,7 +146,8 @@ def analyze_python_repository(sources: Mapping[str, str]) -> RepositoryAnalysisR
     for path, source in sorted(normalized.items()):
         module_name, is_package = _module(path)
         module_meta[path] = (module_name, is_package)
-        module_paths.setdefault(module_name, []).append(path)
+        if _regular_package_chain(path, set(normalized)):
+            module_paths.setdefault(module_name, []).append(path)
         try:
             tree = ast.parse(source, filename=path, type_comments=True)
         except SyntaxError as exc:
