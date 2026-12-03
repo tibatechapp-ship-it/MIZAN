@@ -1259,3 +1259,12 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 
 
 - Tightened receiver semantics: self is not resolved for staticmethod/classmethod declarations, and cls requires an explicit classmethod decorator; added negative regression tests for both lookalikes.
+
+
+### MAGED — 2026-12-03: conservative inheritance and descriptor semantics
+
+- Resolve one base expressed through an exact local module import alias, in addition to same-module and imported-class aliases.
+- Reject rebound module aliases, unresolved bases, multiple inheritance, and unsupported base expressions.
+- Record method descriptor kind only for undecorated, exact `@classmethod`, and exact `@staticmethod` declarations; unknown decorators remain unresolved.
+- Restrict `cls` receiver targets to known class/static methods.
+- Preserve descriptor metadata in call-site evidence and Security Graph; no runtime dispatch or reachability claim is introduced.
