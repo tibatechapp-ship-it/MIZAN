@@ -1329,13 +1329,15 @@
         "call_form": {
           "enum": [
             "direct-imported-symbol",
-            "module-qualified-symbol"
+            "module-qualified-symbol",
+            "imported-class-method"
           ]
         },
         "resolution_kind": {
           "enum": [
             "imported-symbol",
-            "module-qualified-symbol"
+            "module-qualified-symbol",
+            "imported-class-method"
           ]
         },
         "caller_scope": {
@@ -1354,6 +1356,12 @@
         "target_definition_line": {
           "type": "integer",
           "minimum": 1
+        },
+        "target_class": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       }
     },
