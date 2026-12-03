@@ -169,6 +169,10 @@ def run_cli(path=".", out=None, bom_out=None, manifest=None, trusted_key=None) -
     if manifest and not bom_out:
         print("--manifest requires --bom", file=__import__("sys").stderr)
         return 2
+    if trusted_key and (not manifest or not bom_out):
+        print("--trusted-key requires both --manifest and --bom",
+              file=__import__("sys").stderr)
+        return 2
     try:
         report = inventory_ai_assets(path)
         if bom_out:
