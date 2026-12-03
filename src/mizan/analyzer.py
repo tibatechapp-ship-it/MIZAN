@@ -201,6 +201,16 @@ SOURCE_EXTENSIONS = {
     ".java", ".go", ".rs", ".php", ".rb", ".xml"
 }
 
+# Coverage labels for the exact source extensions consumed by this analyzer.
+# These labels describe analyzer input scope, not complete language support.
+SOURCE_LANGUAGE_BY_EXTENSION = {
+    ".py": "python",
+    ".js": "javascript", ".jsx": "javascript",
+    ".ts": "typescript", ".tsx": "typescript",
+    ".java": "java", ".go": "go", ".rs": "rust",
+    ".php": "php", ".rb": "ruby", ".xml": "xml",
+}
+
 SECRET_PATTERN = re.compile(
     r"""(?i)\b(?:[a-z0-9]+[_-])+(api[_-]?key|secret|password|token)\b
     \s*(?:(?::?=|:)                             # = / := / bare-colon (JS object)
@@ -2318,6 +2328,8 @@ def analyze_repository(directory="."):
 
     findings = []
     scanned = 0
+    language_inventory = {}
+    language_read_errors = {}
 
     # v0.11.0: repo-local declarative policies (.mizan/rules.json). A
     # missing file is the normal case; a broken file yields explicit
@@ -2328,13 +2340,39 @@ def analyze_repository(directory="."):
 
     for path in iter_source_files(root):
         scanned += 1
-        findings.extend(analyze_file(path, root, custom_rules=custom_rules))
+        language = SOURCE_LANGUAGE_BY_EXTENSION.get(
+            path.suffix.lower(), "unknown"
+        )
+        language_inventory[language] = language_inventory.get(language, 0) + 1
+        file_findings = analyze_file(
+            path, root, custom_rules=custom_rules
+        )
+        if any(item.get("rule") == "file-read-error" for item in file_findings):
+            language_read_errors[language] = (
+                language_read_errors.get(language, 0) + 1
+            )
+        findings.extend(file_findings)
+
+    language_records = {
+        language: {
+            "eligible_files": count,
+            "analyzed_files": count - language_read_errors.get(language, 0),
+        }
+        for language, count in sorted(language_inventory.items())
+    }
+    analyzed_files = scanned - sum(language_read_errors.values())
 
     return {
         "engine": "MIZAN AST Analyzer",
         "version": __version__,
         "repository": str(root),
         "files_scanned": scanned,
+        "source_inventory": {
+            "scope": "analyzer-supported-source-extensions",
+            "eligible_files": scanned,
+            "analyzed_files": analyzed_files,
+            "languages": language_records,
+        },
         "findings_count": len(findings),
         "findings": findings,
         "custom_rules_loaded": len(custom_rules),
