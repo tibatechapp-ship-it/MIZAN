@@ -217,11 +217,17 @@ def _scan_kubernetes(relative, content):
         )], True
 
     findings = []
+    shape_error = False
     for document in documents:
         if not isinstance(document, dict) or document.get("kind") not in K8S_KINDS:
             continue
         pod_spec = _pod_spec(document)
         if pod_spec is None:
+            findings.append(_finding(
+                relative, "k8s-manifest-invalid-shape", "warning",
+                "Kubernetes workload manifest has no supported pod spec; its security settings were not evaluated.",
+            ))
+            shape_error = True
             continue
 
         if pod_spec.get("hostNetwork") is True:
@@ -292,7 +298,7 @@ def _scan_kubernetes(relative, content):
                     relative, "k8s-dangerous-capability", "high",
                     f"Container {name!r} adds a powerful Linux capability; grant only the minimum required capability.",
                 ))
-    return findings, False
+    return findings, shape_error
 
 
 def scan_container_repository(directory="."):
