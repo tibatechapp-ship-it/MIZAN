@@ -35,7 +35,7 @@
 
 ## Next implementation priorities
 
-1. Add CloudFormation public bucket-policy detection and expand IAM trust-policy coverage; keep dynamic references explicitly unevaluated.
+1. Expand CloudFormation IAM trust-policy and permissions-boundary analysis; keep dynamic references explicitly unevaluated.
 2. Add Terraform and Helm support only with a real parser or a clearly bounded grammar; do not use broad regexes that imply full HCL/templating coverage.
 3. Extend Kubernetes coverage to RBAC, NetworkPolicy, Pod Security settings, and rendered Helm/Kustomize outputs.
 4. Extend Android coverage to Network Security Config and APK/DEX metadata; evaluate iOS separately rather than implying mobile parity.
