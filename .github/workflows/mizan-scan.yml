@@ -92,7 +92,33 @@ jobs:
 
       - name: Run MAGED unified evidence scan
         if: always()
-        run: mizan maged . --jobs 4 --gate critical,high --output maged_report.json
+        shell: bash
+        run: |
+          set +e
+          mizan maged . --jobs 4 --gate critical,high --output maged_report.json
+          MAGED_RC=$?
+          set -e
+          if [ -f maged_report.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("maged_report.json").read_text(encoding="utf-8"))
+          print("MAGED_STATE:", report.get("scan_state"))
+          print("MAGED_SUMMARY:", json.dumps(report.get("summary", {}), ensure_ascii=False))
+          print("MAGED_COVERAGE:", json.dumps(report.get("coverage", {}), ensure_ascii=False))
+          for item in report.get("findings", []):
+              if item.get("severity") in {"critical", "high"}:
+                  print("MAGED_BLOCKING_FINDING:", json.dumps({
+                      "rule": item.get("rule"),
+                      "severity": item.get("severity"),
+                      "file": item.get("file"),
+                      "line": item.get("line"),
+                      "message": item.get("message"),
+                      "scanner_sources": item.get("scanner_sources"),
+                  }, ensure_ascii=False))
+          PY
+          fi
+          exit "$MAGED_RC"
 
       - name: Upload report artifact
         if: always()
