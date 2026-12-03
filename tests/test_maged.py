@@ -289,6 +289,43 @@ class MagedTests(unittest.TestCase):
         )
         self.assertEqual(result["attack_paths_claimed"], 0)
 
+    def test_static_flow_paths_require_consistent_structured_evidence(self):
+        report = _complete_report()
+        report["analysis"]["findings"] = [
+            {
+                "rule": "input-to-subprocess", "severity": "high",
+                "file": "src/worker.py", "line": 8,
+                "message": "tainted command reaches process sink",
+                "flow_evidence": {
+                    "source_family": "input", "source_lines": [2, 4],
+                    "sink_kind": "subprocess", "sink_line": 8,
+                    "analysis_scope": "single-file-static",
+                    "untrusted_extra": "must not pass through",
+                },
+            },
+            {
+                "rule": "bad-flow-evidence", "severity": "high",
+                "file": "src/other.py", "line": 9,
+                "message": "mismatched sink",
+                "flow_evidence": {
+                    "source_family": "request", "source_lines": [3],
+                    "sink_kind": "sql-execute", "sink_line": 10,
+                    "analysis_scope": "single-file-static",
+                },
+            },
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        self.assertEqual(result["summary"]["static_flow_paths"], 1)
+        self.assertEqual(len(result["flow_paths"]), 1)
+        path = result["flow_paths"][0]
+        self.assertEqual(path["status"], "static-candidate")
+        self.assertEqual(path["source_lines"], [2, 4])
+        self.assertEqual(path["sink_line"], 8)
+        self.assertFalse(path["runtime_exploitability_claimed"])
+        self.assertNotIn("untrusted_extra", str(path))
+
     def test_severity_disagreement_is_reported_without_auto_resolution(self):
         report = _complete_report()
         report["analysis"]["findings"] = [{
