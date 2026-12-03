@@ -9,6 +9,9 @@ a required scanner or coverage source is missing.
 from __future__ import annotations
 
 import hashlib
+import json
+import uuid
+from datetime import datetime, timezone
 import posixpath
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -585,3 +588,231 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             ),
         },
     }
+
+
+
+def _contract_timestamp() -> str:
+    """Return a UTC timestamp suitable for JSON Schema date-time fields."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00", "Z"
+    )
+
+
+def build_scan_evidence_contracts(
+    report: dict, *, target: str = "repository"
+) -> dict:
+    """Build independent scan/evidence records without changing MAGED v1.
+
+    The MAGED finding ID remains a group identifier. Each occurrence receives
+    its own deterministic evidence ID derived from its preserved provenance.
+    """
+    if not isinstance(report, dict) or report.get("schema") != "mizan.maged.v1":
+        raise ValueError("contracts export requires a mizan.maged.v1 report")
+
+    now = _contract_timestamp()
+    coverage = report.get("coverage")
+    if not isinstance(coverage, dict):
+        raise ValueError("MAGED report has no coverage object")
+
+    sections = coverage.get("sections", [])
+    completed = sorted(
+        item["name"] for item in sections
+        if isinstance(item, dict) and item.get("status") == "completed"
+        and isinstance(item.get("name"), str)
+    )
+    failed = sorted(
+        item["name"] for item in sections
+        if isinstance(item, dict) and item.get("status") == "incomplete"
+        and isinstance(item.get("name"), str)
+    )
+    missing = sorted(
+        item["name"] for item in sections
+        if isinstance(item, dict) and item.get("status") == "missing"
+        and isinstance(item.get("name"), str)
+    )
+    incomplete_sources = sorted({
+        str(value) for value in coverage.get("incomplete_sources", [])
+        if isinstance(value, str) and value
+    })
+    coverage_state = (
+        "complete" if coverage.get("complete") is True
+        and not failed and not missing and not incomplete_sources
+        else "partial" if sections or incomplete_sources
+        else "unknown"
+    )
+    report_state = report.get("scan_state")
+    state = (
+        report_state if report_state in {
+            "complete-clean", "complete-with-findings", "incomplete"
+        } else "failed"
+    )
+    if state == "complete-clean" and coverage_state != "complete":
+        state = "incomplete"
+
+    evidence_records = []
+    evidence_ids = []
+    finding_ids = []
+    for finding in report.get("findings", []):
+        if not isinstance(finding, dict):
+            continue
+        finding_id = finding.get("id")
+        if isinstance(finding_id, str) and finding_id:
+            finding_ids.append(finding_id)
+        for occurrence in finding.get("occurrences", []):
+            if not isinstance(occurrence, dict):
+                continue
+            section = occurrence.get("section")
+            engine = occurrence.get("engine")
+            rule = occurrence.get("rule")
+            if not all(isinstance(x, str) and x for x in (section, engine, rule)):
+                continue
+            file_path = occurrence.get("file")
+            if not isinstance(file_path, str) or not file_path:
+                file_path = None
+            else:
+                file_path = file_path.replace("\\", "/")
+                if (
+                    file_path.startswith("/")
+                    or (len(file_path) > 1 and file_path[1] == ":")
+                    or any(part == ".." for part in file_path.split("/"))
+                ):
+                    file_path = None
+            line = occurrence.get("line")
+            if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+                line = None
+            material = json.dumps(
+                {
+                    "finding_id": finding_id,
+                    "section": section,
+                    "engine": engine,
+                    "rule": rule,
+                    "file": file_path,
+                    "line": line,
+                    "message": occurrence.get("message", ""),
+                },
+                sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+            )
+            evidence_id = "evidence-" + hashlib.sha256(
+                material.encode("utf-8")
+            ).hexdigest()[:32]
+            evidence_ids.append(evidence_id)
+            flow = occurrence.get("flow_evidence")
+            summary = redact(str(occurrence.get("message") or "Scanner observation."))
+            evidence_records.append({
+                "schema": "mizan.evidence.v1",
+                "evidence_id": evidence_id,
+                "kind": "flow-observation" if isinstance(flow, dict)
+                else "source-location" if file_path else "tool-output-summary",
+                "source": {
+                    "engine": redact(engine),
+                    "engine_version": report.get("version"),
+                    "rule_id": redact(rule),
+                    "rule_version": None,
+                    "source_section": redact(section),
+                },
+                "locator": {
+                    "path": file_path,
+                    "line_start": line,
+                    "line_end": line if line is not None else None,
+                    "subject": redact(str(finding_id or "")) or None,
+                },
+                "observation": {
+                    "summary": summary[:2048] or "Scanner observation.",
+                    "value_class": "code-pattern" if file_path else "metadata",
+                    "content_digest": None,
+                },
+                "collected_at": now,
+                "validation": {
+                    "state": "partially-validated" if file_path else "unvalidated",
+                    "method": "MAGED allowlisted occurrence projection; no runtime validation",
+                    "checked_at": now,
+                },
+                "limitations": [
+                    "An occurrence is a scanner observation, not proof of exploitability or runtime reachability.",
+                    "Rule version is not exposed by the current scanner occurrence contract.",
+                ],
+                "redaction": {
+                    "state": "applied",
+                    "policy": "mizan-report-redaction-v1",
+                },
+            })
+
+    evidence_records.sort(key=lambda item: item["evidence_id"])
+    finding_ids = sorted(set(finding_ids))
+    evidence_ids = sorted(set(evidence_ids))
+    scan = {
+        "schema": "mizan.scan.v1",
+        "scan_id": "scan-" + uuid.uuid4().hex,
+        "engine": redact(str(report.get("engine") or "MAGED")),
+        "engine_version": report.get("version"),
+        "started_at": now,
+        "completed_at": now,
+        "state": state,
+        "mode": "read-only",
+        "execution_performed": False,
+        "target": {
+            "kind": "local-path",
+            "display_name": redact(target)[:512] or "repository",
+            "revision": None,
+        },
+        "coverage": {
+            "state": coverage_state,
+            "required_sections": sorted(
+                str(x) for x in coverage.get("required_sections", [])
+                if isinstance(x, str)
+            ),
+            "completed_sections": completed,
+            "missing_sections": missing,
+            "failed_sections": failed,
+            "incomplete_sources": incomplete_sources,
+        },
+        "finding_ids": finding_ids,
+        "evidence_ids": evidence_ids,
+        "limitations": [
+            "Coverage is measured only against MAGED's declared required scanner sections.",
+            "A schema-valid record is not proof of runtime reachability or exploitability.",
+        ],
+    }
+    return {
+        "schema": "mizan.scan-evidence-bundle.v1",
+        "scan": scan,
+        "evidence": evidence_records,
+    }
+
+
+def validate_scan_evidence_contracts(bundle: dict) -> None:
+    """Validate a companion contract bundle; fail closed if jsonschema is absent."""
+    try:
+        from jsonschema import Draft202012Validator, FormatChecker
+    except ImportError as exc:
+        raise ValueError(
+            "contracts export requires the MIZAN test extra (jsonschema)"
+        ) from exc
+
+    root = Path(__file__).resolve().parents[2]
+    checker = FormatChecker()
+    validators = {}
+    for name in ("scan.v1.json", "evidence.v1.json"):
+        path = root / "docs" / "schemas" / name
+        try:
+            schema = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise ValueError(f"cannot load contract schema {name}") from exc
+        Draft202012Validator.check_schema(schema)
+        validators[name] = Draft202012Validator(
+            schema, format_checker=checker
+        )
+
+    scan_errors = list(validators["scan.v1.json"].iter_errors(bundle["scan"]))
+    if scan_errors:
+        raise ValueError(
+            "scan contract validation failed: "
+            + "; ".join(error.message for error in scan_errors[:5])
+        )
+    for index, record in enumerate(bundle["evidence"]):
+        errors = list(validators["evidence.v1.json"].iter_errors(record))
+        if errors:
+            raise ValueError(
+                f"evidence contract validation failed at item {index}: "
+                + "; ".join(error.message for error in errors[:5])
+            )
