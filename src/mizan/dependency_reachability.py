@@ -20,7 +20,6 @@ from .reachability import (
     _python_import_roots,
     _rust_import_roots,
     _was_imported,
-    collect_imports,
 )
 from .report.redact import redact
 
@@ -80,7 +79,12 @@ def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tup
                 continue
         except (OSError, ValueError):
             continue
-        collected.append((relative, {family: names}))
+        per_file = {
+            "python": set(), "npm": set(), "go": set(),
+            "rust": set(), "php": set(),
+        }
+        per_file[family] = names
+        collected.append((relative, per_file))
     return collected
 
 
@@ -103,9 +107,6 @@ def build_dependency_reachability(
         source_files = list(iter_source_files(root_path))
     except (OSError, ValueError):
         source_files = []
-    imports = collect_imports(root_path) if source_files else {
-        "python": set(), "npm": set(), "go": set(), "rust": set(), "php": set()
-    }
     file_imports = _collect_file_imports(root_path, source_files)
 
     grouped = defaultdict(list)
