@@ -112,12 +112,16 @@ class TreeSitterAdapter:
             f"{distribution} {importlib.metadata.version(distribution)}"
         )
 
+    def _parse_tree(self, source: str) -> Any:
+        """Return the raw optional Tree-sitter tree for internal analyzers."""
+        return self._parser.parse(source.encode("utf-8"))
+
     def parse(self, source: str, *, path: str = "<memory>") -> ParseResult:
         if not isinstance(source, str):
             raise TypeError("source must be str")
         digest = _source_digest(source)
         raw_source = source.encode("utf-8")
-        tree = self._parser.parse(raw_source)
+        tree = self._parse_tree(source)
         root = tree.root_node
 
         nodes: list[SyntaxNode] = []

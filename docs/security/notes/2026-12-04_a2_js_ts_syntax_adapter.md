@@ -46,9 +46,10 @@ to the project's build configuration or module settings.
 
 ## Explicit non-goals
 
-No JavaScript/TypeScript Symbols/Scopes, import/module resolution, call graph,
-inheritance graph, type checking, framework semantics, taint tracking, security
-rules, production scanner integration, or runtime execution is included here.
+A separate declaration/scope inventory is being developed in the next A2 increment.
+This parser adapter itself does not resolve JavaScript/TypeScript Symbols/Scopes,
+imports/modules, call graph, inheritance graph, types, framework semantics, taint,
+security rules, production scanner integration, or runtime execution.
 A successful parse is not evidence of security correctness or vulnerability
 coverage.
 
