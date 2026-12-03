@@ -1184,3 +1184,13 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
   sites. Unresolved and star imports remain explicit; file, AST-node, and
   reference caps expose partial coverage. No runtime reachability or causal
   path is claimed.
+
+
+### MAGED — 2026-12-03: qualified Python call-site evidence
+
+- Resolve explicit one-level module-qualified calls (module alias plus
+  top-level function) alongside direct calls to imported function symbols.
+- Preserve line/column and resolution form in call-site records and project
+  each call site as a distinct Security Graph node.
+- Keep attribute chains, methods, dynamic dispatch, and runtime execution
+  unresolved; no runtime call-graph claim is made.
