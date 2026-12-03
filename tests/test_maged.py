@@ -1,15 +1,11 @@
 """MAGED meta-scanner contract tests."""
 import io
-import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
-
-from mizan.cli import main
 
 from mizan.cli import main
 from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
@@ -152,6 +148,29 @@ class MagedTests(unittest.TestCase):
             self.assertEqual(code, 2)
             self.assertFalse(output.exists())
             self.assertIn("blocked", stderr.getvalue())
+
+    def test_correlation_clusters_only_exact_shared_evidence(self):
+        report = _complete_report()
+        report["analysis"]["findings"] = [
+            {"rule": "rule-a", "severity": "high", "file": "src/a.py",
+             "line": 4, "message": "first"},
+            {"rule": "rule-b", "severity": "medium", "file": "src/a.py",
+             "line": 19, "message": "second"},
+            {"rule": "rule-c", "severity": "low", "file": "src/b.py",
+             "line": 19, "message": "unrelated"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        correlation = result["correlation"]
+        self.assertEqual(correlation["state"], "complete")
+        self.assertEqual(correlation["attack_paths_claimed"], 0)
+        self.assertEqual(len(correlation["clusters"]), 1)
+        cluster = correlation["clusters"][0]
+        self.assertEqual(cluster["kind"], "same-file")
+        self.assertEqual(cluster["status"], "candidate")
+        self.assertEqual(cluster["evidence"]["file"], "src/a.py")
+        self.assertEqual(len(cluster["finding_ids"]), 2)
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
