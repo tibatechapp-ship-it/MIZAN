@@ -76,6 +76,22 @@ class AiBomTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "more than one model"):
             build_ai_bom(self.inventory, manifest)
 
+    def test_duplicate_model_ids_are_rejected(self):
+        manifest = self._manifest([
+            {"id": "same", "name": "First", "asset_paths": ["models/weights.safetensors"]},
+            {"id": "same", "name": "Second", "asset_paths": ["models/config.onnx"]},
+        ])
+        with self.assertRaisesRegex(ValueError, "duplicate model id"):
+            build_ai_bom(self.inventory, manifest)
+
+    def test_malformed_asset_path_values_are_rejected(self):
+        manifest = self._manifest([{
+            "id": "bad-path", "name": "Bad path",
+            "asset_paths": [{"path": "models/weights.safetensors"}],
+        }])
+        with self.assertRaisesRegex(ValueError, "non-empty strings"):
+            build_ai_bom(self.inventory, manifest)
+
     def test_source_url_must_be_https(self):
         manifest = self._manifest([{
             "id": "bad-url", "name": "Bad URL", "source_uri": "http://example.invalid/model",
