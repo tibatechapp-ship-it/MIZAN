@@ -562,6 +562,18 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 positional = list(scope.args.posonlyargs) + list(scope.args.args)
                 if not positional or positional[0].arg != bound:
                     continue
+                decorator_names = {
+                    decorator.id if isinstance(decorator, ast.Name)
+                    else decorator.attr if isinstance(decorator, ast.Attribute)
+                    else ""
+                    for decorator in scope.decorator_list
+                }
+                if (
+                    "staticmethod" in decorator_names
+                    or (bound == "cls" and "classmethod" not in decorator_names)
+                    or (bound == "self" and "classmethod" in decorator_names)
+                ):
+                    continue
                 owner_name = owner.name
                 owner_methods = class_methods.get(module, {}).get(owner_name, {})
                 target_module = module
