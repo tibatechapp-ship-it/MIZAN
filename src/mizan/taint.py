@@ -265,3 +265,71 @@ def collect_taints(tree):
         input_names=propagate(tree, is_input_source),
         request_names=propagate(tree, is_request_source),
     )
+
+
+def _scope_assignment_pairs(root):
+    """Assignment pairs in one lexical scope, excluding nested scopes."""
+    pairs = []
+    for node in _walk_scope(root):
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            value = getattr(node, "value", None)
+            if value is not None:
+                pairs.append((_assign_targets(node), value))
+        elif isinstance(node, ast.For):
+            pairs.append((_assign_targets(node), node.iter))
+    return pairs
+
+
+def _origins_for_pairs(pairs, source_pred):
+    """Map tainted names to the source-expression line numbers that reach them."""
+    origins = {}
+    tainted = set()
+    for _ in range(_MAX_FIXPOINT_PASSES):
+        grew = False
+        for targets, value in pairs:
+            if not targets or not expr_tainted(value, tainted, source_pred):
+                continue
+            source_lines = set()
+            for child in ast.walk(value):
+                if source_pred(child):
+                    line = getattr(child, "lineno", None)
+                    if isinstance(line, int) and not isinstance(line, bool) and line > 0:
+                        source_lines.add(line)
+                if isinstance(child, ast.Name):
+                    source_lines.update(origins.get(child.id, ()))
+            if not source_lines:
+                continue
+            for target in targets:
+                current = origins.setdefault(target, set())
+                before = len(current)
+                current.update(source_lines)
+                tainted.add(target)
+                grew = grew or len(current) != before
+        if not grew:
+            break
+    return {name: tuple(sorted(lines)) for name, lines in origins.items()}
+
+
+def propagate_with_origins(root, source_pred):
+    """File-level taint propagation with source-line provenance."""
+    return _origins_for_pairs(_collect_assignments(root), source_pred)
+
+
+def propagate_scope_with_origins(root, source_pred):
+    """Lexical-scope taint propagation with source-line provenance."""
+    return _origins_for_pairs(_scope_assignment_pairs(root), source_pred)
+
+
+def source_lines_for_expr(node, origins, source_pred):
+    """Return exact source-expression/propagated source lines for one sink input."""
+    lines = set()
+    if node is None:
+        return ()
+    for child in ast.walk(node):
+        if source_pred(child):
+            line = getattr(child, "lineno", None)
+            if isinstance(line, int) and not isinstance(line, bool) and line > 0:
+                lines.add(line)
+        if isinstance(child, ast.Name):
+            lines.update(origins.get(child.id, ()))
+    return tuple(sorted(lines))
