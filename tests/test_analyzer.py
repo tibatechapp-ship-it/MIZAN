@@ -89,9 +89,9 @@ class AnalyzerTests(unittest.TestCase):
     def test_source_inventory_counts_supported_languages(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "main.py").write_text("value = 1\\n", encoding="utf-8")
-            (root / "app.ts").write_text("const value = 1;\\n", encoding="utf-8")
-            (root / "view.jsx").write_text("const view = 1;\\n", encoding="utf-8")
+            (root / "main.py").write_text("value = 1\n", encoding="utf-8")
+            (root / "app.ts").write_text("const value = 1;\n", encoding="utf-8")
+            (root / "view.jsx").write_text("const view = 1;\n", encoding="utf-8")
             result = analyze_repository(str(root))
 
         inventory = result["source_inventory"]
@@ -104,8 +104,8 @@ class AnalyzerTests(unittest.TestCase):
     def test_source_inventory_excludes_unreadable_files_from_analyzed_count(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "a.py").write_text("value = 1\\n", encoding="utf-8")
-            (root / "b.js").write_text("const value = 1;\\n", encoding="utf-8")
+            (root / "a.py").write_text("value = 1\n", encoding="utf-8")
+            (root / "b.js").write_text("const value = 1;\n", encoding="utf-8")
 
             def analyze(path, root, custom_rules=()):
                 if path.name == "b.js":
