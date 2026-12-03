@@ -194,6 +194,7 @@ def scan_container_repository(directory="."):
             if name == "Dockerfile" or name.startswith("Dockerfile.") or name in COMPOSE_NAMES:
                 if len(files) >= MAX_CONTAINER_FILES:
                     errors.append("container file collection limit reached")
+                    dirs[:] = []
                     break
                 files.append(path)
 
