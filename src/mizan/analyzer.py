@@ -961,6 +961,18 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         return None
 
     @staticmethod
+    def _is_literal_wildcard(node):
+        """True only when an origin value is a literal '*' or literal collection containing it."""
+        if isinstance(node, ast.Constant):
+            return node.value == "*"
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return any(
+                isinstance(item, ast.Constant) and item.value == "*"
+                for item in node.elts
+            )
+        return False
+
+    @staticmethod
     def _is_sys_argv(node):
         """True for sys.argv expressions (root of a path-taint chain)."""
         if isinstance(node, ast.Subscript):
@@ -1017,6 +1029,41 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             name = node.func.id
         elif isinstance(node.func, ast.Attribute):
             name = node.func.attr
+
+        # CORS wildcard + credentialed requests can reflect arbitrary
+        # origins in common middleware configurations. This is a literal,
+        # same-call check only; aliases, computed origins, and cross-file
+        # configuration are deliberately not inferred.
+        cors_call = (
+            name in {"CORSMiddleware", "CORS"}
+            or (
+                name == "add_middleware"
+                and any(
+                    isinstance(arg, ast.Name) and arg.id == "CORSMiddleware"
+                    for arg in node.args
+                )
+            )
+        )
+        if cors_call:
+            origins = (
+                self._kwarg(node, "allow_origins")
+                or self._kwarg(node, "origins")
+            )
+            credentials = (
+                self._kwarg(node, "allow_credentials")
+                or self._kwarg(node, "supports_credentials")
+            )
+            if (
+                self._is_literal_wildcard(origins)
+                and isinstance(credentials, ast.Constant)
+                and credentials.value is True
+            ):
+                self.add(
+                    node, "cors-wildcard-with-credentials", "medium",
+                    "CORS accepts every origin while enabling credentials; "
+                    "restrict origins to an explicit allowlist and review "
+                    "credentialed cross-origin access."
+                )
 
         # v0.17.0-dev wave 1: fragment-fragment accumulation for the
         # measured sql-injection negatives — X.append("literal = ?")
