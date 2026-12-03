@@ -27,11 +27,11 @@ class DependencyReachabilityTests(unittest.TestCase):
     def test_import_match_is_attributed_to_exact_source_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "api.py").write_text("import requests\\n", encoding="utf-8")
-            (root / "worker.py").write_text("print('worker')\\n", encoding="utf-8")
+            (root / "api.py").write_text("import requests\n", encoding="utf-8")
+            (root / "worker.py").write_text("print('worker')\n", encoding="utf-8")
             (root / "nested").mkdir()
             (root / "nested" / "other.py").write_text(
-                "import flask\\n", encoding="utf-8"
+                "import flask\n", encoding="utf-8"
             )
             result = build_dependency_reachability([
                 {"name": "requests", "ecosystem": "PyPI",
@@ -81,7 +81,7 @@ class DependencyReachabilityTests(unittest.TestCase):
         secret = "ghp_" + "A" * 36
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "app.py").write_text("import requests\\n", encoding="utf-8")
+            (root / "app.py").write_text("import requests\n", encoding="utf-8")
             result = build_dependency_reachability([
                 {"name": secret, "ecosystem": "PyPI", "source": "requirements.txt",
                  "version": "1.0", "version_source": "manifest-pin"},
@@ -92,8 +92,8 @@ class DependencyReachabilityTests(unittest.TestCase):
     def test_reference_check_cap_marks_remaining_absence_not_evaluable(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            (root / "a.py").write_text("import requests\\n", encoding="utf-8")
-            (root / "b.py").write_text("import flask\\n", encoding="utf-8")
+            (root / "a.py").write_text("import requests\n", encoding="utf-8")
+            (root / "b.py").write_text("import flask\n", encoding="utf-8")
             records = [
                 {"name": "flask", "ecosystem": "PyPI",
                  "source": "requirements.txt", "version": "3.0",
