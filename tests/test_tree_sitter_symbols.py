@@ -153,7 +153,7 @@ class TreeSitterSymbolTests(unittest.TestCase):
         )
         reference = next(item for item in result.references if item.name == "request")
         target = next(item for item in result.symbols if item.symbol_id == reference.symbol_id)
-        self.assertEqual(reference.resolution, "module")
+        self.assertEqual(reference.resolution, "local")
         self.assertEqual(target.kind, "import")
 
     def test_typescript_type_and_generic_parameter_references_resolve(self):
