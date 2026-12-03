@@ -135,12 +135,31 @@ basis for silently excluding those files.
 
 ## Interpretation and decision
 
-This validates that the pinned parser/grammar set installs and parses the small
-JS/TS/TSX surface present in MIZAN. It does **not** measure security-rule
-precision/recall, large-repository throughput, native RSS, incremental parsing,
-or Android packaging. A 5.95 MB installed footprint is measurable but is not
-enough evidence to adopt a mandatory dependency in a lightweight product.
+The frozen external corpus gate has now been executed successfully at the
+workflow level: 3,095 files across Express, Hono, and Vitest were processed
+without truncation or parser process failures. Seventeen files (0.55%) were
+flagged with 547 ERROR/MISSING nodes. This is a parser-warning rate only, not
+precision/recall or a security-quality score.
 
-Experimental tooling only. No runtime dependency, no scanner integration, and
-no multilingual capability claim. Next gate: run a frozen, representative
-external JS/TS corpus and adjudicate parser errors before designing AST rules.
+The distribution is highly uneven: Express had no flagged files; Hono had
+eight flagged TypeScript files (499 nodes, dominated by `src/types.ts`); Vitest
+had nine flagged files (48 nodes), including two intentionally malformed
+fixtures and advanced TypeScript declarations. The Hono/Vitest findings need
+independent compiler adjudication before any parser-backed security rule is
+designed. The current evidence is not sufficient to claim TypeScript grammar
+compatibility at the desired quality threshold.
+
+The installed grammar/runtime footprint remains about 5.95 MB. The measured
+wall time varied materially between CI runs, so it is not treated as a stable
+throughput benchmark. Python `tracemalloc` still excludes native allocations.
+This does not measure security-rule precision/recall, native RSS, incremental
+parsing, or Android packaging.
+
+**Decision:** keep Tree-sitter experimental and out of runtime dependencies.
+JavaScript results on the frozen Express corpus are encouraging; TypeScript
+results are not yet accepted. Next gate: compare the flagged TS files with a
+pinned TypeScript compiler parser, classify parser-version limitations versus
+invalid fixtures, and add explicit positive/negative syntax fixtures. Only then
+design the unified AST adapter and JS/TS security rules.
+
+No scanner integration and no multilingual capability claim is made by this PR.
