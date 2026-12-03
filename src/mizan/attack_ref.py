@@ -253,9 +253,9 @@ def _security_rule_ids():
     return ids
 
 
-# The two analyzer-emitted rules of waves 7-G and 7.5 (measured
-# 2026-11-29: emitted by the analyzer, not yet in the plugin registry —
-# a pre-existing registry gap recorded in the measurement note).
+# Historical analyzer-emitted rule IDs from waves 7-G and 7.5.
+# They are now registered in the security plugin; keeping this tuple
+# preserves their explicit ATT&CK mapping-coverage contract.
 ANALYZER_EMITTED_EXTRA = ("ai-dangerous-deserialization",
                           "unauthorized-object-access-candidate")
 
