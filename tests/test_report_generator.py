@@ -126,6 +126,27 @@ class CweMappingTests(unittest.TestCase):
         result = payload["sarif"]["runs"][0]["results"][0]
         self.assertEqual(result["properties"]["cwe"], "CWE-918")
 
+    def test_android_debuggable_reports_cwe_489(self):
+        finding = {"rule": "android-debuggable-enabled", "file": "AndroidManifest.xml",
+                   "line": 0, "severity": "medium", "message": "debuggable is true"}
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-489")
+        self.assertEqual(payload["cvss"]["severity"], "Medium")
+
+    def test_android_cleartext_reports_cwe_319(self):
+        finding = {"rule": "android-cleartext-traffic-enabled", "file": "AndroidManifest.xml",
+                   "line": 0, "severity": "medium", "message": "cleartext is true"}
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-319")
+        self.assertEqual(payload["cvss"]["severity"], "Medium")
+
+    def test_android_backup_reports_cwe_921(self):
+        finding = {"rule": "android-backup-enabled", "file": "AndroidManifest.xml",
+                   "line": 0, "severity": "medium", "message": "backup is true"}
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-921")
+        self.assertEqual(payload["cvss"]["severity"], "Medium")
+
     def test_android_exported_component_reports_cwe_926(self):
         finding = {
             "rule": "android-exported-component",
