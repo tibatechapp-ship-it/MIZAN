@@ -247,6 +247,29 @@ class MagedTests(unittest.TestCase):
             clusters[0]["evidence"]["file"], "src/nested/shared.py"
         )
 
+    def test_exact_vulnerability_identifier_is_correlated(self):
+        result = _correlate_findings([
+            {"id": "finding-a", "occurrences": [
+                {"vulnerability_id": "CVE-2026-12345"}
+            ]},
+            {"id": "finding-b", "occurrences": [
+                {"vulnerability_id": "cve-2026-12345"}
+            ]},
+            {"id": "finding-c", "occurrences": [
+                {"vulnerability_id": "CVE-2026-99999"}
+            ]},
+            {"id": "finding-d", "occurrences": [
+                {"vulnerability_id": "[REDACTED]"}
+            ]},
+        ])
+        self.assertEqual(len(result["clusters"]), 1)
+        cluster = result["clusters"][0]
+        self.assertEqual(cluster["kind"], "same-vulnerability")
+        self.assertEqual(cluster["finding_ids"], ["finding-a", "finding-b"])
+        self.assertEqual(
+            cluster["evidence"]["vulnerability_id"], "CVE-2026-12345"
+        )
+
     def test_correlation_cluster_limit_is_fail_visible(self):
         findings = []
         for index in range(MAX_CORRELATION_CLUSTERS + 1):
