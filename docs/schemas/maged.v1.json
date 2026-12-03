@@ -1330,14 +1330,18 @@
           "enum": [
             "direct-imported-symbol",
             "module-qualified-symbol",
-            "imported-class-method"
+            "imported-class-method",
+            "self-method",
+            "cls-method"
           ]
         },
         "resolution_kind": {
           "enum": [
             "imported-symbol",
             "module-qualified-symbol",
-            "imported-class-method"
+            "imported-class-method",
+            "lexical-receiver-method",
+            "inherited-method"
           ]
         },
         "caller_scope": {
@@ -1362,6 +1366,29 @@
             "string",
             "null"
           ]
+        },
+        "caller_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caller_method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "receiver_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inheritance_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
         }
       }
     },
