@@ -204,6 +204,13 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     subresolved = _module_name(root_path, subpath) if subpath else None
                     if subresolved in trees:
                         aliases[alias.asname or alias.name] = (subresolved, None)
+                        emit(module_refs, {
+                            "id": _id("module", module, str(node.lineno), subresolved),
+                            "kind": "module-import-reference", "source_module": module,
+                            "source_file": source_file, "target_module": subresolved,
+                            "target_file": subpath.relative_to(root_path).as_posix(),
+                            "line": node.lineno, "status": "resolved-in-repo",
+                        })
                     elif alias.name in definitions.get(base_module, set()):
                         aliases[alias.asname or alias.name] = (base_module, alias.name)
                         emit(symbol_refs, {
