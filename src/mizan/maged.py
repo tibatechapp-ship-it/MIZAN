@@ -21,6 +21,7 @@ from .gate import fingerprint, normalize_severity
 from .dependency_reachability import build_dependency_reachability
 from .cross_file_references import build_cross_file_references
 from .report.redact import redact
+from .coverage_risk import assess_finding_risk, build_coverage_metrics
 
 
 REQUIRED_SECTIONS = (
@@ -518,8 +519,16 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         group["occurrences"].sort(
             key=lambda item: (item["section"], item["engine"])
         )
+        group["risk_assessment"] = assess_finding_risk(group)
 
     severity_counts = Counter(item["severity"] for item in findings)
+    coverage_metrics = build_coverage_metrics(
+        list(REQUIRED_SECTIONS), section_summaries
+    )
+    risk_not_assessed = sum(
+        item["risk_assessment"]["assessment_state"] == "not_assessed"
+        for item in findings
+    )
     flow_paths, flow_paths_truncated = _build_flow_paths(findings, root)
     dependency_section = raw.get("dependencies")
     dependency_records = (dependency_section.get("dependencies", [])
@@ -554,11 +563,13 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "incomplete_details": _safe_incomplete_details(
                 raw, incomplete_sources
             ),
+            "metrics": coverage_metrics,
         },
         "summary": {
             "scanner_sections": len(REQUIRED_SECTIONS),
             "findings_unique": len(findings),
             "findings_by_severity": dict(sorted(severity_counts.items())),
+            "risk_assessments_not_assessed": risk_not_assessed,
             "severity_conflicts": len(_detect_severity_conflicts(findings)),
             "static_flow_paths": len(flow_paths),
             "security_graph_nodes": security_graph["node_count"],
