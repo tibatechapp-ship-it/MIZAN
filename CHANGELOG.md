@@ -1231,3 +1231,11 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Bound composition to depth 8, 1,000 paths, and 100,000 expansion steps; hitting a limit marks the report partial.
 - Chains are static reference compositions, not proof of execution, path feasibility, runtime reachability, or data flow.
 - Added positive, cycle, and path-cap regression tests.
+
+
+### MAGED — 2026-12-03: conservative imported class-method references
+
+- Resolve a direct method call through an exactly imported top-level class alias when the method is declared directly in that class.
+- Preserve target class identity and method definition line in call-site and Security Graph evidence; call-chain composition uses the qualified class/method identity.
+- Inheritance, instance type inference, re-exports, attribute chains, and dynamic dispatch remain unresolved.
+- Added a focused regression test; no runtime call or method dispatch claim is made.
