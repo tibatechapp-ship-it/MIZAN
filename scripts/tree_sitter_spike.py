@@ -91,6 +91,39 @@ def distribution_footprint(names=DISTRIBUTIONS) -> dict:
     return result
 
 
+def collect_parse_error_diagnostics(root_node, source: bytes, max_items: int = 5):
+    """Return total ERROR/MISSING nodes and a bounded set of source locations."""
+    lines = source.splitlines()
+    count = 0
+    diagnostics = []
+    stack = [root_node]
+    while stack:
+        node = stack.pop()
+        node_type = getattr(node, "type", None)
+        missing = bool(getattr(node, "is_missing", False))
+        if node_type == "ERROR" or missing:
+            count += 1
+            if len(diagnostics) < max_items:
+                point = getattr(node, "start_point", None)
+                row = getattr(point, "row", 0)
+                column = getattr(point, "column", 0)
+                try:
+                    row, column = int(row), int(column)
+                except (TypeError, ValueError):
+                    row, column = 0, 0
+                line = lines[row] if 0 <= row < len(lines) else b""
+                snippet = line[column:column + 160].decode("utf-8", errors="replace")
+                diagnostics.append({
+                    "node_type": "MISSING" if missing else "ERROR",
+                    "start_line": row + 1,
+                    "start_column": column + 1,
+                    "snippet": snippet,
+                })
+        children = getattr(node, "children", ()) or ()
+        stack.extend(reversed(children))
+    return count, diagnostics, count > len(diagnostics)
+
+
 def _load_parsers():
     """Load grammar wheels only inside this opt-in experiment."""
     from tree_sitter import Language, Parser
@@ -158,7 +191,9 @@ def run_spike(directory: str, max_files: int = 2000) -> dict:
                 "reason": "parser_returned_none",
             })
             continue
-        errors = count_parse_errors(tree.root_node)
+        errors, diagnostics, diagnostics_truncated = collect_parse_error_diagnostics(
+            tree.root_node, data, max_items=5
+        )
         row = by_language[language]
         row["files"] += 1
         row["files_with_errors"] += int(errors > 0)
@@ -169,6 +204,8 @@ def run_spike(directory: str, max_files: int = 2000) -> dict:
                 "path": path.relative_to(root).as_posix(),
                 "language": language,
                 "error_nodes": errors,
+                "diagnostics": diagnostics,
+                "diagnostics_truncated": diagnostics_truncated,
             })
     total_seconds = time.perf_counter() - started
     _, peak_python_bytes = tracemalloc.get_traced_memory()
