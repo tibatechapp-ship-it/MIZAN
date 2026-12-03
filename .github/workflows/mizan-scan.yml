@@ -39,6 +39,7 @@ jobs:
   # Job 1 — Read-only scan. Safe for untrusted PR code:
   #   * trigger is `pull_request`  -> no secrets are injected
   #   * `contents: read`           -> cannot modify the repository
+#   * `GITHUB_TOKEN`              -> exposed only to the scanner as read-only MIZAN_GH_TOKEN
   # ---------------------------------------------------------------------------
   scan:
     name: Security Scan (read-only)
