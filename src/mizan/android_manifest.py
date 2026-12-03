@@ -20,33 +20,65 @@ def collect_findings(content: str) -> list[dict]:
     may be intentional. Application-level permission is inherited by components.
     """
     if len(content) > MAX_MANIFEST_CHARS:
-        return []
+        return [{
+            "line": 0,
+            "rule": "android-manifest-too-large",
+            "severity": "warning",
+            "message": (
+                "Android manifest exceeds the parser size limit; component "
+                "exposure was not evaluated."
+            ),
+        }]
     try:
         root = ET.fromstring(content)
     except (ET.ParseError, ValueError):
-        return []
+        return [{
+            "line": 0,
+            "rule": "android-manifest-parse-error",
+            "severity": "warning",
+            "message": (
+                "Android manifest is malformed; component exposure was not "
+                "evaluated."
+            ),
+        }]
 
-    application = root.find("application")
+    if root.tag.rsplit("}", 1)[-1] != "manifest":
+        return [{
+            "line": 0,
+            "rule": "android-manifest-unrecognized-root",
+            "severity": "warning",
+            "message": (
+                "AndroidManifest.xml does not have a manifest root element; "
+                "security checks were not evaluated."
+            ),
+        }]
+
+    application = next(
+        (child for child in root
+         if child.tag.rsplit("}", 1)[-1] == "application"),
+        None,
+    )
     if application is None:
         return []
 
     app_permission = application.get(ANDROID_NS + "permission")
     findings = []
     for component in application:
-        if component.tag not in COMPONENTS:
+        component_type = component.tag.rsplit("}", 1)[-1]
+        if component_type not in COMPONENTS:
             continue
         if component.get(ANDROID_NS + "exported", "").lower() != "true":
             continue
         permission = component.get(ANDROID_NS + "permission") or app_permission
         if permission:
             continue
-        name = component.get(ANDROID_NS + "name") or component.tag
+        name = component.get(ANDROID_NS + "name") or component_type
         findings.append({
             "line": 0,
             "rule": "android-exported-component",
             "severity": "medium",
             "message": (
-                f"Android {component.tag} {name!r} is explicitly exported "
+                f"Android {component_type} {name!r} is explicitly exported "
                 "without a manifest permission; verify that external apps "
                 "are intended to invoke it."
             ),
