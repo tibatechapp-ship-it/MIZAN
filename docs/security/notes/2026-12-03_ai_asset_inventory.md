@@ -94,9 +94,13 @@ The signature is over the UTF-8 bytes of the manifest JSON with the
 (`,` and `:`), and `ensure_ascii=false`. The public key is supplied separately
 by the operator; a public key embedded only in the manifest is never trusted.
 MIZAN records the SHA-256 fingerprint of the operator-pinned public key and
-the signed payload. A verified signature authenticates the manifest claims
-against that key; it does **not** independently prove that a remote URL,
-revision, publisher identity, or license is truthful. Expected asset digests
+the signed payload. A verified signature authenticates the manifest bytes against that
+operator-pinned key; it does **not** independently prove that a remote URL,
+revision, publisher identity, or license is truthful. It also does not bind
+local file contents unless the signed manifest includes an `asset_hashes`
+entry for those files. The model component reports this distinction through
+`mizan:provenance:asset-content-binding`: all assets bound, partially bound,
+or signed paths only with content digests not signed. Expected asset digests
 that match a verified signed manifest are labelled
 `matched-signed-manifest-digest`.
 
@@ -125,8 +129,10 @@ cannot silently share the same serial number.
   provenance evidence and must not be treated as verified facts.
 - No model is loaded, deserialized, executed, or uploaded; no network is used.
 - This export is a CycloneDX 1.6 inventory with ML model components only where
-  the operator explicitly supplies grouping metadata. It is not a provenance
-  attestation, signature verification, or model-safety verdict.
+  the operator explicitly supplies grouping metadata. Optional Ed25519
+  verification authenticates the manifest against an operator-pinned key; it
+  is not publisher attestation, independent provenance verification, or a
+  model-safety verdict.
 
 ## Acceptance tests
 
