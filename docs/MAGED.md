@@ -198,3 +198,14 @@ limited to depth 8, 1,000 emitted paths, and 100,000 expansion steps. Hitting a
 limit marks the report partial. Cycles are reported without recursive execution.
 Chains are static reference compositions only; they do not prove that a function
 executes, that a path is feasible, or that data reaches a sink.
+
+
+### Conservative imported class-method references
+
+The resolver also recognizes a one-level method call written directly through
+an imported local class alias (for example, `from service import Worker as W`
+followed by `W.run()`) when the method is defined directly in that exact
+top-level class. The target class and method definition line are preserved.
+Inheritance, re-exports, instance-variable type inference, chained attributes,
+and dynamic dispatch remain unresolved. This is static reference evidence and
+does not establish whether the call is valid or executes at runtime.
