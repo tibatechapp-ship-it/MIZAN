@@ -7,7 +7,11 @@ from unittest.mock import patch
 
 from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
 
-from mizan.coverage_risk import assess_finding_risk, build_coverage_metrics
+from mizan.coverage_risk import (
+    assess_finding_risk,
+    build_coverage_metrics,
+    source_inventory_counts,
+)
 
 
 class CoverageMetricsTests(unittest.TestCase):
@@ -57,6 +61,46 @@ class CoverageMetricsTests(unittest.TestCase):
         self.assertIsNone(metrics["languages"]["denominator"])
 
 
+    def test_analyzer_inventory_produces_file_and_language_denominators(self):
+        files, languages = source_inventory_counts({
+            "source_inventory": {
+                "eligible_files": 3,
+                "analyzed_files": 2,
+                "languages": {
+                    "python": {"eligible_files": 2, "analyzed_files": 1},
+                    "javascript": {"eligible_files": 1, "analyzed_files": 1},
+                },
+            },
+        })
+        metrics = build_coverage_metrics(
+            ["code"], [{"name": "code", "status": "completed"}],
+            file_counts=files, language_counts=languages,
+        )
+        self.assertEqual(metrics["files"]["numerator"], 2)
+        self.assertEqual(metrics["files"]["denominator"], 3)
+        self.assertEqual(metrics["files"]["status"], "partial")
+        self.assertEqual(metrics["languages"]["numerator"], 1)
+        self.assertEqual(metrics["languages"]["denominator"], 2)
+
+    def test_incomplete_collection_invalidates_source_denominators(self):
+        files, languages = source_inventory_counts({
+            "source_inventory": {
+                "eligible_files": 3, "analyzed_files": 3,
+                "languages": {"python": {"eligible_files": 3, "analyzed_files": 3}},
+            },
+        }, collection_complete=False)
+        self.assertIsNone(files)
+        self.assertIsNone(languages)
+
+    def test_missing_or_malformed_source_inventory_stays_unknown(self):
+        self.assertEqual(source_inventory_counts({}), (None, None))
+        self.assertEqual(source_inventory_counts({
+            "source_inventory": {
+                "eligible_files": 1, "analyzed_files": 2, "languages": {},
+            },
+        }), (None, None))
+
+
 class FindingRiskTests(unittest.TestCase):
     def test_severity_does_not_become_a_composite_risk_score(self):
         result = assess_finding_risk({"severity": "high", "occurrences": []})
@@ -103,6 +147,14 @@ class FindingRiskTests(unittest.TestCase):
             "message": "Test finding.",
         }]
         report["analysis"]["findings_count"] = 1
+        report["analysis"]["source_inventory"] = {
+            "eligible_files": 2,
+            "analyzed_files": 2,
+            "languages": {
+                "python": {"eligible_files": 1, "analyzed_files": 1},
+                "javascript": {"eligible_files": 1, "analyzed_files": 1},
+            },
+        }
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "src").mkdir()
             (Path(temp) / "src" / "app.py").write_text("a" + chr(10) + "b" + chr(10) + "c" + chr(10), encoding="utf-8")
@@ -110,8 +162,11 @@ class FindingRiskTests(unittest.TestCase):
                 result = run_maged_scan(temp)
 
         self.assertEqual(result["coverage"]["metrics"]["scanner_sections"]["status"], "complete")
-        for dimension in ("files", "languages", "rules"):
-            self.assertEqual(result["coverage"]["metrics"][dimension]["status"], "unknown")
+        self.assertEqual(result["coverage"]["metrics"]["files"]["status"], "complete")
+        self.assertEqual(result["coverage"]["metrics"]["files"]["denominator"], 2)
+        self.assertEqual(result["coverage"]["metrics"]["languages"]["status"], "complete")
+        self.assertEqual(result["coverage"]["metrics"]["languages"]["denominator"], 2)
+        self.assertEqual(result["coverage"]["metrics"]["rules"]["status"], "unknown")
         risk = result["findings"][0]["risk_assessment"]
         self.assertEqual(risk["dimensions"]["severity"]["value"], "high")
         self.assertIsNone(risk["score"])
