@@ -222,13 +222,13 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
   Dockerfile و`scratch` وdigest-pinned images مستثناة من قاعدة الوسوم العائمة.
   YAML غير الصالح أو الملفات غير المقروءة/الكبيرة تجعل قسم الحاويات غير مكتمل.
 
-- **CORS — `cors-wildcard-with-credentials`**: قاعدة Python AST محدودة
+- **CORS — `cors-wildcard-with-credentials`**: قاعدة AST محدودة
   إلى middleware المستورد من Starlette أو Flask-CORS؛ تتطلب wildcard حرفيًا
   مع credentials=true في الاستدعاء نفسه. لا تفترض أن كل middleware يعكس
   الأصل أو أن الثغرة مستغلة؛ هي مرشح مراجعة. السلبيات تشمل allowlist صريحة
   ودالة مخصصة اسمها CORS غير مستوردة من المكتبات المعروفة.
 
-- **JWT — `jwt-verification-disabled`**: قاعدة Python AST تلتقط تعطيل
+- **JWT — `jwt-verification-disabled`**: قاعدة AST تلتقط تعطيل
   `verify_signature` أو السماح الحرفي بخوارزمية `none` في PyJWT/python-jose
   المعروفة. لا تستنتج قيم options المحسوبة أو wrappers أو تدفقًا عبر الملفات؛
   finding يحدد إعدادًا خطرًا ظاهرًا في الاستدعاء نفسه.
