@@ -289,6 +289,33 @@ class MagedTests(unittest.TestCase):
         )
         self.assertEqual(result["attack_paths_claimed"], 0)
 
+    def test_severity_disagreement_is_reported_without_auto_resolution(self):
+        report = _complete_report()
+        report["analysis"]["findings"] = [{
+            "rule": "same-rule", "severity": "high", "file": "src/a.py",
+            "line": 10, "message": "same issue",
+        }]
+        report["scanner"]["findings"] = [{
+            "rule": "same-rule", "severity": "medium", "file": "src/a.py",
+            "line": 10, "message": "same issue",
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.maged.fingerprint",
+                       side_effect=["shared-fingerprint", "shared-fingerprint"]):
+                with patch("mizan.cli.full_scan_repository", return_value=report):
+                    result = run_maged_scan(temp)
+        self.assertEqual(result["summary"]["severity_conflicts"], 1)
+        self.assertEqual(len(result["conflicts"]), 1)
+        conflict = result["conflicts"][0]
+        self.assertEqual(conflict["kind"], "severity-disagreement")
+        self.assertEqual(conflict["status"], "review-required")
+        self.assertEqual(
+            conflict["reported_severities"], ["high", "medium"]
+        )
+        self.assertFalse(conflict["automatic_resolution"])
+        self.assertEqual(len(conflict["reports"]), 2)
+        self.assertEqual(result["summary"]["findings_unique"], 2)
+
     def test_published_schema_matches_report_shape(self):
         root = Path(__file__).resolve().parents[1]
         schema = json.loads(
