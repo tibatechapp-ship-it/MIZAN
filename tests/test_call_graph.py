@@ -259,9 +259,9 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_repeated_analysis_is_deterministic(self):
         source = (
-            "def target():\\n    pass\\n"
-            "def caller():\\n    target()\\n"
-            "caller()\\n"
+            "def target():\n    pass\n"
+            "def caller():\n    target()\n"
+            "caller()\n"
         )
         first = analyze_python_call_graph(source)
         second = analyze_python_call_graph(source)
@@ -269,10 +269,10 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_class_body_uses_definition_time_binding(self):
         result = analyze_python_call_graph(
-            "def target():\\n    pass\\n"
-            "class Registry:\\n"
-            "    target()\\n"
-            "target = 7\\n"
+            "def target():\n    pass\n"
+            "class Registry:\n"
+            "    target()\n"
+            "target = 7\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "target")
         self.assertEqual(edge.resolution, "direct")
@@ -280,12 +280,12 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_try_body_rebinding_is_uncertain_after_exception_join(self):
         result = analyze_python_call_graph(
-            "def target():\\n    pass\\n"
-            "try:\\n"
-            "    target = 7\\n"
-            "except Exception:\\n"
-            "    pass\\n"
-            "target()\\n"
+            "def target():\n    pass\n"
+            "try:\n"
+            "    target = 7\n"
+            "except Exception:\n"
+            "    pass\n"
+            "target()\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "target")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
@@ -293,10 +293,10 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_empty_iterable_loop_is_not_assumed_to_preserve_binding(self):
         result = analyze_python_call_graph(
-            "def target():\\n    pass\\n"
-            "for item in ():\\n"
-            "    target = item\\n"
-            "target()\\n"
+            "def target():\n    pass\n"
+            "for item in ():\n"
+            "    target = item\n"
+            "target()\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "target")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
