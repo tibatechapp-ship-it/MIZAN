@@ -1161,3 +1161,10 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 
 ## [0.1.0] — الأساس الأولي
 - الفحص الثابت الأساسي وواجهة CLI.
+
+
+### MAGED source-file dependency evidence — 2026-12-03
+
+- Static import references are now attributed to exact repository-relative source files rather than only an aggregate repository-level match.
+- Added explicit limits: 20,000 source files, 1,000,000 dependency/file comparisons, and 50 listed matching files per dependency. Limit hits are visible through partial/truncated fields; absence is marked not-evaluable when coverage is cut short.
+- Added focused tests for exact file attribution and comparison-cap behavior. No runtime reachability or cross-file call-graph claim is made.
