@@ -211,6 +211,14 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
   قياس الدقة الذهبي نفسه. لا يُدّعى حتى الآن تغطية Android شاملة أو تحليل
   عميق لكل أشكال GitHub Actions injection.
 
+- **Containers — `container-scan`**: فحص Dockerfile وCompose دون build أو تشغيل
+  الحاويات. القواعد الحالية تغطي `USER root`، ووسوم الصور `latest` أو غير
+  الموسومة، و`ADD https://`، وpipe تنزيل إلى shell، وCompose privileged،
+  host network، قدرات Linux الحساسة، ملفات seccomp/AppArmor غير المقيدة،
+  وربط Docker socket. أسماء مراحل Dockerfile و`scratch` وdigest-pinned
+  images مستثناة من قاعدة الوسوم العائمة. YAML غير الصالح أو الملفات غير
+  المقروءة تجعل قسم الحاويات غير مكتمل وتمنع بوابة النجاح الصامت.
+
 ## P3 — بحثي (بلا جدول زمني)
 
 1. Taint عبر الملفات بحد أقصى (bounded) على أنماط source→sink شائعة
