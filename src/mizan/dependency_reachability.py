@@ -12,10 +12,20 @@ from pathlib import Path
 from typing import Any
 
 from .analyzer import iter_source_files
-from .reachability import _was_imported, collect_imports
+from .reachability import (
+    _JS_EXT,
+    _go_import_paths,
+    _js_import_names,
+    _php_use_paths,
+    _python_import_roots,
+    _rust_import_roots,
+    _was_imported,
+    collect_imports,
+)
 from .report.redact import redact
 
 MAX_DEPENDENCIES = 5000
+MAX_MATCHED_SOURCE_FILES = 50
 _SUPPORTED_ECOSYSTEMS = {"pypi", "npm", "go", "crates.io", "packagist"}
 _CANONICAL_ECOSYSTEMS = {
     "pypi": "PyPI", "npm": "npm", "go": "Go",
@@ -32,6 +42,46 @@ def _key_name(value: Any) -> str:
 
 def _safe_text(value: Any) -> str:
     return redact(str(value))[:512]
+
+
+def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tuple[str, dict]]:
+    """Collect import roots per repository-relative source file."""
+    collected = []
+    for path in source_files:
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(root_path)
+            relative = resolved.relative_to(root_path).as_posix()
+            suffix = path.suffix.lower()
+            if suffix == ".py":
+                names = _python_import_roots(path)
+                family = "python"
+            elif suffix in _JS_EXT:
+                names = _js_import_names(
+                    path.read_text(encoding="utf-8", errors="replace")
+                )
+                family = "npm"
+            elif suffix == ".go":
+                names = _go_import_paths(
+                    path.read_text(encoding="utf-8", errors="replace")
+                )
+                family = "go"
+            elif suffix == ".rs":
+                names = _rust_import_roots(
+                    path.read_text(encoding="utf-8", errors="replace")
+                )
+                family = "rust"
+            elif suffix == ".php":
+                names = _php_use_paths(
+                    path.read_text(encoding="utf-8", errors="replace")
+                )
+                family = "php"
+            else:
+                continue
+        except (OSError, ValueError):
+            continue
+        collected.append((relative, {family: names}))
+    return collected
 
 
 def build_dependency_reachability(
@@ -56,6 +106,7 @@ def build_dependency_reachability(
     imports = collect_imports(root_path) if source_files else {
         "python": set(), "npm": set(), "go": set(), "rust": set(), "php": set()
     }
+    file_imports = _collect_file_imports(root_path, source_files)
 
     grouped = defaultdict(list)
     for record in records if isinstance(records, list) else []:
@@ -78,8 +129,14 @@ def build_dependency_reachability(
         name = str(first.get("name", "")).strip()
         ecosystem = str(first.get("ecosystem", "")).strip()
         ecosystems_supported = ecosystem_key in _SUPPORTED_ECOSYSTEMS
-        imported = (_was_imported(_CANONICAL_ECOSYSTEMS[ecosystem_key], name, imports)
-                    if ecosystems_supported and source_files else False)
+        matched_files = []
+        if ecosystems_supported and source_files:
+            canonical_ecosystem = _CANONICAL_ECOSYSTEMS[ecosystem_key]
+            matched_files = [
+                path for path, file_import in file_imports
+                if _was_imported(canonical_ecosystem, name, file_import)
+            ]
+        imported = bool(matched_files)
         if not ecosystems_supported or not source_files:
             import_status = "not-evaluable"
         elif imported:
@@ -110,6 +167,13 @@ def build_dependency_reachability(
             "lock_sources": [_safe_text(value) for value in lock_sources[:20]],
             "versions": [_safe_text(value) for value in versions[:20]],
             "import_status": import_status,
+            "matched_source_files": [
+                _safe_text(path) for path in matched_files[:MAX_MATCHED_SOURCE_FILES]
+            ],
+            "matched_source_files_count": len(matched_files),
+            "matched_source_files_truncated": (
+                len(matched_files) > MAX_MATCHED_SOURCE_FILES
+            ),
             "inventory_records": len(entries),
         })
 
