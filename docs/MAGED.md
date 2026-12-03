@@ -52,26 +52,26 @@ The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`
 
 ## Evidence rules
 
-8. The `security_graph` is an evidence index, not an attack graph. Edges encode only explicit associations (`located-in`, `references-dependency`, `references-vulnerability`) or source/sink locations already validated in `flow_paths`. It does not infer dependency call reachability, causal transitions, exploit chains, or attacker movement. The graph is capped at 5,000 nodes and 10,000 edges; `state=partial` and `truncated=true` expose a cap hit. `causal_edges_claimed` is fixed at zero.
+1. The `security_graph` is an evidence index, not an attack graph. Edges encode only explicit associations (`located-in`, `references-dependency`, `references-vulnerability`) or source/sink locations already validated in `flow_paths`. It does not infer dependency call reachability, causal transitions, exploit chains, or attacker movement. The graph is capped at 5,000 nodes and 10,000 edges; `state=partial` and `truncated=true` expose a cap hit. `causal_edges_claimed` is fixed at zero.
 
-1. Duplicate findings are grouped using the same canonical fingerprint and
+2. Duplicate findings are grouped using the same canonical fingerprint and
    normalized severity used by MIZAN's gate. A repeated finding is not counted
    as a second vulnerability.
-2. Every grouped finding retains its scanner-section provenance.
-3. Repeated reports are not treated as independent evidence. MAGED does not
+3. Every grouped finding retains its scanner-section provenance.
+4. Repeated reports are not treated as independent evidence. MAGED does not
    increase confidence merely because two sections mention the same issue.
    In particular, the analysis and source-scanner sections may share the same
    analysis snapshot.
-4. MAGED projects findings onto an allowlisted report shape. It does not copy
+5. MAGED projects findings onto an allowlisted report shape. It does not copy
    arbitrary scanner fields such as source snippets or secret values. Every
    emitted string field is passed through the report redactor.
-5. Before printing or writing JSON, the CLI scans the serialized report for
+6. Before printing or writing JSON, the CLI scans the serialized report for
    remaining secret-shaped values. If any pattern remains, it blocks output
    and returns exit code 2; it does not write a partial report.
-6. Incomplete coverage includes bounded, redacted reason details for unresolved
+7. Incomplete coverage includes bounded, redacted reason details for unresolved
    dependencies and vulnerability-feed errors. The report does not dump raw
    scanner payloads or arbitrary exception text.
-7. A missing required scanner, failed scanner, unresolved coverage condition,
+8. A missing required scanner, failed scanner, unresolved coverage condition,
    or incomplete source keeps the overall state at `incomplete`.
 
 ## Safety and limitations
