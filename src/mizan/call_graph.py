@@ -201,11 +201,9 @@ class _RelationshipCollector(ast.NodeVisitor):
             item for item in node.args.kw_defaults if item is not None
         ]:
             self.visit(expression)
-        scope = self.scope_by_key.get(
-            ("lambda", "<lambda>", _span_key(_span(node)))
-        )
-        caller = self.caller_stack[-1]
-        self.caller_stack.append(caller)
+        # Lambda bodies have no declared SymbolRecord caller in this slice.
+        # Do not attribute their calls to the enclosing named function.
+        self.caller_stack.append(None)
         self.visit(node.body)
         self.caller_stack.pop()
 

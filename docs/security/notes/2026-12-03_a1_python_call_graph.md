@@ -15,6 +15,8 @@ Python Symbols/Scopes prototype.
 - External, qualified, dynamic, and non-class bases retain explicit unresolved
   or resolved-non-class states.
 - Call and inheritance records carry source spans and stable per-result IDs.
+Lambda-body calls remain caller-unattributed because this slice does not yet
+create callable symbols for lambdas.
 
 ## Boundaries
 

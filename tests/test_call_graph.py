@@ -49,6 +49,17 @@ class PythonCallGraphTests(unittest.TestCase):
             all(edge.callee_symbol_id is None for edge in attribute_calls)
         )
 
+    def test_lambda_body_is_not_attributed_to_enclosing_function(self):
+        result = analyze_python_call_graph(
+            "def target():\n"
+            "    return 1\n"
+            "def factory():\n"
+            "    return lambda: target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "direct")
+        self.assertIsNone(edge.caller_symbol_id)
+
     def test_builtin_calls_are_classified_separately(self):
         result = analyze_python_call_graph("value = len(items)\n")
         self.assertEqual(len(result.calls), 1)
