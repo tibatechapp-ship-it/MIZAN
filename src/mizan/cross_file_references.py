@@ -246,7 +246,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                                 _module_name(root_path, top_level_path)
                                 if top_level_path else None
                             )
-                        if bound_target in trees:
+                        if bound_target in trees and (alias.asname or "." not in alias.name):
                             aliases[bound] = (bound_target, None)
                     else:
                         emit(unresolved, {
