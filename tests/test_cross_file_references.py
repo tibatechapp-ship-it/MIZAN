@@ -355,6 +355,27 @@ if __name__ == "__main__":
         self.assertEqual(call["inheritance_depth"], 0)
         self.assertTrue(any(chain["depth"] == 1 for chain in result["call_chains"]) is False)
 
+    def test_receiver_calls_join_bounded_cross_file_call_chains(self):
+        result = self.scan({
+            "worker.py": (
+                "from helper import finish\\n"
+                "class Worker:\\n"
+                "    def first(self):\\n"
+                "        return self.second()\\n"
+                "    def second(self):\\n"
+                "        return finish()\\n"
+            ),
+            "helper.py": "def finish():\\n    return 1\\n",
+        })
+        self.assertEqual(len(result["call_site_references"]), 2)
+        self.assertTrue(any(
+            chain["depth"] == 2
+            and [item["symbol"] for item in chain["functions"]]
+                == ["Worker.first", "Worker.second", "finish"]
+            for chain in result["call_chains"]
+        ))
+        self.assertFalse(result["runtime_reachability_claimed"])
+
     def test_resolves_lexical_cls_method_call(self):
         result = self.scan({
             "service.py": (
