@@ -160,6 +160,68 @@ class Flow2InputToSubprocess(unittest.TestCase):
         self.assertEqual(rules(src), [])
 
 
+class LLMOutputToDangerousSink(unittest.TestCase):
+    """Selected model responses reaching command/SQL execution sinks."""
+
+    def test_openai_chat_response_to_subprocess(self):
+        src = (
+            "import subprocess\n"
+            "response = client.chat.completions.create(model='x', messages=[])\n"
+            "answer = response.choices[0].message.content\n"
+            "subprocess.run(answer, shell=True)\n"
+        )
+        found = rules(src)
+        self.assertIn("llm-output-to-dangerous-sink", found)
+        self.assertNotIn("input-to-subprocess", found)
+
+    def test_openai_responses_output_to_os_system(self):
+        src = (
+            "import os\n"
+            "response = client.responses.create(model='x', input='hi')\n"
+            "command = response.output_text\n"
+            "os.system(command)\n"
+        )
+        self.assertIn("llm-output-to-dangerous-sink", rules(src))
+
+    def test_langchain_output_to_sql(self):
+        src = (
+            "answer = llm.invoke(prompt)\n"
+            "cursor.execute(answer)\n"
+        )
+        found = rules(src)
+        self.assertIn("llm-output-to-dangerous-sink", found)
+        self.assertNotIn("sql-injection", found)
+
+    def test_anthropic_messages_response_propagates(self):
+        src = (
+            "response = client.messages.create(model='x', messages=[])\n"
+            "content = response.content[0].text\n"
+            "subprocess.run(content)\n"
+        )
+        self.assertIn("llm-output-to-dangerous-sink", rules(src))
+
+    def test_unrelated_calls_are_not_llm_sources(self):
+        src = (
+            "response = client.get('/status')\n"
+            "model.fit(data)\n"
+            "result = database.create(record)\n"
+            "subprocess.run(['echo', 'safe'])\n"
+        )
+        self.assertNotIn("llm-output-to-dangerous-sink", rules(src))
+
+    def test_prompt_input_without_dangerous_sink_is_silent(self):
+        src = (
+            "prompt = input()\n"
+            "answer = llm.invoke(prompt)\n"
+            "print(answer)\n"
+        )
+        self.assertNotIn("llm-output-to-dangerous-sink", rules(src))
+
+    def test_clean_sql_sink_is_silent(self):
+        src = "cursor.execute('SELECT 1')\n"
+        self.assertNotIn("llm-output-to-dangerous-sink", rules(src))
+
+
 class Flow3InputToOpen(unittest.TestCase):
     """Existing path-traversal rule — recall deepened, never regressed."""
 
