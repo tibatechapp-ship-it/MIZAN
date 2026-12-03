@@ -2328,6 +2328,7 @@ def analyze_repository(directory="."):
         raise ValueError(f"Invalid repository directory: {root}")
 
     findings = []
+    python_findings = []
     scanned = 0
     language_inventory = {}
     language_read_errors = {}
@@ -2348,6 +2349,8 @@ def analyze_repository(directory="."):
         file_findings = analyze_file(
             path, root, custom_rules=custom_rules
         )
+        if path.suffix.lower() == ".py":
+            python_findings.extend(file_findings)
         if any(item.get("rule") == "file-read-error" for item in file_findings):
             language_read_errors[language] = (
                 language_read_errors.get(language, 0) + 1
@@ -2380,5 +2383,5 @@ def analyze_repository(directory="."):
         "custom_rules_errors": custom_errors,
         "mode": "read-only",
         "execution_performed": False,
-        "rule_coverage": build_python_ast_rule_metrics(findings),
+        "rule_coverage": build_python_ast_rule_metrics(python_findings),
     }
