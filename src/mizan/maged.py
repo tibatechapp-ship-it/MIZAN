@@ -126,6 +126,15 @@ def _correlate_findings(findings: list[dict]) -> dict:
                     key = ("same-file", normalized)
                     buckets[key].add(group_id)
                     evidence_by_key[key] = {"file": normalized}
+            vulnerability_id = occurrence.get("vulnerability_id")
+            if isinstance(vulnerability_id, str) and vulnerability_id:
+                normalized_vulnerability_id = vulnerability_id.casefold()
+                if "[redacted" not in normalized_vulnerability_id:
+                    key = ("same-vulnerability", normalized_vulnerability_id)
+                    buckets[key].add(group_id)
+                    evidence_by_key[key] = {
+                        "vulnerability_id": normalized_vulnerability_id.upper()
+                    }
             dependency = occurrence.get("dependency")
             if isinstance(dependency, dict):
                 name = dependency.get("name")
@@ -148,9 +157,11 @@ def _correlate_findings(findings: list[dict]) -> dict:
         if len(clusters) >= MAX_CORRELATION_CLUSTERS:
             truncated = True
             break
-        basis = ("exact normalized repository-relative path match"
-                 if key[0] == "same-file"
-                 else "exact ecosystem and package-name match")
+        basis = {
+            "same-file": "exact normalized repository-relative path match",
+            "same-dependency": "exact ecosystem and package-name match",
+            "same-vulnerability": "exact vulnerability identifier match",
+        }[key[0]]
         identity = "|".join((key[0], *key[1:], *finding_ids))
         clusters.append({
             "id": hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20],
