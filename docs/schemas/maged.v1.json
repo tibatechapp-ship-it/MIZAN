@@ -543,7 +543,10 @@
         "source_bytes",
         "file_byte_limit",
         "total_source_byte_limit",
-        "skipped_large_files"
+        "skipped_large_files",
+        "file_truncated",
+        "ast_truncated",
+        "references_truncated"
       ],
       "properties": {
         "schema": {
@@ -639,6 +642,15 @@
             "type": "string"
           },
           "maxItems": 100
+        },
+        "file_truncated": {
+          "type": "boolean"
+        },
+        "ast_truncated": {
+          "type": "boolean"
+        },
+        "references_truncated": {
+          "type": "boolean"
         }
       }
     }
