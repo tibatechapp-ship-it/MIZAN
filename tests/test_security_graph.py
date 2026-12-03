@@ -119,6 +119,7 @@ class SecurityGraphTests(unittest.TestCase):
         )
         self.assertEqual(target["symbol"], "Worker.run")
         self.assertEqual(target["scope"], "class-method")
+        self.assertEqual(target["method_kind"], "instance")
         self.assertEqual(target["definition_line"], 7)
 
     def test_graph_preserves_lexical_receiver_and_inheritance_metadata(self):
@@ -135,6 +136,7 @@ class SecurityGraphTests(unittest.TestCase):
                 "caller_definition_line": 5, "target_definition_line": 2,
                 "caller_class": "Child", "caller_method": "handle",
                 "receiver_kind": "self", "inheritance_depth": 1,
+                "target_method_kind": "instance",
             }],
         }
         graph = build_security_graph([], cross_file_references=references)
@@ -149,6 +151,7 @@ class SecurityGraphTests(unittest.TestCase):
         )
         self.assertEqual(call_node["receiver_kind"], "self")
         self.assertEqual(call_node["inheritance_depth"], 1)
+        self.assertEqual(call_node["target_method_kind"], "instance")
         self.assertEqual(caller["method_name"], "handle")
         self.assertEqual(target["scope"], "class-method")
         self.assertEqual(graph["causal_edges_claimed"], 0)
