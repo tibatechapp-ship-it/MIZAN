@@ -157,6 +157,112 @@ def _id(kind: str, *parts: str) -> str:
     return hashlib.sha256((kind + "|" + "|".join(parts)).encode()).hexdigest()[:20]
 
 
+
+MAX_CALL_CHAIN_DEPTH = 8
+MAX_CALL_CHAIN_PATHS = 1000
+MAX_CALL_CHAIN_EXPANSIONS = 100000
+
+
+def _build_call_chains(call_references: list[dict]) -> tuple[list[dict], bool]:
+    """Compose bounded static call-site references into candidate function chains.
+
+    A chain is emitted only from explicit resolved call-site records. It is a
+    static reference composition, not proof that any call executes.
+    """
+    adjacency: dict[str, list[dict]] = {}
+    function_data: dict[str, dict] = {}
+
+    for row in call_references:
+        if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
+            continue
+        if row.get("caller_scope") != "function":
+            continue
+        source_module = row.get("source_module")
+        caller = row.get("caller_function")
+        caller_line = row.get("caller_definition_line")
+        target_module = row.get("target_module")
+        target = row.get("symbol")
+        target_line = row.get("target_definition_line")
+        call_id = row.get("id")
+        call_line = row.get("line")
+        if not all(isinstance(value, str) and value for value in (
+            source_module, caller, target_module, target, call_id
+        )):
+            continue
+        if not all(
+            isinstance(value, int) and not isinstance(value, bool) and value > 0
+            for value in (caller_line, target_line, call_line)
+        ):
+            continue
+        source_id = f"{source_module}|{caller}|{caller_line}"
+        target_id = f"{target_module}|{target}|{target_line}"
+        function_data[source_id] = {
+            "module": source_module, "symbol": caller,
+            "definition_line": caller_line,
+        }
+        function_data[target_id] = {
+            "module": target_module, "symbol": target,
+            "definition_line": target_line,
+        }
+        adjacency.setdefault(source_id, []).append({
+            "target": target_id, "call_site_id": call_id, "line": call_line,
+        })
+
+    for edges in adjacency.values():
+        edges.sort(key=lambda item: (item["target"], item["line"], item["call_site_id"]))
+
+    paths: dict[str, dict] = {}
+    expansions = 0
+    truncated = False
+
+    def walk(current: str, visited: tuple[str, ...], chain_edges: tuple[dict, ...]) -> None:
+        nonlocal expansions, truncated
+        if truncated:
+            return
+        if len(chain_edges) >= MAX_CALL_CHAIN_DEPTH:
+            if adjacency.get(current):
+                truncated = True
+            return
+        for edge in adjacency.get(current, []):
+            expansions += 1
+            if expansions > MAX_CALL_CHAIN_EXPANSIONS:
+                truncated = True
+                return
+            target = edge["target"]
+            next_edges = chain_edges + (edge,)
+            is_cycle = target in visited
+            if len(next_edges) >= 2:
+                identity = "|".join(item["call_site_id"] for item in next_edges)
+                path_id = hashlib.sha256(
+                    ("call-chain|" + identity).encode("utf-8")
+                ).hexdigest()[:20]
+                paths[path_id] = {
+                    "id": path_id,
+                    "status": "static-candidate",
+                    "functions": [
+                        {"id": function_id, **function_data[function_id]}
+                        for function_id in (*visited, target)
+                    ],
+                    "call_site_ids": [item["call_site_id"] for item in next_edges],
+                    "call_lines": [item["line"] for item in next_edges],
+                    "depth": len(next_edges),
+                    "cycle_detected": is_cycle,
+                }
+                if len(paths) >= MAX_CALL_CHAIN_PATHS:
+                    truncated = True
+                    return
+            if not is_cycle:
+                walk(target, (*visited, target), next_edges)
+            if truncated:
+                return
+
+    for start in sorted(adjacency):
+        walk(start, (start,), ())
+        if truncated:
+            break
+    return [paths[key] for key in sorted(paths)], truncated
+
+
 def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     """Index resolvable local Python imports, imported symbols, and call sites."""
     root_path = Path(root).resolve()
@@ -426,8 +532,10 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "status": "resolved-in-repo",
             })
 
+    call_chains, call_chains_truncated = _build_call_chains(call_refs)
     partial = (
-        files_truncated or ast_truncated or refs_truncated or bool(parse_errors)
+        files_truncated or ast_truncated or refs_truncated or call_chains_truncated
+        or bool(parse_errors)
     )
     return {
         "schema": "mizan.cross-file-references.v1",
@@ -445,6 +553,11 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
         "module_imports": module_refs,
         "symbol_references": symbol_refs,
         "call_site_references": call_refs,
+        "call_chains": call_chains,
+        "call_chain_depth_limit": MAX_CALL_CHAIN_DEPTH,
+        "call_chain_path_limit": MAX_CALL_CHAIN_PATHS,
+        "call_chain_expansion_limit": MAX_CALL_CHAIN_EXPANSIONS,
+        "call_chains_truncated": call_chains_truncated,
         "unresolved_references": unresolved,
         "parse_errors": parse_errors[:100],
         "file_truncated": files_truncated,
@@ -457,9 +570,11 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             "Exact static Python import and symbol evidence only. Unresolved "
             "imports, star imports, external modules, dynamic loading, reflection, "
             "and runtime execution are not resolved. Parse errors and every "
-            "file/AST/reference cap make the report partial. Call-site references apply "
+            "file/AST/reference/call-chain cap make the report partial. Call-site references apply "
             "only to imported top-level Python functions and one-level module-qualified "
-            "function calls. Attribute chains, methods, dynamic dispatch, and "
-            "lexically ambiguous bindings remain unresolved."
+            "function calls. Bounded call chains compose these references to a "
+            "maximum depth of eight; they are static candidates, not execution paths. "
+            "Attribute chains, methods, dynamic dispatch, and lexically ambiguous "
+            "bindings remain unresolved."
         ),
     }
