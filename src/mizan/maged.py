@@ -87,7 +87,7 @@ def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
     if isinstance(vuln, dict) and isinstance(vuln.get("id"), str):
         occurrence["vulnerability_id"] = redact(vuln["id"])
     flow = finding.get("flow_evidence")
-    if isinstance(flow, dict):
+    if isinstance(flow, dict) and engine == "MIZAN AST Analyzer":
         source_family = flow.get("source_family")
         sink_kind = flow.get("sink_kind")
         source_lines = flow.get("source_lines")
@@ -125,6 +125,7 @@ def _finding_group_id(identity: str, severity: str) -> str:
 
 
 MAX_CORRELATION_CLUSTERS = 2000
+MAX_STATIC_FLOW_PATHS = 2000
 
 
 def _correlate_findings(findings: list[dict]) -> dict:
@@ -271,7 +272,7 @@ def _detect_severity_conflicts(findings: list[dict]) -> list[dict]:
     return conflicts
 
 
-def _build_flow_paths(findings: list[dict]) -> list[dict]:
+def _build_flow_paths(findings: list[dict], root: Path) -> tuple[list[dict], bool]:
     """Build bounded static source-to-sink candidates from structured evidence.
 
     A path is emitted only when the source lines, sink line, sink kind, and
@@ -279,6 +280,8 @@ def _build_flow_paths(findings: list[dict]) -> list[dict]:
     These are static analysis paths, not runtime reachability or exploit proof.
     """
     paths = {}
+    truncated = False
+    root = root.resolve()
     for group in findings:
         finding_id = group.get("id")
         if not isinstance(finding_id, str) or not finding_id:
@@ -296,7 +299,15 @@ def _build_flow_paths(findings: list[dict]) -> list[dict]:
                 or normalized.startswith(("../", "/"))
                 or (len(normalized) >= 2 and normalized[1] == ":")
                 or len(normalized) > 4096
+                or not normalized.endswith(".py")
             ):
+                continue
+            source_path = (root / Path(*normalized.split("/"))).resolve()
+            try:
+                source_path.relative_to(root)
+            except ValueError:
+                continue
+            if not source_path.is_file():
                 continue
             source_family = flow.get("source_family")
             sink_kind = flow.get("sink_kind")
@@ -322,11 +333,23 @@ def _build_flow_paths(findings: list[dict]) -> list[dict]:
             ):
                 continue
             source_lines = sorted(set(source_lines))
+            if any(line > sink_line for line in source_lines):
+                continue
+            try:
+                with source_path.open("r", encoding="utf-8", errors="replace") as stream:
+                    source_line_count = sum(1 for _ in stream)
+            except OSError:
+                continue
+            if max([sink_line, *source_lines]) > source_line_count:
+                continue
             identity = "|".join((
                 finding_id, normalized, source_family, sink_kind,
                 str(sink_line), *(str(line) for line in source_lines),
             ))
             path_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
+            if path_id not in paths and len(paths) >= MAX_STATIC_FLOW_PATHS:
+                truncated = True
+                continue
             paths[path_id] = {
                 "id": path_id,
                 "status": "static-candidate",
@@ -339,7 +362,7 @@ def _build_flow_paths(findings: list[dict]) -> list[dict]:
                 "analysis_scope": "single-file-static",
                 "runtime_exploitability_claimed": False,
             }
-    return [paths[key] for key in sorted(paths)]
+    return [paths[key] for key in sorted(paths)], truncated
 
 def _safe_incomplete_details(raw: dict, sources: list[str]) -> dict:
     """Expose bounded, redacted reasons for incomplete coverage."""
@@ -492,6 +515,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         )
 
     severity_counts = Counter(item["severity"] for item in findings)
+    flow_paths, flow_paths_truncated = _build_flow_paths(findings, root)
     state = (
         "incomplete" if incomplete_sources
         else "complete-with-findings" if findings
@@ -522,11 +546,12 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "findings_unique": len(findings),
             "findings_by_severity": dict(sorted(severity_counts.items())),
             "severity_conflicts": len(_detect_severity_conflicts(findings)),
-            "static_flow_paths": len(_build_flow_paths(findings)),
+            "static_flow_paths": len(flow_paths),
         },
         "findings": findings,
         "conflicts": _detect_severity_conflicts(findings),
-        "flow_paths": _build_flow_paths(findings),
+        "flow_paths": flow_paths,
+        "flow_paths_truncated": flow_paths_truncated,
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
