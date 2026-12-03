@@ -178,8 +178,50 @@ def _collect_assignments(tree):
     return pairs
 
 
+def _walk_scope(root):
+    """Walk one lexical scope without entering nested functions/classes/lambdas."""
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        yield node
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                  ast.ClassDef, ast.Lambda)):
+                continue
+            stack.append(child)
+
+
+def propagate_scope(root, source_pred):
+    """Fixpoint taint propagation restricted to one lexical scope.
+
+    Nested functions/classes/lambdas are excluded so a local variable in
+    one function cannot taint an unrelated same-named variable elsewhere.
+    """
+    pairs = []
+    for node in _walk_scope(root):
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            value = getattr(node, "value", None)
+            if value is not None:
+                pairs.append((_assign_targets(node), value))
+        elif isinstance(node, ast.For):
+            pairs.append((_assign_targets(node), node.iter))
+    tainted = set()
+    for _ in range(_MAX_FIXPOINT_PASSES):
+        grew = False
+        for targets, value in pairs:
+            if not targets:
+                continue
+            if expr_tainted(value, tainted, source_pred) \
+                    and not set(targets) <= tainted:
+                tainted.update(targets)
+                grew = True
+        if not grew:
+            break
+    return tainted
+
+
 def propagate(tree, source_pred):
-    """Fixpoint: names transitively tainted by ``source_pred`` (file scope)."""
+    """Fixpoint: names transitively tainted by ``source_pred`` (legacy file scope)."""
     pairs = _collect_assignments(tree)
     tainted = set()
     for _ in range(_MAX_FIXPOINT_PASSES):
