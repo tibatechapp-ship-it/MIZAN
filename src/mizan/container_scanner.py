@@ -14,7 +14,8 @@ IGNORED_DIRS = {
 }
 COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 _DOCKERFILE_FROM = re.compile(
-    r"^\s*FROM\s+(?:--platform=\S+\s+)?(?P<image>[^\s]+)",
+    r"^\s*FROM\s+(?:--platform=\S+\s+)?(?P<image>[^\s]+)"
+    r"(?:\s+AS\s+(?P<alias>[^\s]+))?",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -34,38 +35,38 @@ def _scan_dockerfile(path, relative, content):
     stage_names = set()
     for match in _DOCKERFILE_FROM.finditer(content):
         image = match.group("image")
-        alias = re.search(r"\\s+AS\\s+(\\S+)", match.group(0), re.IGNORECASE)
+        is_stage = image.lower() in stage_names
+        alias = match.group("alias")
         if alias:
-            stage_names.add(alias.group(1).lower())
-        if "@" in image or image.lower() == "scratch" or "$" in image:
+            stage_names.add(alias.lower())
+        if is_stage or "@" in image or image.lower() == "scratch" or "$" in image:
             continue
         final_segment = image.rsplit("/", 1)[-1]
         if ":" in final_segment:
             _, _, tag = final_segment.rpartition(":")
         else:
             tag = "latest"
-        if image.lower() in stage_names or tag.lower() == "latest":
-            if image.lower() not in stage_names:
-                findings.append(_finding(
-                    relative, "container-floating-image-tag", "medium",
-                    f"Docker base image {image!r} uses a floating latest tag; pin a reviewed version or digest.",
-                ))
+        if tag.lower() == "latest":
+            findings.append(_finding(
+                relative, "container-floating-image-tag", "medium",
+                f"Docker base image {image!r} uses a floating latest tag; pin a reviewed version or digest.",
+            ))
 
-    if re.search(r"^\\s*USER\\s+(?:root|0(?::0)?)\\s*(?:#.*)?$",
+    if re.search(r"^\s*USER\s+(?:root|0(?::0)?)\s*(?:#.*)?$",
                  content, re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-root-user", "medium",
             "Dockerfile explicitly switches to root; use a dedicated non-root runtime user where possible.",
         ))
-    if re.search(r"^\\s*ADD\\s+https?://", content,
+    if re.search(r"^\s*ADD\s+https?://", content,
                  re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-remote-add", "high",
             "Dockerfile downloads a remote URL with ADD; fetch with integrity verification or use a pinned build artifact.",
         ))
-    normalized = re.sub(r"\\\\\\s*\\n", " ", content)
+    normalized = re.sub(r"\\\s*\n", " ", content)
     if re.search(
-        r"^\\s*RUN\\b[^\\n]*(?:curl|wget)\\b[^\\n]*\\|\\s*(?:sh|bash)\\b",
+        r"^\s*RUN\b[^\n]*(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b",
         normalized, re.IGNORECASE | re.MULTILINE,
     ):
         findings.append(_finding(
@@ -73,7 +74,6 @@ def _scan_dockerfile(path, relative, content):
             "Docker build pipes a network download directly to a shell; verify and pin the script before execution.",
         ))
     return findings
-
 
 def _scan_compose(relative, content):
     try:
