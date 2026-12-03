@@ -220,7 +220,7 @@
     "dependency_reachability": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema", "state", "items", "counts", "source_files_considered", "dependency_limit", "truncated", "runtime_reachability_claimed", "interpretation"],
+      "required": ["schema", "state", "items", "counts", "source_files_considered", "source_file_limit", "source_files_truncated", "reference_checks", "reference_check_limit", "reference_checks_truncated", "dependency_limit", "truncated", "runtime_reachability_claimed", "interpretation"],
       "properties": {
         "schema": {"const": "mizan.dependency-reachability.v1"},
         "state": {"enum": ["complete", "partial"]},
@@ -260,6 +260,11 @@
           }
         },
         "source_files_considered": {"type": "integer", "minimum": 0},
+        "source_file_limit": {"type": "integer", "minimum": 1},
+        "source_files_truncated": {"type": "boolean"},
+        "reference_checks": {"type": "integer", "minimum": 0},
+        "reference_check_limit": {"type": "integer", "minimum": 1},
+        "reference_checks_truncated": {"type": "boolean"},
         "dependency_limit": {"type": "integer", "minimum": 1},
         "truncated": {"type": "boolean"},
         "runtime_reachability_claimed": {"const": false},
