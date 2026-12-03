@@ -904,6 +904,29 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
     if len(evidence_by_id) != len(bundle["evidence"]):
         raise ValueError("evidence contract contains duplicate evidence IDs")
     scan = bundle["scan"]
+    try:
+        started = datetime.fromisoformat(scan["started_at"].replace("Z", "+00:00"))
+        completed = datetime.fromisoformat(scan["completed_at"].replace("Z", "+00:00"))
+    except (TypeError, ValueError, KeyError) as exc:
+        raise ValueError("scan lifecycle timestamps are invalid") from exc
+    if started > completed:
+        raise ValueError("scan started_at must not be later than completed_at")
+    coverage = scan["coverage"]
+    required_sections = set(coverage["required_sections"])
+    completed_sections = set(coverage["completed_sections"])
+    if coverage["state"] == "complete" and (
+        required_sections != completed_sections
+        or coverage["missing_sections"]
+        or coverage["failed_sections"]
+        or coverage["incomplete_sources"]
+    ):
+        raise ValueError("complete coverage does not match required/completed sections")
+    if scan["state"] == "complete-clean" and scan["finding_ids"]:
+        raise ValueError("complete-clean scan cannot contain findings")
+    if scan["state"] == "complete-with-findings" and not scan["finding_ids"]:
+        raise ValueError("complete-with-findings scan must contain findings")
+    if scan["state"] in {"complete-clean", "complete-with-findings"} and coverage["state"] != "complete":
+        raise ValueError("completed scan state requires complete coverage")
     if set(scan["finding_ids"]) != set(findings_by_id):
         raise ValueError("scan finding_ids do not match emitted finding records")
     if set(scan["evidence_ids"]) != set(evidence_by_id):
