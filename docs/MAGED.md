@@ -187,3 +187,14 @@ callees as `function` nodes, retaining each `call-site` node between them
 with directed `contains-call-site` and `calls-function` edges. This is a
 static direct-call graph projection only; it does not imply runtime execution,
 control-flow feasibility, or argument/return-value propagation.
+
+
+### Bounded static call-chain composition
+
+The Python reference index composes resolved function-to-function call-site
+records into candidate chains. A chain contains the ordered function identities,
+call-site IDs, source line numbers, depth, and a cycle indicator. Composition is
+limited to depth 8, 1,000 emitted paths, and 100,000 expansion steps. Hitting a
+limit marks the report partial. Cycles are reported without recursive execution.
+Chains are static reference compositions only; they do not prove that a function
+executes, that a path is feasible, or that data reaches a sink.
