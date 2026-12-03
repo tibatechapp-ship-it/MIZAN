@@ -111,6 +111,19 @@ class CweMappingTests(unittest.TestCase):
         self.assertIn("/78.html", payload["cwe"]["url"])
         self.assertEqual(payload["cvss"]["severity"], "High")
 
+    def test_jwt_verification_disabled_reports_cwe_347(self):
+        finding = {
+            "rule": "jwt-verification-disabled",
+            "file": "auth/tokens.py",
+            "line": 17,
+            "severity": "high",
+            "message": "JWT signature verification is disabled",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-347")
+        self.assertIn("/347.html", payload["cwe"]["url"])
+        self.assertEqual(payload["cvss"]["severity"], "High")
+
     def test_cors_wildcard_credentials_reports_cwe_942(self):
         finding = {
             "rule": "cors-wildcard-with-credentials",
