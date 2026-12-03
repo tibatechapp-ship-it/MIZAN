@@ -131,6 +131,37 @@ Until a pinned TypeScript compiler independently adjudicates these files, the
 counts are parser compatibility warnings—not proven invalid source and not a
 basis for silently excluding those files.
 
+## TypeScript compiler parser cross-check — MIZAN CI #726
+
+A follow-up read-only syntax-parser comparison ran against the same frozen
+Hono and Vitest commits. The comparator used TypeScript 6.0.3, which is pinned
+in both repositories' lockfiles (Hono's compiler version; a locked compiler
+version in Vitest's dependency graph). This is a parser-only check, not a
+type-check or module-resolution run.
+
+| Repository | Tree-sitter flagged TS/TSX files | TypeScript 6.0.3 flagged files | Intersection | Tree-sitter-only |
+|---|---:|---:|---:|---:|
+| Hono | 8 | 0 | 0 | 8 |
+| Vitest | 7 | 1 | 1 | 6 |
+
+For Hono, TypeScript 6.0.3 reported no parse diagnostics in the eight files
+flagged by Tree-sitter. This is strong evidence that the current Tree-sitter
+TypeScript grammar/version combination rejects valid syntax used by this
+snapshot; it is not evidence that Hono itself has eight syntax defects.
+
+For Vitest, the one file flagged by both parsers is the intentionally broken
+`test/e2e/fixtures/list-parse-error/broken.test.ts` (TypeScript diagnostic
+1005: missing closing brace). The other six Tree-sitter-only files produced
+no parse diagnostics under TypeScript 6.0.3.
+
+**Version caveat:** Vitest's workspace root declares TypeScript 7.0.2, while
+the cross-check uses the TypeScript 6.0.3 compiler package also present in its
+lockfile. TypeScript 7's package surface no longer exposes the legacy
+`ScriptTarget`/`ScriptKind` compiler API used by this small comparator.
+Therefore the Vitest result is a locked TypeScript 6 reference comparison,
+not yet an adjudication against its TypeScript 7 root compiler. No type
+checking or project build was run.
+
 
 
 ## Interpretation and decision
@@ -156,10 +187,14 @@ This does not measure security-rule precision/recall, native RSS, incremental
 parsing, or Android packaging.
 
 **Decision:** keep Tree-sitter experimental and out of runtime dependencies.
-JavaScript results on the frozen Express corpus are encouraging; TypeScript
-results are not yet accepted. Next gate: compare the flagged TS files with a
-pinned TypeScript compiler parser, classify parser-version limitations versus
-invalid fixtures, and add explicit positive/negative syntax fixtures. Only then
-design the unified AST adapter and JS/TS security rules.
+JavaScript results on the frozen Express corpus are encouraging. The compiler
+cross-check shows that all eight Hono TS files and six of seven Vitest TS files
+flagged by Tree-sitter parse without diagnostics under TypeScript 6.0.3; the
+remaining Vitest file is an intentionally malformed fixture. The Vitest
+TypeScript 7.0.2 root compiler has not yet been independently exercised, so
+TypeScript support remains unaccepted. Next gate: compare the Vitest flagged
+files with its TypeScript 7.0.2 CLI/compiler, then add explicit positive and
+negative syntax fixtures. Only after that should we design the unified AST
+adapter and JS/TS security rules.
 
 No scanner integration and no multilingual capability claim is made by this PR.
