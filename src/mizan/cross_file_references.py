@@ -607,7 +607,8 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             "only to imported top-level Python functions and one-level module-qualified "
             "function calls. Bounded call chains compose these references to a "
             "maximum depth of eight; they are static candidates, not execution paths. "
-            "Attribute chains, methods, dynamic dispatch, and lexically ambiguous "
-            "bindings remain unresolved."
+            "Instance-variable methods, inherited methods, attribute chains, "
+            "dynamic dispatch, and lexically ambiguous bindings remain unresolved. "
+            "Only direct methods on an exactly imported top-level class are recognized."
         ),
     }
