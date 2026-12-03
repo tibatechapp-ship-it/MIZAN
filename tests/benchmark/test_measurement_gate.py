@@ -12,7 +12,7 @@ Contracts (plan v0.15.0, Wave 2 acceptance gate):
 * the corpus itself is audited: every rule's samples exist, the golden
   5+5 contract holds, and the edge inventory is what the doc claims.
 
-The harness measures the 27 SECURITY rules. The informational rules
+The harness measures the 28 SECURITY rules. The informational rules
 (todo, python-syntax-error, file-read-error) are not part of the
 accuracy contract — any firing on the frozen corpus is REPORTED in the
 measured output as informational noise, never folded into precision.
@@ -30,7 +30,8 @@ FIXTURES = ROOT / "tests" / "rules" / "fixtures"
 MEASUREMENT_DOC = ROOT / "docs" / "MEASUREMENT.md"
 
 SECURITY_RULES = [
-    "ai-dangerous-deserialization", "django-mark-safe",
+    "ai-dangerous-deserialization", "cors-wildcard-with-credentials",
+    "django-mark-safe",
     "dynamic-execution", "hardcoded-secret-candidate",
     "hardcoded-tmp-path", "hf-trust-remote-code", "insecure-tempfile",
     "input-to-subprocess",
