@@ -1,6 +1,7 @@
 """Consistency checks for MIZAN's canonical source-security rule catalog."""
 
 import unittest
+from pathlib import Path
 
 from mizan.plugins import PLUGINS
 from mizan.rule_catalog import (
@@ -46,10 +47,13 @@ class RuleCatalogTests(unittest.TestCase):
         )
 
     def test_every_rule_has_implementation_and_test_provenance(self):
+        root = Path(__file__).resolve().parents[1]
         for rule in RULE_CATALOG:
             with self.subTest(rule=rule.rule_id):
-                self.assertTrue(rule.implementation)
+                self.assertTrue((root / rule.implementation).is_file())
                 self.assertTrue(rule.test_paths)
+                for test_path in rule.test_paths:
+                    self.assertTrue((root / test_path).is_file(), test_path)
                 self.assertIn(
                     rule.measurement_scope,
                     {"golden-25", "targeted-only"},
