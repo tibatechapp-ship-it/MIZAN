@@ -289,6 +289,40 @@ class MagedTests(unittest.TestCase):
         )
         self.assertEqual(result["attack_paths_claimed"], 0)
 
+    def test_published_schema_matches_report_shape(self):
+        root = Path(__file__).resolve().parents[1]
+        schema = json.loads(
+            (root / "docs" / "schemas" / "maged.v1.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        report_data = _complete_report()
+        report_data["analysis"]["findings"] = [{
+            "rule": "schema-sample", "severity": "medium",
+            "file": "src/sample.py", "line": 5, "message": "sample",
+            "vuln": {"id": "CVE-2026-12345"},
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report_data):
+                report = run_maged_scan(temp)
+        self.assertEqual(schema["properties"]["schema"]["const"], report["schema"])
+        self.assertEqual(set(schema["required"]), set(report))
+        for key, value in report.items():
+            self.assertIn(key, schema["properties"])
+        finding_schema = schema["$defs"]["finding"]
+        self.assertTrue(set(finding_schema["required"]).issubset(report["findings"][0]))
+        occurrence_schema = schema["$defs"]["occurrence"]
+        self.assertTrue(set(occurrence_schema["required"]).issubset(
+            report["findings"][0]["occurrences"][0]
+        ))
+        cluster_schema = schema["$defs"]["cluster"]
+        if report["correlation"]["clusters"]:
+            self.assertTrue(set(cluster_schema["required"]).issubset(
+                report["correlation"]["clusters"][0]
+            ))
+        self.assertEqual(report["findings"][0]["occurrences"][0]["vulnerability_id"],
+                         "CVE-2026-12345")
+
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
         report["analysis"]["findings"] = [{
