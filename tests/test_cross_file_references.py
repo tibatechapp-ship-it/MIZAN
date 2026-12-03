@@ -125,14 +125,14 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_resolves_method_qualified_by_exact_imported_class(self):
         result = self.scan({
             "app.py": (
-                "from service import Worker as W\\n"
-                "def handler():\\n"
-                "    W.run()\\n"
+                "from service import Worker as W\n"
+                "def handler():\n"
+                "    W.run()\n"
             ),
             "service.py": (
-                "class Worker:\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
+                "class Worker:\n"
+                "    def run(self):\n"
+                "        return 1\n"
             ),
         })
         self.assertEqual(len(result["call_site_references"]), 1)
