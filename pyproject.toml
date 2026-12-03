@@ -43,3 +43,6 @@ self-test = ["requests==2.34.2"]
 # Official CycloneDX schema acceptance tests; version aligned with the
 # audited MODEL-COUNCIL uv.lock snapshot (2026-12-02).
 test = ["jsonschema==4.26.0"]
+# Optional dependency for "mizan maged --contracts-output"; default installs
+# remain lightweight and the export fails closed when this extra is absent.
+contracts = ["jsonschema==4.26.0"]
