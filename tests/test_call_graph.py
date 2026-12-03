@@ -235,10 +235,10 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_global_write_in_another_deferred_function_makes_outer_read_uncertain(self):
         result = analyze_python_call_graph(
-            "def target():\\n    pass\\n"
-            "def reader():\\n    target()\\n"
-            "def mutate():\\n    global target\\n    target = 0\\n"
-            "reader()\\n"
+            "def target():\n    pass\n"
+            "def reader():\n    target()\n"
+            "def mutate():\n    global target\n    target = 0\n"
+            "reader()\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "target")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
@@ -246,11 +246,11 @@ class PythonCallGraphTests(unittest.TestCase):
 
     def test_nonlocal_write_after_nested_reader_definition_is_uncertain(self):
         result = analyze_python_call_graph(
-            "def outer():\\n"
-            "    def target():\\n        pass\\n"
-            "    def reader():\\n        target()\\n"
-            "    def mutate():\\n        nonlocal target\\n        target = 0\\n"
-            "    return reader\\n"
+            "def outer():\n"
+            "    def target():\n        pass\n"
+            "    def reader():\n        target()\n"
+            "    def mutate():\n        nonlocal target\n        target = 0\n"
+            "    return reader\n"
         )
         edge = next(edge for edge in result.calls if edge.callee_name == "target")
         self.assertEqual(edge.resolution, "ambiguous-rebound")
