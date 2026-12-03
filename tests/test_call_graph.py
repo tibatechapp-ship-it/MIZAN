@@ -157,6 +157,29 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertEqual(edges[1].resolution, "ambiguous-rebound")
         self.assertIsNone(edges[1].base_symbol_id)
 
+    def test_multiple_reassignments_do_not_restore_old_callable(self):
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "target = 1\n"
+            "target = 2\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_branch_local_function_scope_is_not_tainted_by_outer_branch(self):
+        result = analyze_python_call_graph(
+            "if flag:\n"
+            "    def wrapper():\n"
+            "        def inner():\n"
+            "            pass\n"
+            "        inner()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "inner")
+        self.assertEqual(edge.resolution, "direct")
+        self.assertIsNotNone(edge.callee_symbol_id)
+
 
 if __name__ == "__main__":
     unittest.main()

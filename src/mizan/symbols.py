@@ -249,10 +249,15 @@ class _SymbolCollector(ast.NodeVisitor):
         self._visit_outer_function_expressions(node)
         scope_id = self._new_scope("function", node.name, node)
         self.scope_stack.append(scope_id)
-        self._bind_parameters(node.args)
-        for statement in node.body:
-            self.visit(statement)
-        self.scope_stack.pop()
+        outer_control_depth = self.control_depth
+        self.control_depth = 0
+        try:
+            self._bind_parameters(node.args)
+            for statement in node.body:
+                self.visit(statement)
+        finally:
+            self.control_depth = outer_control_depth
+            self.scope_stack.pop()
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
         self.visit_FunctionDef(node)
@@ -266,7 +271,12 @@ class _SymbolCollector(ast.NodeVisitor):
         for type_param in getattr(node, "type_params", ()):
             self.visit(type_param)
         scope_id = self._new_scope("class", node.name, node)
-        self._enter_scope(scope_id, node.body)
+        outer_control_depth = self.control_depth
+        self.control_depth = 0
+        try:
+            self._enter_scope(scope_id, node.body)
+        finally:
+            self.control_depth = outer_control_depth
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
         for default in node.args.defaults:
@@ -276,9 +286,14 @@ class _SymbolCollector(ast.NodeVisitor):
                 self.visit(default)
         scope_id = self._new_scope("lambda", "<lambda>", node)
         self.scope_stack.append(scope_id)
-        self._bind_parameters(node.args)
-        self.visit(node.body)
-        self.scope_stack.pop()
+        outer_control_depth = self.control_depth
+        self.control_depth = 0
+        try:
+            self._bind_parameters(node.args)
+            self.visit(node.body)
+        finally:
+            self.control_depth = outer_control_depth
+            self.scope_stack.pop()
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
