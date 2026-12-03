@@ -28,7 +28,7 @@
 | Project intelligence | Manifest/lockfile reconciliation, dependency provenance and conflict visibility, multi-scanner repository inventory | A complete cross-file semantic dependency graph and project relationship model remain future work. |
 | Detection and reasoning | 29-rule frozen corpus plus CI, Android, Docker/Compose, Kubernetes, and CloudFormation checks | Rule expansion must continue from measured gaps; no broad coverage claims for unsupported languages/platforms. |
 | Evidence and verification | CWE/CVSS mappings, rule-specific evidence messages, explicit incomplete states for unsupported/unreadable configuration, P1 per-finding risk dimensions with unknown confidence/impact preserved | A finding is not an exploit proof; field calibration and independent external evidence verification remain limited. |
-| Coverage accounting | P1 scanner-section numerator/denominator metrics and explicit unknown/not-applicable states for file, language, and live-rule dimensions | Producer-native file/language/rule eligible/analyzed counters are not yet available; these dimensions are deliberately not scored. |
+| Coverage accounting | P1 scanner-section counts plus analyzer-native eligible/analyzed source-file and language counters; missing or incomplete inventories remain unknown | Live per-rule eligible/evaluated/skipped/failed counters are not yet available; the 29-rule fixture corpus is not a substitute. |
 | Safe remediation | Fail-closed validation, backup-before-write, rollback reporting, no silent success on partial restore | Automated fixes remain narrow; human review remains mandatory before merge. |
 | Adversarial evaluation | Positive/negative/edge fixtures, 29-rule measurement gate, report mapping tests, fail-closed scanner tests | No large independent field corpus, systematic fuzzing campaign, or calibrated field false-positive rate yet. |
 | Performance and UX | Parallel full-scan runner, read-only CLI commands for container and IaC scans, explicit scanner failure propagation | No published repository-size benchmark matrix or dedicated desktop/mobile UX redesign in this wave. |
@@ -36,7 +36,7 @@
 
 ## Next implementation priorities
 
-1. Add producer-native file/language/rule inventory counters so currently unknown P1 denominators can be measured without inference.
+1. Add rule-native eligible/evaluated/skipped/failed counters so live rule denominators can be measured without inference.
 2. Calibrate confidence, impact, and priority against an independent labeled field corpus before enabling any numeric or ranked risk output.
 3. Expand CloudFormation IAM trust-policy and permissions-boundary analysis; keep dynamic references explicitly unevaluated.
 2. Add Terraform and Helm support only with a real parser or a clearly bounded grammar; do not use broad regexes that imply full HCL/templating coverage.
