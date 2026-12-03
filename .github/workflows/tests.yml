@@ -112,11 +112,11 @@ jobs:
         run: |
           set -euo pipefail
           hono_ts_entry="$(node -p "require.resolve('typescript', { paths: ['$RUNNER_TEMP/typescript-hono'] })")"
-          vitest_ts_entry="$(node -p "require.resolve('typescript', { paths: ['$RUNNER_TEMP/typescript-vitest'] })")"
+          vitest_tsc="$RUNNER_TEMP/typescript-vitest/node_modules/.bin/tsc"
           node scripts/typescript_parse_adjudication.mjs \
             external-corpus/hono hono-tree-sitter.json "$hono_ts_entry"
-          node scripts/typescript_parse_adjudication.mjs \
-            external-corpus/vitest vitest-tree-sitter.json "$vitest_ts_entry"
+          node scripts/typescript_cli_parse_adjudication.mjs \
+            external-corpus/vitest vitest-tree-sitter.json "$vitest_tsc"
 
   package:
     name: Wheel build & installed-CLI smoke
