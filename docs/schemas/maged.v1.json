@@ -623,7 +623,7 @@
         },
         "source_bytes": {
           "type": "integer",
-          "minimum": 1
+          "minimum": 0
         },
         "file_byte_limit": {
           "type": "integer",
