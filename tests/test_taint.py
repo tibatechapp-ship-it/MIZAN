@@ -185,26 +185,26 @@ class LLMOutputToDangerousSink(unittest.TestCase):
 
     def test_openai_output_to_subprocess_named_args(self):
         src = (
-            "import subprocess\\n"
-            "response = client.responses.create(model='x', input='hi')\\n"
-            "command = response.output_text\\n"
-            "subprocess.run(args=command, shell=True)\\n"
+            "import subprocess\n"
+            "response = client.responses.create(model='x', input='hi')\n"
+            "command = response.output_text\n"
+            "subprocess.run(args=command, shell=True)\n"
         )
         self.assertIn("llm-output-to-dangerous-sink", rules(src))
 
     def test_llm_output_in_unrelated_subprocess_keyword_is_not_a_sink(self):
         src = (
-            "import subprocess\\n"
-            "response = client.responses.create(model='x', input='hi')\\n"
-            "metadata = response.output_text\\n"
-            "subprocess.run(['echo', 'safe'], cwd=metadata)\\n"
+            "import subprocess\n"
+            "response = client.responses.create(model='x', input='hi')\n"
+            "metadata = response.output_text\n"
+            "subprocess.run(['echo', 'safe'], cwd=metadata)\n"
         )
         self.assertNotIn("llm-output-to-dangerous-sink", rules(src))
 
     def test_llm_output_to_sql_named_operation(self):
         src = (
-            "answer = llm.invoke(prompt)\\n"
-            "cursor.execute(operation=answer)\\n"
+            "answer = llm.invoke(prompt)\n"
+            "cursor.execute(operation=answer)\n"
         )
         self.assertIn("llm-output-to-dangerous-sink", rules(src))
 
