@@ -50,15 +50,20 @@ The result schema is `mizan.maged.v1` and contains:
    In particular, the analysis and source-scanner sections may share the same
    analysis snapshot.
 4. MAGED projects findings onto an allowlisted report shape. It does not copy
-   arbitrary scanner fields such as source snippets or secret values.
+   arbitrary scanner fields such as source snippets or secret values. Every
+   emitted string field is passed through the report redactor.
+5. Before printing or writing JSON, the CLI scans the serialized report for
+   remaining secret-shaped values. If any pattern remains, it blocks output
+   and returns exit code 2; it does not write a partial report.
 5. A missing required scanner, failed scanner, unresolved coverage condition,
    or incomplete source keeps the overall state at `incomplete`.
 
 ## Safety and limitations
 
 MAGED is read-only: it does not execute repository code, deploy infrastructure,
-call cloud control planes, modify files, approve pull requests, or remediate
-findings. It does not establish exploitability, runtime reachability, or
+call cloud control planes, modify repository files, approve pull requests, or
+remediate findings. It redacts emitted strings and applies a final serialized-
+report secret scan before output. It does not establish exploitability, runtime reachability, or
 comprehensive coverage beyond the documented scope of each underlying
 scanner. Findings remain candidates for human verification.
 
