@@ -112,9 +112,10 @@ field guarantee:
   backup/exported-component checks have dedicated positive/negative tests plus
   malformed/oversized-file guards; CI workflow-expression injection has
   inline/block positives and a safe `env:` indirection negative; Dockerfile/
-  Compose checks cover risky and safe settings, build stages, digest pins, and
-  invalid-YAML fail-closed behavior. These are separate from the Python AST
-  27-rule accuracy corpus and are not counted as extra rules in that table.
+  Compose/Kubernetes checks cover workload security contexts, host namespaces/
+  and volumes, service-account tokens, build stages, digest pins, and invalid-
+  YAML fail-closed behavior. These are separate from the Python AST 29-rule
+  accuracy corpus and are not counted as extra rules in that table.
 - **Field evidence** — 20 real repositories: **−93.6% false positives**
   vs the prior wave (v0.9.0) and 20/20 sampled findings verified true
   positives (v0.12.0); a 100-repo field benchmark (median 1.04 s/repo,
