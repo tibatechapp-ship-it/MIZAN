@@ -57,13 +57,16 @@ def _walk_findings(section_name: str, value: Any, engine: str = ""):
 
 def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
     """Project a finding onto the stable, non-source-snippet report contract."""
+    line = finding.get("line", 0)
+    if isinstance(line, bool) or not isinstance(line, int) or line < 0:
+        line = 0
     occurrence = {
         "section": section,
         "engine": redact(str(engine or "unspecified")),
         "rule": redact(str(finding.get("rule") or "unclassified")),
         "severity": normalize_severity(finding.get("severity")),
         "file": redact(str(finding.get("file") or "")),
-        "line": finding.get("line", 0),
+        "line": line,
         "message": redact(str(finding.get("message") or "")),
     }
     dependency = finding.get("dependency")
