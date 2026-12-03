@@ -1,9 +1,11 @@
 """Acceptance tests for the offline AI model-asset inventory."""
 import hashlib
+import io
 import json
 import os
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
 
 from mizan.ai_assets import inventory_ai_assets, run_cli
@@ -88,6 +90,14 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(report["assets_count"], 1)
         self.assertEqual(report["assets"][0]["status"], "skipped_symlink")
         self.assertIn("file_count_limit", report["partial_reasons"])
+
+    def test_trusted_key_requires_manifest_and_bom(self):
+        error = io.StringIO()
+        with redirect_stderr(error):
+            result = run_cli(str(self.root), trusted_key="trusted.pem")
+        self.assertEqual(result, 2)
+        self.assertIn("--trusted-key requires both --manifest and --bom",
+                      error.getvalue())
 
     def test_invalid_directory_refused(self):
         with self.assertRaises(ValueError):
