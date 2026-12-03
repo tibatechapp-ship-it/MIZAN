@@ -217,6 +217,13 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     symbol_refs = []
     call_refs = []
     functions = {name: _defined_functions(tree) for name, tree in trees.items()}
+    function_lines = {
+        name: {
+            node.name: node.lineno for node in getattr(tree, "body", [])
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        for name, tree in trees.items()
+    }
     unresolved = []
     refs_truncated = False
 
@@ -378,6 +385,21 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 continue
             elif isinstance(scope, ast.ClassDef):
                 continue
+            scope_parts = []
+            scope_cursor = scope
+            while scope_cursor is not None:
+                if isinstance(
+                    scope_cursor, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+                ):
+                    scope_parts.append(scope_cursor.name)
+                scope_cursor = parent_nodes.get(scope_cursor)
+            caller_function = ".".join(reversed(scope_parts))
+            caller_scope = "function" if caller_function else "module"
+            caller_definition_line = (
+                scope.lineno
+                if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef))
+                else 0
+            )
             target_module, imported_symbol = aliases[bound]
             if imported_symbol:
                 if symbol is not None:
@@ -397,6 +419,10 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "symbol": symbol, "line": node.lineno,
                 "column": node.col_offset, "call_form": call_form,
                 "resolution_kind": resolution_kind,
+                "caller_scope": caller_scope,
+                "caller_function": caller_function,
+                "caller_definition_line": caller_definition_line,
+                "target_definition_line": function_lines[target_module][symbol],
                 "status": "resolved-in-repo",
             })
 
