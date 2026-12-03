@@ -120,6 +120,29 @@ class ScanEvidenceContractTests(unittest.TestCase):
     def test_scan_contract_accepts_complete_read_only_scan(self):
         self.scan_validator.validate(_scan())
 
+    def test_scan_contract_rejects_started_after_completed(self):
+        from datetime import datetime
+        from mizan.maged import validate_scan_evidence_contracts
+        bundle = _bundle()
+        bundle["scan"]["started_at"] = "2026-12-03T12:00:03Z"
+        with self.assertRaisesRegex(ValueError, "started_at"):
+            validate_scan_evidence_contracts(bundle)
+
+    def test_scan_contract_rejects_complete_clean_with_findings(self):
+        from mizan.maged import validate_scan_evidence_contracts
+        bundle = _bundle()
+        bundle["scan"]["state"] = "complete-clean"
+        with self.assertRaisesRegex(ValueError, "cannot contain findings"):
+            validate_scan_evidence_contracts(bundle)
+
+    def test_scan_contract_rejects_complete_coverage_missing_required_section(self):
+        from mizan.maged import validate_scan_evidence_contracts
+        bundle = _bundle()
+        bundle["scan"]["coverage"]["completed_sections"] = ["analysis"]
+        bundle["scan"]["coverage"]["required_sections"] = ["analysis", "dependencies"]
+        with self.assertRaisesRegex(ValueError, "complete coverage"):
+            validate_scan_evidence_contracts(bundle)
+
     def test_scan_contract_rejects_read_only_execution_claim(self):
         value = _scan()
         value["execution_performed"] = True
@@ -139,6 +162,12 @@ class ScanEvidenceContractTests(unittest.TestCase):
         value = _scan()
         value["finding_ids"] = ["finding-12345678", "finding-12345678"]
         self.assertTrue(list(self.scan_validator.iter_errors(value)))
+
+    def test_finding_schema_requires_evidence_reference(self):
+        finding = _finding()
+        finding["evidence_ids"] = []
+        validator = _load("finding.v1.json")
+        self.assertTrue(list(validator.iter_errors(finding)))
 
     def test_evidence_contract_accepts_bounded_validated_observation(self):
         self.evidence_validator.validate(_evidence())
@@ -289,6 +318,84 @@ class ScanEvidenceContractTests(unittest.TestCase):
         bundle = _bundle()
         bundle["scan"]["finding_ids"] = []
         with self.assertRaisesRegex(ValueError, "finding_ids"):
+            validate_scan_evidence_contracts(bundle)
+
+    def test_cli_writes_contract_bundle_only_after_both_outputs_validate(self):
+        import io
+        import tempfile
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+        from mizan.cli import main
+
+        report = {
+            "schema": "mizan.maged.v1",
+            "engine": "MAGED",
+            "version": "0.17.0-dev",
+            "repository": "repo",
+            "mode": "read-only",
+            "execution_performed": False,
+            "execution": {},
+            "scan_state": "complete-with-findings",
+            "coverage": {
+                "complete": True,
+                "required_sections": ["analysis"],
+                "sections": [{"name": "analysis", "status": "completed", "findings": 1}],
+                "missing_sections": [],
+                "scanners_failed": [],
+                "incomplete_sources": [],
+                "incomplete_details": {},
+            },
+            "summary": {
+                "scanner_sections": 1, "findings_unique": 1,
+                "findings_by_severity": {"high": 1},
+                "severity_conflicts": 0, "static_flow_paths": 0,
+                "security_graph_nodes": 0, "security_graph_edges": 0,
+                "cross_file_module_imports": 0, "cross_file_symbol_references": 0,
+                "cross_file_call_sites": 0, "cross_file_call_chains": 0,
+            },
+            "findings": [{
+                "id": "group-12345678",
+                "fingerprint": "0123456789abcdef0123456789abcdef",
+                "rule": "request-to-sql",
+                "severity": "high",
+                "file": "src/app.py",
+                "line": 7,
+                "message": "SQL sink candidate",
+                "scanner_sources": ["analysis"],
+                "occurrences": [{
+                    "section": "analysis", "engine": "AST",
+                    "rule": "request-to-sql", "severity": "high",
+                    "file": "src/app.py", "line": 7, "message": "SQL sink candidate",
+                }],
+            }],
+            "conflicts": [], "flow_paths": [], "flow_paths_truncated": False,
+            "security_graph": {
+                "schema": "mizan.security-graph.v1", "state": "complete",
+                "nodes": [], "edges": [], "node_count": 0, "edge_count": 0,
+                "node_limit": 5000, "edge_limit": 10000, "truncated": False,
+                "causal_edges_claimed": 0, "interpretation": "explicit references only",
+            },
+            "dependency_reachability": {},
+            "cross_file_references": {},
+            "correlation": {},
+            "interpretation": {
+                "corroboration_policy": "No confidence uplift.",
+                "limitations": "Static only.",
+            },
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            main_report = Path(temp) / "maged.json"
+            contracts_report = Path(temp) / "contracts.json"
+            with patch("mizan.maged.run_maged_scan", return_value=report):
+                with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                    code = main([
+                        "maged", temp, "--output", str(main_report),
+                        "--contracts-output", str(contracts_report),
+                    ])
+            self.assertEqual(code, 1)
+            self.assertTrue(main_report.exists())
+            self.assertTrue(contracts_report.exists())
+            bundle = json.loads(contracts_report.read_text(encoding="utf-8"))
             validate_scan_evidence_contracts(bundle)
 
     def test_evidence_schema_contains_no_unbounded_free_form_payload(self):
