@@ -98,6 +98,29 @@ class SecurityGraphTests(unittest.TestCase):
         )
         self.assertEqual(graph["causal_edges_claimed"], 0)
 
+    def test_class_method_call_target_is_not_labelled_top_level(self):
+        references = {
+            "call_site_references": [{
+                "status": "resolved-in-repo",
+                "source_module": "app", "target_module": "service",
+                "symbol": "run", "target_class": "Worker",
+                "source_file": "app.py", "target_file": "service.py",
+                "line": 4, "column": 4,
+                "call_form": "imported-class-method",
+                "resolution_kind": "imported-class-method",
+                "caller_scope": "function", "caller_function": "handler",
+                "caller_definition_line": 2, "target_definition_line": 7,
+            }],
+        }
+        graph = build_security_graph([], cross_file_references=references)
+        target = next(
+            node for node in graph["nodes"]
+            if node["kind"] == "function" and node.get("class_name") == "Worker"
+        )
+        self.assertEqual(target["symbol"], "Worker.run")
+        self.assertEqual(target["scope"], "class-method")
+        self.assertEqual(target["definition_line"], 7)
+
     def test_graph_caps_are_fail_visible(self):
         from unittest.mock import patch
         findings = [
