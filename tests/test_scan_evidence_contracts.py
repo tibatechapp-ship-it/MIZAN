@@ -51,6 +51,7 @@ def _evidence():
     return {
         "schema": "mizan.evidence.v1",
         "evidence_id": "evidence-abcdef012345",
+        "finding_id": "finding-abcdef012345",
         "kind": "source-location",
         "source": {
             "engine": "MIZAN AST Analyzer",
@@ -121,10 +122,16 @@ class ScanEvidenceContractTests(unittest.TestCase):
                 self.assertTrue(list(self.evidence_validator.iter_errors(value)))
 
     def test_evidence_contract_rejects_inverted_line_range(self):
+        from mizan.maged import validate_scan_evidence_contracts
         value = _evidence()
         value["locator"]["line_start"] = 20
         value["locator"]["line_end"] = 10
-        self.assertTrue(list(self.evidence_validator.iter_errors(value)))
+        bundle = {
+            "schema": "mizan.scan-evidence-bundle.v1",
+            "scan": _scan(), "findings": [], "evidence": [value],
+        }
+        with self.assertRaisesRegex(ValueError, "line_end"):
+            validate_scan_evidence_contracts(bundle)
 
     def test_evidence_contract_requires_source_rule_provenance_fields(self):
         value = _evidence()
@@ -150,6 +157,11 @@ class ScanEvidenceContractTests(unittest.TestCase):
             },
             "findings": [{
                 "id": "group-12345678",
+                "fingerprint": "0123456789abcdef0123456789abcdef",
+                "rule": "request-to-sql",
+                "severity": "high",
+                "message": "Input reaches a SQL execution candidate.",
+                "scanner_sources": ["analysis"],
                 "occurrences": [{
                     "section": "analysis",
                     "engine": "MIZAN AST Analyzer",
@@ -166,12 +178,30 @@ class ScanEvidenceContractTests(unittest.TestCase):
         validate_scan_evidence_contracts(bundle)
         self.assertEqual(bundle["scan"]["schema"], "mizan.scan.v1")
         self.assertEqual(bundle["scan"]["finding_ids"], ["group-12345678"])
+        self.assertEqual(len(bundle["findings"]), 1)
+        self.assertEqual(bundle["findings"][0]["schema"], "mizan.finding.v1")
         self.assertEqual(len(bundle["evidence"]), 1)
         self.assertEqual(
             bundle["scan"]["evidence_ids"],
             [bundle["evidence"][0]["evidence_id"]],
         )
-        self.assertEqual(bundle["evidence"][0]["validation"]["state"], "partially-validated")
+        self.assertEqual(bundle["evidence"][0]["validation"]["state"], "unvalidated")
+        self.assertEqual(bundle["evidence"][0]["finding_id"], "group-12345678")
+
+    def test_maged_adapter_marks_any_incomplete_coverage_incomplete(self):
+        report = {
+            "schema": "mizan.maged.v1", "engine": "MAGED",
+            "version": None, "scan_state": "complete-with-findings",
+            "coverage": {
+                "complete": False, "required_sections": ["analysis"],
+                "sections": [{"name": "analysis", "status": "incomplete"}],
+                "incomplete_sources": ["analysis"],
+            },
+            "findings": [],
+        }
+        bundle = build_scan_evidence_contracts(report)
+        self.assertEqual(bundle["scan"]["state"], "incomplete")
+        validate_scan_evidence_contracts(bundle)
 
     def test_maged_adapter_marks_bad_clean_claim_incomplete(self):
         report = {
