@@ -25,6 +25,8 @@ from .report.redact import redact
 
 MAX_DEPENDENCIES = 5000
 MAX_MATCHED_SOURCE_FILES = 50
+MAX_SOURCE_FILES = 20000
+MAX_IMPORT_REFERENCE_CHECKS = 1000000
 _SUPPORTED_ECOSYSTEMS = {"pypi", "npm", "go", "crates.io", "packagist"}
 _CANONICAL_ECOSYSTEMS = {
     "pypi": "PyPI", "npm": "npm", "go": "Go",
@@ -103,8 +105,11 @@ def build_dependency_reachability(
         raise ValueError("dependency reachability root must be a directory")
 
     source_files = []
+    source_files_truncated = False
     try:
-        source_files = list(iter_source_files(root_path))
+        all_source_files = list(iter_source_files(root_path))
+        source_files_truncated = len(all_source_files) > MAX_SOURCE_FILES
+        source_files = all_source_files[:MAX_SOURCE_FILES]
     except (OSError, ValueError):
         source_files = []
     file_imports = _collect_file_imports(root_path, source_files)
@@ -123,7 +128,9 @@ def build_dependency_reachability(
         grouped[(ecosystem.strip().casefold(), _key_name(name))].append(record)
 
     output = []
-    truncated = len(grouped) > max_dependencies
+    reference_checks = 0
+    reference_checks_truncated = False
+    truncated = len(grouped) > max_dependencies or source_files_truncated
     selected = sorted(grouped.items())[:max_dependencies]
     for (ecosystem_key, normalized_name), entries in selected:
         first = entries[0]
@@ -131,17 +138,25 @@ def build_dependency_reachability(
         ecosystem = str(first.get("ecosystem", "")).strip()
         ecosystems_supported = ecosystem_key in _SUPPORTED_ECOSYSTEMS
         matched_files = []
+        checks_exhausted = False
         if ecosystems_supported and source_files:
             canonical_ecosystem = _CANONICAL_ECOSYSTEMS[ecosystem_key]
-            matched_files = [
-                path for path, file_import in file_imports
-                if _was_imported(canonical_ecosystem, name, file_import)
-            ]
+            for path, file_import in file_imports:
+                if reference_checks >= MAX_IMPORT_REFERENCE_CHECKS:
+                    checks_exhausted = True
+                    reference_checks_truncated = True
+                    truncated = True
+                    break
+                reference_checks += 1
+                if _was_imported(canonical_ecosystem, name, file_import):
+                    matched_files.append(path)
         imported = bool(matched_files)
         if not ecosystems_supported or not source_files:
             import_status = "not-evaluable"
         elif imported:
             import_status = "import-referenced"
+        elif checks_exhausted or source_files_truncated:
+            import_status = "not-evaluable"
         else:
             import_status = "not-import-referenced"
 
@@ -198,6 +213,11 @@ def build_dependency_reachability(
         "items": output,
         "counts": counts,
         "source_files_considered": len(source_files),
+        "source_file_limit": MAX_SOURCE_FILES,
+        "source_files_truncated": source_files_truncated,
+        "reference_checks": reference_checks,
+        "reference_check_limit": MAX_IMPORT_REFERENCE_CHECKS,
+        "reference_checks_truncated": reference_checks_truncated,
         "dependency_limit": max_dependencies,
         "truncated": truncated,
         "runtime_reachability_claimed": False,
