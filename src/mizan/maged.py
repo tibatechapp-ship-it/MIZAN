@@ -114,8 +114,15 @@ def _correlate_findings(findings: list[dict]) -> dict:
         for occurrence in group.get("occurrences", []):
             file_path = occurrence.get("file")
             if isinstance(file_path, str) and file_path and "[REDACTED" not in file_path:
-                normalized = posixpath.normpath(file_path.replace("\\", "/"))
-                if normalized not in (".", "") and not normalized.startswith("../"):
+                normalized = posixpath.normpath(file_path.replace("\\\\", "/"))
+                is_windows_absolute = (
+                    len(normalized) >= 2 and normalized[1] == ":"
+                )
+                if (
+                    normalized not in (".", "")
+                    and not normalized.startswith(("../", "/"))
+                    and not is_windows_absolute
+                ):
                     key = ("same-file", normalized)
                     buckets[key].add(group_id)
                     evidence_by_key[key] = {"file": normalized}
