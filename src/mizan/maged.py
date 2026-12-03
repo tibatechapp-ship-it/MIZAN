@@ -526,7 +526,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
     )
     cross_file_references = build_cross_file_references(root)
     from .security_graph import build_security_graph
-    security_graph = build_security_graph(findings, flow_paths)
+    security_graph = build_security_graph(findings, flow_paths, cross_file_references)
     state = (
         "incomplete" if incomplete_sources
         else "complete-with-findings" if findings
