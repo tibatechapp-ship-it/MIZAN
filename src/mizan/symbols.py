@@ -322,7 +322,10 @@ class _SymbolCollector(ast.NodeVisitor):
         if node.type is not None:
             self.visit(node.type)
         if node.name:
-            self._add_symbol(node.name, "exception", node)
+            self._add_symbol(
+                node.name, "exception", node,
+                scope_id=self._binding_scope(node.name),
+            )
         for statement in node.body:
             self.visit(statement)
         if node.name:

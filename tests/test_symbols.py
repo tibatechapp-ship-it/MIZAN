@@ -223,5 +223,51 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
         self.assertIsNone(reference.symbol_id)
 
 
+    def test_global_exception_target_cleanup_updates_module_binding(self):
+        result = analyze_python_symbols(
+            "error = 1\\n"
+            "def handle():\\n"
+            "    global error\\n"
+            "    try:\\n"
+            "        raise ValueError()\\n"
+            "    except ValueError as error:\\n"
+            "        consume(error)\\n"
+            "    return error\\n"
+        )
+        module_scope = result.scopes[0].scope_id
+        error_symbol = next(
+            item for item in result.symbols
+            if item.name == "error" and item.scope_id == module_scope
+        )
+        references = [item for item in result.references if item.name == "error"]
+        self.assertEqual(references[-1].resolution, "ambiguous-rebound")
+        self.assertIsNone(references[-1].symbol_id)
+        self.assertEqual(references[-1].scope_id, module_scope)
+        self.assertIn("exception", error_symbol.binding_kinds)
+
+    def test_nonlocal_exception_target_cleanup_updates_enclosing_binding(self):
+        result = analyze_python_symbols(
+            "def outer():\\n"
+            "    error = 1\\n"
+            "    def handle():\\n"
+            "        nonlocal error\\n"
+            "        try:\\n"
+            "            raise ValueError()\\n"
+            "        except ValueError as error:\\n"
+            "            consume(error)\\n"
+            "        return error\\n"
+            "    return handle\\n"
+        )
+        outer_scope = next(
+            item for item in result.scopes
+            if item.kind == "function" and item.name == "outer"
+        )
+        references = [item for item in result.references if item.name == "error"]
+        self.assertEqual(references[-1].resolution, "ambiguous-rebound")
+        self.assertIsNone(references[-1].symbol_id)
+        self.assertEqual(references[-1].scope_id, outer_scope.scope_id)
+
+
+
 if __name__ == "__main__":
     unittest.main()
