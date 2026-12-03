@@ -63,6 +63,15 @@ class AiBomTests(unittest.TestCase):
         self.assertEqual(len(dependency["dependsOn"]), 2)
         self.assertEqual(len([c for c in bom["components"] if c["type"] == "file"]), 3)
 
+    def test_duplicate_json_keys_in_manifest_are_rejected(self):
+        path = self.root / "duplicate-keys.json"
+        path.write_text(
+            '{"schema":"' + SCHEMA + '","schema":"' + SCHEMA + '","models":[]}',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate JSON key"):
+            build_ai_bom(self.inventory, path)
+
     def test_manifest_cannot_assign_missing_or_unhashed_assets(self):
         manifest = self._manifest([{
             "id": "bad", "name": "Bad", "asset_paths": ["skip/link.pt"],
