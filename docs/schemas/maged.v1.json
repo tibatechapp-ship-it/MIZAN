@@ -1093,7 +1093,8 @@
             "source-location",
             "sink-location",
             "module",
-            "symbol"
+            "symbol",
+            "call-site"
           ]
         }
       }
@@ -1130,7 +1131,8 @@
             "has-sink-location",
             "imports-module",
             "references-symbol",
-            "calls-symbol"
+            "calls-symbol",
+            "contains-call-site"
           ]
         }
       }
@@ -1237,7 +1239,10 @@
         "target_file",
         "symbol",
         "line",
-        "status"
+        "status",
+        "column",
+        "call_form",
+        "resolution_kind"
       ],
       "properties": {
         "id": {
@@ -1267,6 +1272,22 @@
         },
         "status": {
           "const": "resolved-in-repo"
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "call_form": {
+          "enum": [
+            "direct-imported-symbol",
+            "module-qualified-symbol"
+          ]
+        },
+        "resolution_kind": {
+          "enum": [
+            "imported-symbol",
+            "module-qualified-symbol"
+          ]
         }
       }
     }
