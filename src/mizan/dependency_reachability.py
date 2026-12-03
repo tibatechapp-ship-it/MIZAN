@@ -47,7 +47,7 @@ def _safe_text(value: Any) -> str:
 
 
 def _python_literal_dynamic_import_roots(path: Path) -> set[str]:
-    """Return package roots from literal __import__/importlib.import_module calls."""
+    """Return roots from literal __import__/importlib.import_module calls."""
     try:
         tree = ast.parse(
             path.read_text(encoding="utf-8", errors="replace"),
@@ -69,12 +69,18 @@ def _python_literal_dynamic_import_roots(path: Path) -> set[str]:
             and function.value.id == "importlib"
         )
         argument = node.args[0]
-        if supported and isinstance(argument, ast.Constant) and isinstance(argument.value, str):
-            roots.add(argument.value.split(".")[0].replace("-", "").replace("_", "").lower())
+        if (
+            supported and isinstance(argument, ast.Constant)
+            and isinstance(argument.value, str)
+        ):
+            root_name = argument.value.split(".")[0]
+            roots.add(root_name.replace("-", "").replace("_", "").lower())
     return roots
 
 
-def _collect_file_imports(root_path: Path, source_files: list[Path]) -> list[tuple[str, dict]]:
+def _collect_file_imports(
+    root_path: Path, source_files: list[Path]
+) -> list[tuple[str, dict]]:
     """Collect import roots per repository-relative source file."""
     collected = []
     for path in source_files:
