@@ -777,6 +777,9 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # B202-equiv scope carve-out (tar symlink traversal does not apply
         # to the zip format).
         self.zipfile_vars = zipfile_vars or set()
+        self._starlette_cors_symbols = set()
+        self._flask_cors_symbols = set()
+        self._cors_module_aliases = {}
         # v0.17.0-dev wave 1: per-scope fragment-binding tracking for the
         # measured sql-injection negatives (_sql_fragments_all_safe). The
         # base dict is module scope; each FunctionDef pushes a child scope.
@@ -1023,6 +1026,29 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             self._fn_stack.pop()
             self.request_tainted = previous_request_taint
 
+    def visit_ImportFrom(self, node):
+        if node.module == "starlette.middleware.cors":
+            self._starlette_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORSMiddleware"
+            )
+        elif node.module == "flask_cors":
+            self._flask_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORS"
+            )
+        self.generic_visit(node)
+
+    def visit_Import(self, node):
+        for alias in node.names:
+            if alias.name in {"flask_cors", "starlette.middleware.cors"}:
+                self._cors_module_aliases[
+                    alias.asname or alias.name.split(".", 1)[0]
+                ] = alias.name
+        self.generic_visit(node)
+
     def visit_Call(self, node):
         name = None
         if isinstance(node.func, ast.Name):
@@ -1034,15 +1060,28 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # origins in common middleware configurations. This is a literal,
         # same-call check only; aliases, computed origins, and cross-file
         # configuration are deliberately not inferred.
+        dotted = self._dotted_name(node.func)
+        module_alias = dotted.split(".", 1)[0] if dotted else ""
+        imported_module = self._cors_module_aliases.get(module_alias)
+        qualified_starlette = (
+            imported_module == "starlette.middleware.cors"
+            and dotted.endswith(".CORSMiddleware")
+        )
+        qualified_flask = (
+            imported_module == "flask_cors" and dotted.endswith(".CORS")
+        )
+        cors_middleware_arg = (
+            name == "add_middleware"
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id in self._starlette_cors_symbols
+        )
         cors_call = (
-            name in {"CORSMiddleware", "CORS"}
-            or (
-                name == "add_middleware"
-                and any(
-                    isinstance(arg, ast.Name) and arg.id == "CORSMiddleware"
-                    for arg in node.args
-                )
-            )
+            name in self._starlette_cors_symbols
+            or name in self._flask_cors_symbols
+            or qualified_starlette
+            or qualified_flask
+            or cors_middleware_arg
         )
         if cors_call:
             origins = (
