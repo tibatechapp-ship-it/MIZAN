@@ -33,13 +33,33 @@ underlying scanner observation is correct or independently corroborated.
 6. A schema-valid record is structurally valid only. It is not proof of runtime
    reachability, exploitability, causality, or the truth of an observation.
 
-## Migration sequence
+## Producer integration and migration
 
-- Add scan-run identity, finding records and evidence references to the MAGED adapter without
-  changing `mizan.maged.v1` grouping/fingerprint behavior.
-- Validate the generated adapter records against `scan.v1.json`, `finding.v1.json` and
-  `evidence.v1.json` at the serialization boundary.
-- Add producer-side tests showing provenance preservation, deterministic IDs,
-  truncation propagation, unsafe path rejection and fail-closed redaction.
-- Introduce any new top-level output only through an explicitly versioned
-  schema and compatibility tests.
+The companion producer is available without changing the default MAGED report:
+
+```bash
+pip install 'mizan-engine[contracts]'
+mizan maged . --output maged.json --contracts-output contracts.json
+```
+
+The command validates all three component schemas and the cross-record ID
+relationships before writing either output. It also checks both serialized
+reports for secret-shaped content. If contract validation or redaction fails,
+the export exits non-zero and does not write the companion bundle.
+
+The MAGED adapter preserves the existing finding-group ID and fingerprint
+semantics. Each occurrence becomes an evidence record with a deterministic ID.
+The scan ID is unique per export. Current occurrence input does not expose a
+rule-version value or independently re-read the source file; the evidence
+record therefore keeps `rule_version=null` and `validation.state=unvalidated`.
+These fields must not be upgraded until the corresponding measurement exists.
+
+Next integration work is deliberately separate from this adapter:
+- Introduce a scanner-native rule registry/version contract and preserve the
+  version on every emitted occurrence.
+- Add independent evidence re-read/verification with a recorded method and
+  result, rather than upgrading evidence validation based on a file locator.
+- Add a producer-side redaction guarantee test for all secret patterns and
+  output destinations.
+- Extend coverage to track each scanner rule denominator independently, not
+  only MAGED's ten required orchestration sections.
