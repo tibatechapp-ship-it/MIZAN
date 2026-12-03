@@ -225,14 +225,14 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
 
     def test_global_exception_target_cleanup_updates_module_binding(self):
         result = analyze_python_symbols(
-            "error = 1\\n"
-            "def handle():\\n"
-            "    global error\\n"
-            "    try:\\n"
-            "        raise ValueError()\\n"
-            "    except ValueError as error:\\n"
-            "        consume(error)\\n"
-            "    return error\\n"
+            "error = 1\n"
+            "def handle():\n"
+            "    global error\n"
+            "    try:\n"
+            "        raise ValueError()\n"
+            "    except ValueError as error:\n"
+            "        consume(error)\n"
+            "    return error\n"
         )
         module_scope = result.scopes[0].scope_id
         error_symbol = next(
@@ -258,16 +258,16 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
 
     def test_nonlocal_exception_target_cleanup_updates_enclosing_binding(self):
         result = analyze_python_symbols(
-            "def outer():\\n"
-            "    error = 1\\n"
-            "    def handle():\\n"
-            "        nonlocal error\\n"
-            "        try:\\n"
-            "            raise ValueError()\\n"
-            "        except ValueError as error:\\n"
-            "            consume(error)\\n"
-            "        return error\\n"
-            "    return handle\\n"
+            "def outer():\n"
+            "    error = 1\n"
+            "    def handle():\n"
+            "        nonlocal error\n"
+            "        try:\n"
+            "            raise ValueError()\n"
+            "        except ValueError as error:\n"
+            "            consume(error)\n"
+            "        return error\n"
+            "    return handle\n"
         )
         outer_scope = next(
             item for item in result.scopes
