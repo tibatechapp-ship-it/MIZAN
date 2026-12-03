@@ -98,6 +98,19 @@ class FingerprintAndChainTests(unittest.TestCase):
 
 
 class CweMappingTests(unittest.TestCase):
+    def test_workflow_expression_injection_reports_cwe_78(self):
+        finding = {
+            "rule": "workflow-expression-injection",
+            "file": ".github/workflows/comment.yml",
+            "line": 12,
+            "severity": "high",
+            "message": "Untrusted event data reaches a shell run block",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-78")
+        self.assertIn("/78.html", payload["cwe"]["url"])
+        self.assertEqual(payload["cvss"]["severity"], "High")
+
     def test_request_to_ssrf_reports_cwe_918(self):
         finding = {
             "rule": "request-to-ssrf",
