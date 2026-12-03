@@ -425,15 +425,15 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_resolves_single_module_qualified_imported_base(self):
         result = self.scan({
             "base.py": (
-                "class Base:\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
+                "class Base:\n"
+                "    def run(self):\n"
+                "        return 1\n"
             ),
             "child.py": (
-                "import base as models\\n"
-                "class Child(models.Base):\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "import base as models\n"
+                "class Child(models.Base):\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "run")
@@ -445,12 +445,12 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_cls_receiver_does_not_resolve_instance_method(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    @classmethod\\n"
-                "    def build(cls):\\n"
-                "        return cls.run()\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
+                "class Worker:\n"
+                "    @classmethod\n"
+                "    def build(cls):\n"
+                "        return cls.run()\n"
+                "    def run(self):\n"
+                "        return 1\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
@@ -458,13 +458,13 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_cls_receiver_resolves_explicit_staticmethod(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    @classmethod\\n"
-                "    def build(cls):\\n"
-                "        return cls.normalize()\\n"
-                "    @staticmethod\\n"
-                "    def normalize():\\n"
-                "        return 1\\n"
+                "class Worker:\n"
+                "    @classmethod\n"
+                "    def build(cls):\n"
+                "        return cls.normalize()\n"
+                "    @staticmethod\n"
+                "    def normalize():\n"
+                "        return 1\n"
             ),
         })
         call = next(row for row in result["call_site_references"] if row["symbol"] == "normalize")
@@ -474,14 +474,14 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_decorated_method_with_unknown_descriptor_stays_unresolved(self):
         result = self.scan({
             "service.py": (
-                "def custom_decorator(fn):\\n"
-                "    return fn\\n"
-                "class Worker:\\n"
-                "    @custom_decorator\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "def custom_decorator(fn):\n"
+                "    return fn\n"
+                "class Worker:\n"
+                "    @custom_decorator\n"
+                "    def run(self):\n"
+                "        return 1\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
@@ -510,12 +510,12 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_staticmethod_receiver_is_not_treated_as_instance(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    @staticmethod\\n"
-                "    def helper(self):\\n"
-                "        return self.run()\\n"
-                "    def run(self):\\n"
-                "        pass\\n"
+                "class Worker:\n"
+                "    @staticmethod\n"
+                "    def helper(self):\n"
+                "        return self.run()\n"
+                "    def run(self):\n"
+                "        pass\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
@@ -523,11 +523,11 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_cls_receiver_requires_explicit_classmethod_decorator(self):
         result = self.scan({
             "service.py": (
-                "class Worker:\\n"
-                "    def helper(cls):\\n"
-                "        return cls.run()\\n"
-                "    def run(self):\\n"
-                "        pass\\n"
+                "class Worker:\n"
+                "    def helper(cls):\n"
+                "        return cls.run()\n"
+                "    def run(self):\n"
+                "        pass\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
