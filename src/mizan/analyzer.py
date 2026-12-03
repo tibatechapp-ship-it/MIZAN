@@ -1026,29 +1026,6 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             self._fn_stack.pop()
             self.request_tainted = previous_request_taint
 
-    def visit_ImportFrom(self, node):
-        if node.module == "starlette.middleware.cors":
-            self._starlette_cors_symbols.update(
-                alias.asname or alias.name
-                for alias in node.names
-                if alias.name == "CORSMiddleware"
-            )
-        elif node.module == "flask_cors":
-            self._flask_cors_symbols.update(
-                alias.asname or alias.name
-                for alias in node.names
-                if alias.name == "CORS"
-            )
-        self.generic_visit(node)
-
-    def visit_Import(self, node):
-        for alias in node.names:
-            if alias.name in {"flask_cors", "starlette.middleware.cors"}:
-                self._cors_module_aliases[
-                    alias.asname or alias.name.split(".", 1)[0]
-                ] = alias.name
-        self.generic_visit(node)
-
     def visit_Call(self, node):
         name = None
         if isinstance(node.func, ast.Name):
@@ -1746,6 +1723,11 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Import(self, node):
+        for alias in node.names:
+            if alias.name in {"flask_cors", "starlette.middleware.cors"}:
+                self._cors_module_aliases[
+                    alias.asname or alias.name.split(".", 1)[0]
+                ] = alias.name
         # telnetlib-import (B401-equiv) / ftplib-import (B402-equiv):
         # plaintext-protocol stdlib modules, import level (Bandit
         # blacklist semantics: severity high).
@@ -1761,6 +1743,18 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node):
+        if node.module == "starlette.middleware.cors":
+            self._starlette_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORSMiddleware"
+            )
+        elif node.module == "flask_cors":
+            self._flask_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORS"
+            )
         rule = INSECURE_PROTOCOL_IMPORTS.get(
             (node.module or "").split(".")[0]) if node.module else None
         if rule:
