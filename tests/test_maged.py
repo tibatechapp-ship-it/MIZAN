@@ -10,7 +10,9 @@ from unittest.mock import patch
 from mizan.cli import main
 from mizan.maged import (
     MAX_CORRELATION_CLUSTERS,
+    MAX_STATIC_FLOW_PATHS,
     REQUIRED_SECTIONS,
+    _build_flow_paths,
     _correlate_findings,
     run_maged_scan,
 )
@@ -315,6 +317,10 @@ class MagedTests(unittest.TestCase):
             },
         ]
         with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "src" / "worker.py"
+            source.parent.mkdir(parents=True)
+            source.write_text("\n" * 7 + "subprocess.run(command)\n", encoding="utf-8")
+            report["analysis"]["engine"] = "MIZAN AST Analyzer"
             with patch("mizan.cli.full_scan_repository", return_value=report):
                 result = run_maged_scan(temp)
         self.assertEqual(result["summary"]["static_flow_paths"], 1)
@@ -325,6 +331,30 @@ class MagedTests(unittest.TestCase):
         self.assertEqual(path["sink_line"], 8)
         self.assertFalse(path["runtime_exploitability_claimed"])
         self.assertNotIn("untrusted_extra", str(path))
+
+    def test_static_flow_path_limit_is_fail_visible(self):
+        findings = []
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = root / "src" / "flows.py"
+            source.parent.mkdir(parents=True)
+            source.write_text("x = input()\n" * 4, encoding="utf-8")
+            for index in range(MAX_STATIC_FLOW_PATHS + 1):
+                findings.append({
+                    "id": f"flow-{index}",
+                    "occurrences": [{
+                        "section": "analysis", "engine": "MIZAN AST Analyzer",
+                        "file": "src/flows.py", "line": 4,
+                        "flow_evidence": {
+                            "source_family": "input", "source_lines": [1],
+                            "sink_kind": "subprocess", "sink_line": 4,
+                            "analysis_scope": "single-file-static",
+                        },
+                    }],
+                })
+            paths, truncated = _build_flow_paths(findings, root)
+        self.assertEqual(len(paths), MAX_STATIC_FLOW_PATHS)
+        self.assertTrue(truncated)
 
     def test_severity_disagreement_is_reported_without_auto_resolution(self):
         report = _complete_report()
@@ -375,6 +405,10 @@ class MagedTests(unittest.TestCase):
             },
         }]
         with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / "src" / "sample.py"
+            source.parent.mkdir(parents=True)
+            source.write_text("\n" * 4 + "subprocess.run(value)\n", encoding="utf-8")
+            report_data["analysis"]["engine"] = "MIZAN AST Analyzer"
             with patch("mizan.cli.full_scan_repository", return_value=report_data):
                 report = run_maged_scan(temp)
         self.assertEqual(schema["properties"]["schema"]["const"], report["schema"])
