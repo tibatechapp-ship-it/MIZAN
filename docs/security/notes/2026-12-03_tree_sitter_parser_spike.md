@@ -31,16 +31,49 @@ native RSS, and it does not treat parse success as security-analysis accuracy.
 5. Keep Tree-sitter out of the product dependency set until the evidence and
    human adoption decision are recorded.
 
-## Current evidence
+## Measured result — GitHub Actions run 47167832070
 
-The existing crossflow experiment is Python-AST based; it is not a Tree-sitter
-parser experiment and does not establish JS/TS grammar support. This PR supplies
-the missing reproducible harness. **No parser corpus run is claimed in this PR**:
-the GitHub-hosted environment has not executed the optional package installation
-or the corpus measurement. The harness reports `unavailable` rather than
-pretending that a parser was exercised.
+Pinned experiment-only distributions:
+- `tree-sitter==0.27.0`
+- `tree-sitter-javascript==0.25.0`
+- `tree-sitter-typescript==0.23.2`
 
-## Decision
+On the MIZAN repository snapshot at this PR head (31 discovered files):
+- JavaScript: 20 files, 2 files with parse errors (3 ERROR/MISSING nodes).
+- TypeScript: 9 files, zero parse-error files.
+- TSX: 2 files, zero parse-error files.
+- Total parse time: 0.002203 seconds.
+- Peak Python-traced allocation: 26,387 bytes; native parser allocations are excluded.
+- No truncation and no file-read/parser-return failures.
+
+The two JavaScript-labelled error fixtures contain TypeScript parameter annotations
+(`x: string`, `storedPassword: string`), which are not valid JavaScript grammar:
+- `tests/rules/fixtures/nonpython/negative/dynamic-execution/04_comment_mention_js.js`
+- `tests/rules/fixtures/nonpython/negative/hardcoded-secret-candidate/05_comparison_shape_js.js`
+
+This is a fixture-extension mismatch, not evidence of a Tree-sitter grammar defect.
+The parser correctly surfaces it; the fixture files were not silently excluded.
+
+Installed distribution footprints measured from wheel files:
+- tree-sitter 0.27.0: 2,233,670 bytes
+- tree-sitter-javascript 0.25.0: 575,710 bytes
+- tree-sitter-typescript 0.23.2: 3,138,470 bytes
+- Combined: 5,947,850 bytes (about 5.95 MB decimal)
+
+The three installed wheel LICENSE files were inspected and each contains the MIT
+License. SHA-256 of the installed license files:
+- tree-sitter: `1af0790543fffac99dd3bd290bf83ca963f4f8029065eb6f35638f4df863ae8e`
+- tree-sitter-javascript: `2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1`
+- tree-sitter-typescript: `49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559`
+
+## Interpretation and decision
+
+This validates that the pinned parser/grammar set installs and parses the small
+JS/TS/TSX surface present in MIZAN. It does **not** measure security-rule
+precision/recall, large-repository throughput, native RSS, incremental parsing,
+or Android packaging. A 5.95 MB installed footprint is measurable but is not
+enough evidence to adopt a mandatory dependency in a lightweight product.
 
 Experimental tooling only. No runtime dependency, no scanner integration, and
-no multilingual capability claim.
+no multilingual capability claim. Next gate: run a frozen, representative
+external JS/TS corpus and adjudicate parser errors before designing AST rules.
