@@ -1168,3 +1168,10 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Static import references are now attributed to exact repository-relative source files rather than only an aggregate repository-level match.
 - Added explicit limits: 20,000 source files, 1,000,000 dependency/file comparisons, and 50 listed matching files per dependency. Limit hits are visible through partial/truncated fields; absence is marked not-evaluable when coverage is cut short.
 - Added focused tests for exact file attribution and comparison-cap behavior. No runtime reachability or cross-file call-graph claim is made.
+
+
+### MAGED literal dynamic import evidence — 2026-12-03
+
+- Added AST recognition for literal Python `importlib.import_module("pkg")` and `__import__("pkg")` calls, separately from ordinary static imports.
+- Added `dynamic_import_status` and bounded `matched_dynamic_source_files` provenance so literal dynamic loading is visible without being conflated with static imports or runtime reachability.
+- Added a focused positive test; non-literal loader arguments and indirect/aliased loader calls remain explicitly out of scope.
