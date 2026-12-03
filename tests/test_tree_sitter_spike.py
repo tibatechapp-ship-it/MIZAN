@@ -58,7 +58,7 @@ class DiscoveryTests(unittest.TestCase):
                                            start_point=(0, 2))]),
         ])
         count, details, truncated = SPIKE.collect_parse_error_diagnostics(
-            tree, b"let x = 1\\nconst bad = nope"
+            tree, b"let x = 1\nconst bad = nope"
         )
         self.assertEqual(count, 2)
         self.assertEqual(len(details), 2)
