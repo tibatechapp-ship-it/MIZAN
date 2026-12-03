@@ -137,10 +137,11 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None) -> di
             "properties": props,
         })
 
-    identity = json.dumps(
-        [(item["path"], item["sha256"]) for item in sorted(hashed.values(), key=lambda x: x["path"])],
-        sort_keys=True,
-    )
+    identity = json.dumps({
+        "assets": [(item["path"], item["sha256"])
+                   for item in sorted(hashed.values(), key=lambda x: x["path"])],
+        "models": manifest["models"],
+    }, sort_keys=True, ensure_ascii=False)
     serial = uuid.uuid5(uuid.NAMESPACE_URL, "mizan-ai-bom:" + hashlib.sha256(identity.encode()).hexdigest())
     bom = {
         "$schema": _CDX_SCHEMA,
