@@ -86,6 +86,35 @@ def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
     vuln = finding.get("vuln")
     if isinstance(vuln, dict) and isinstance(vuln.get("id"), str):
         occurrence["vulnerability_id"] = redact(vuln["id"])
+    flow = finding.get("flow_evidence")
+    if isinstance(flow, dict):
+        source_family = flow.get("source_family")
+        sink_kind = flow.get("sink_kind")
+        source_lines = flow.get("source_lines")
+        sink_line = flow.get("sink_line")
+        if (
+            source_family in {"input", "request"}
+            and sink_kind in {
+                "sql-execute", "subprocess", "outbound-http", "file-open"
+            }
+            and isinstance(source_lines, list)
+            and 1 <= len(source_lines) <= 100
+            and all(
+                isinstance(line, int) and not isinstance(line, bool) and line > 0
+                for line in source_lines
+            )
+            and isinstance(sink_line, int)
+            and not isinstance(sink_line, bool)
+            and sink_line == line
+            and flow.get("analysis_scope") == "single-file-static"
+        ):
+            occurrence["flow_evidence"] = {
+                "source_family": source_family,
+                "source_lines": sorted(set(source_lines)),
+                "sink_kind": sink_kind,
+                "sink_line": sink_line,
+                "analysis_scope": "single-file-static",
+            }
     return occurrence
 
 
@@ -240,6 +269,77 @@ def _detect_severity_conflicts(findings: list[dict]) -> list[dict]:
             "automatic_resolution": False,
         })
     return conflicts
+
+
+def _build_flow_paths(findings: list[dict]) -> list[dict]:
+    """Build bounded static source-to-sink candidates from structured evidence.
+
+    A path is emitted only when the source lines, sink line, sink kind, and
+    repository-relative file are all explicit and internally consistent.
+    These are static analysis paths, not runtime reachability or exploit proof.
+    """
+    paths = {}
+    for group in findings:
+        finding_id = group.get("id")
+        if not isinstance(finding_id, str) or not finding_id:
+            continue
+        for occurrence in group.get("occurrences", []):
+            if not isinstance(occurrence, dict):
+                continue
+            flow = occurrence.get("flow_evidence")
+            file_path = occurrence.get("file")
+            if not isinstance(flow, dict) or not isinstance(file_path, str):
+                continue
+            normalized = posixpath.normpath(file_path.replace("\\", "/"))
+            if (
+                not normalized or normalized in (".", "")
+                or normalized.startswith(("../", "/"))
+                or (len(normalized) >= 2 and normalized[1] == ":")
+                or len(normalized) > 4096
+            ):
+                continue
+            source_family = flow.get("source_family")
+            sink_kind = flow.get("sink_kind")
+            source_lines = flow.get("source_lines")
+            sink_line = flow.get("sink_line")
+            occurrence_line = occurrence.get("line")
+            if (
+                source_family not in {"input", "request"}
+                or sink_kind not in {
+                    "sql-execute", "subprocess", "outbound-http", "file-open"
+                }
+                or flow.get("analysis_scope") != "single-file-static"
+                or not isinstance(source_lines, list)
+                or not 1 <= len(source_lines) <= 100
+                or not all(
+                    isinstance(line, int) and not isinstance(line, bool)
+                    and line > 0 for line in source_lines
+                )
+                or not isinstance(sink_line, int)
+                or isinstance(sink_line, bool)
+                or sink_line < 1
+                or sink_line != occurrence_line
+            ):
+                continue
+            source_lines = sorted(set(source_lines))
+            identity = "|".join((
+                finding_id, normalized, source_family, sink_kind,
+                str(sink_line), *(str(line) for line in source_lines),
+            ))
+            path_id = hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20]
+            paths[path_id] = {
+                "id": path_id,
+                "status": "static-candidate",
+                "finding_id": finding_id,
+                "file": normalized,
+                "source_family": source_family,
+                "source_lines": source_lines,
+                "sink_kind": sink_kind,
+                "sink_line": sink_line,
+                "analysis_scope": "single-file-static",
+                "runtime_exploitability_claimed": False,
+            }
+    return [paths[key] for key in sorted(paths)]
 
 def _safe_incomplete_details(raw: dict, sources: list[str]) -> dict:
     """Expose bounded, redacted reasons for incomplete coverage."""
@@ -422,9 +522,11 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "findings_unique": len(findings),
             "findings_by_severity": dict(sorted(severity_counts.items())),
             "severity_conflicts": len(_detect_severity_conflicts(findings)),
+            "static_flow_paths": len(_build_flow_paths(findings)),
         },
         "findings": findings,
         "conflicts": _detect_severity_conflicts(findings),
+        "flow_paths": _build_flow_paths(findings),
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
