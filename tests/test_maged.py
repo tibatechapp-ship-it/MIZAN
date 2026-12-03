@@ -1,10 +1,15 @@
 """MAGED meta-scanner contract tests."""
 import io
+import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
+
+from mizan.cli import main
 
 from mizan.cli import main
 from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
@@ -107,6 +112,46 @@ class MagedTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(ValueError):
                 run_maged_scan(Path(temp) / "missing")
+
+    def test_secret_patterns_are_redacted_from_messages_paths_and_dependencies(self):
+        secret = "ghp_" + "A" * 36
+        report = _complete_report()
+        report["analysis"]["findings"] = [{
+            "rule": "hardcoded-secret-candidate",
+            "severity": "high",
+            "file": f"secrets/{secret}.py",
+            "line": 4,
+            "message": f"token: '{secret}'",
+            "dependency": {
+                "name": secret,
+                "version": "1.0",
+                "ecosystem": "PyPI",
+                "manifest": f"infra/{secret}.txt",
+            },
+        }]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        rendered = json.dumps(result)
+        self.assertNotIn(secret, rendered)
+        self.assertIn("[REDACTED-GITHUB-TOKEN]", rendered)
+
+    def test_cli_blocks_serialized_report_if_secret_scan_still_hits(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "maged.json"
+            stderr = io.StringIO()
+            with patch(
+                "mizan.maged.run_maged_scan",
+                return_value={"engine": "MAGED", "scan_state": "complete-clean",
+                              "findings": []},
+            ), patch(
+                "mizan.report.redact.scan_text_for_secrets",
+                return_value=["forced-test-hit"],
+            ), redirect_stdout(io.StringIO()), redirect_stderr(stderr):
+                code = main(["maged", temp, "--output", str(output)])
+            self.assertEqual(code, 2)
+            self.assertFalse(output.exists())
+            self.assertIn("blocked", stderr.getvalue())
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
