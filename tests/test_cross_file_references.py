@@ -407,6 +407,20 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(call["resolution_kind"], "inherited-method")
         self.assertEqual(call["caller_class"], "Child")
 
+    def test_reassigned_local_base_name_stays_unresolved(self):
+        result = self.scan({
+            "service.py": (
+                "class Base:\\n"
+                "    def run(self):\\n"
+                "        return 1\\n"
+                "Base = object\\n"
+                "class Child(Base):\\n"
+                "    def handle(self):\\n"
+                "        return self.run()\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_resolves_single_imported_base_method(self):
         result = self.scan({
             "base.py": "class Base:\n    def run(self):\n        return 1\n",
