@@ -75,6 +75,48 @@ def build_coverage_metrics(required_sections: list[str],
     }
 
 
+def source_inventory_counts(analysis: dict[str, Any], *,
+                           collection_complete: bool = True
+                           ) -> tuple[dict[str, int] | None,
+                                      dict[str, int] | None]:
+    """Read analyzer-native file/language counters when discovery is complete."""
+    if not collection_complete or not isinstance(analysis, dict):
+        return None, None
+    inventory = analysis.get("source_inventory")
+    if not isinstance(inventory, dict):
+        return None, None
+    eligible = inventory.get("eligible_files")
+    analyzed = inventory.get("analyzed_files")
+    languages = inventory.get("languages")
+    if (isinstance(eligible, bool) or isinstance(analyzed, bool)
+            or not isinstance(eligible, int) or not isinstance(analyzed, int)
+            or eligible < 0 or analyzed < 0 or analyzed > eligible
+            or not isinstance(languages, dict)):
+        return None, None
+
+    language_eligible = 0
+    language_analyzed = 0
+    for counts in languages.values():
+        if not isinstance(counts, dict):
+            return None, None
+        total = counts.get("eligible_files")
+        done = counts.get("analyzed_files")
+        if (isinstance(total, bool) or isinstance(done, bool)
+                or not isinstance(total, int) or not isinstance(done, int)
+                or total < 0 or done < 0 or done > total):
+            return None, None
+        if total == 0:
+            continue
+        language_eligible += 1
+        if done == total:
+            language_analyzed += 1
+
+    return (
+        {"eligible": eligible, "analyzed": analyzed},
+        {"eligible": language_eligible, "analyzed": language_analyzed},
+    )
+
+
 def assess_finding_risk(finding: dict[str, Any]) -> dict[str, Any]:
     """Return a non-numeric, evidence-bounded risk assessment for one finding."""
     severity = finding.get("severity")
