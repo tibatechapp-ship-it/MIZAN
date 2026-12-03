@@ -92,7 +92,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1269 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1272 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -102,7 +102,7 @@ is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
 - **Frozen Python AST golden corpus** — 27 security rules × (5 positive + 5
-  negative) = 270 samples, plus 19 edge cases: **135/135 true
+  negative) = 270 samples, plus 19 edge cases: **140/140 true
   positives, 0 false positives, 0 false negatives** (precision and
   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
   counter enforced by CI). This is performance on a fixed, versioned
