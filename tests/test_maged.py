@@ -368,6 +368,11 @@ class MagedTests(unittest.TestCase):
             "rule": "schema-sample", "severity": "medium",
             "file": "src/sample.py", "line": 5, "message": "sample",
             "vuln": {"id": "CVE-2026-12345"},
+            "flow_evidence": {
+                "source_family": "input", "source_lines": [3],
+                "sink_kind": "subprocess", "sink_line": 5,
+                "analysis_scope": "single-file-static",
+            },
         }]
         with tempfile.TemporaryDirectory() as temp:
             with patch("mizan.cli.full_scan_repository", return_value=report_data):
@@ -390,6 +395,8 @@ class MagedTests(unittest.TestCase):
         self.assertEqual(report["findings"][0]["occurrences"][0]["vulnerability_id"],
                          "CVE-2026-12345")
 
+        self.assertEqual(len(report["flow_paths"]), 1)
+        self.assertEqual(report["flow_paths"][0]["source_lines"], [3])
         Draft202012Validator(schema).validate(report)
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
