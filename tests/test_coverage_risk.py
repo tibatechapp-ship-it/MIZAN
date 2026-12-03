@@ -101,6 +101,20 @@ class CoverageMetricsTests(unittest.TestCase):
         }), (None, None))
 
 
+    def test_source_inventory_cross_totals_must_reconcile(self):
+        files, languages = source_inventory_counts({
+            "source_inventory": {
+                "eligible_files": 4,
+                "analyzed_files": 4,
+                "languages": {
+                    "python": {"eligible_files": 3, "analyzed_files": 3},
+                },
+            },
+        })
+        self.assertIsNone(files)
+        self.assertIsNone(languages)
+
+
 class FindingRiskTests(unittest.TestCase):
     def test_severity_does_not_become_a_composite_risk_score(self):
         result = assess_finding_risk({"severity": "high", "occurrences": []})
