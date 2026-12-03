@@ -111,6 +111,26 @@ flagged files include advanced type declarations and runtime sources; they
 remain unadjudicated. The diagnostics enhancement now records bounded line,
 column, and source snippets to make this follow-up concrete.
 
+A second successful run after adding bounded line/column/snippet diagnostics
+is MIZAN CI #711 on the same frozen corpus and parser versions. This is a new
+measurement under a later CI runner load; use it to inspect diagnostics, not
+as a controlled benchmark against #674:
+
+| Repository | JS | TS | TSX | Total | Files with errors | Error nodes | Wall time | Peak Python-traced memory |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Express | 142 | 0 | 0 | 142 | 0 | 0 | 0.891 s | 2.68 MB |
+| Hono | 2 | 394 | 31 | 427 | 8 | 499 | 4.524 s | 11.57 MB |
+| Vitest | 269 | 2,249 | 8 | 2,526 | 9 | 48 | 8.392 s | 6.63 MB |
+| **Total** | **413** | **2,643** | **39** | **3,095** | **17** | **547** | **13.807 s** | per-repository |
+
+The latest diagnostic sample confirms that Hono's dominant error cluster is
+`src/types.ts` (460 nodes); reported snippets include generic type declarations
+and overload signatures. Vitest diagnostics include advanced type declarations
+in runtime/type files, alongside the two deliberately malformed fixtures.
+Until a pinned TypeScript compiler independently adjudicates these files, the
+counts are parser compatibility warnings—not proven invalid source and not a
+basis for silently excluding those files.
+
 
 
 ## Interpretation and decision
