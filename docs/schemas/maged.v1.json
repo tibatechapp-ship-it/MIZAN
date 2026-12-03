@@ -20,7 +20,8 @@
     "correlation",
     "interpretation",
     "conflicts",
-    "flow_paths"
+    "flow_paths",
+    "flow_paths_truncated"
   ],
   "properties": {
     "schema": {
@@ -200,6 +201,9 @@
       "items": {
         "$ref": "#/$defs/flowPath"
       }
+    },
+    "flow_paths_truncated": {
+      "type": "boolean"
     }
   },
   "$defs": {
