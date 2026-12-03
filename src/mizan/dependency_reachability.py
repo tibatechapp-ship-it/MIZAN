@@ -16,6 +16,8 @@ from .reachability import _was_imported, collect_imports
 
 MAX_DEPENDENCIES = 5000
 _SUPPORTED_ECOSYSTEMS = {"pypi", "npm", "go", "crates.io", "packagist"}
+_CANONICAL_ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm", "go": "Go", "crates.io": "crates.io", "packagist": "Packagist"}
+_LOCKFILES = {"package-lock.json", "poetry.lock", "uv.lock", "Pipfile.lock", "Cargo.lock"}
 
 
 def _key_name(value: Any) -> str:
@@ -58,7 +60,8 @@ def build_dependency_reachability(
         name = str(first.get("name", "")).strip()
         ecosystem = str(first.get("ecosystem", "")).strip()
         ecosystems_supported = ecosystem_key in _SUPPORTED_ECOSYSTEMS
-        imported = _was_imported(ecosystem, name, imports) if ecosystems_supported and source_files else False
+        imported = (_was_imported(_CANONICAL_ECOSYSTEMS[ecosystem_key], name, imports)
+                    if ecosystems_supported and source_files else False)
         if not ecosystems_supported or not source_files:
             import_status = "not-evaluable"
         elif imported:
@@ -69,8 +72,7 @@ def build_dependency_reachability(
         manifest_sources = sorted({
             str(item.get("source")) for item in entries
             if isinstance(item.get("source"), str)
-            and str(item.get("source")).lower().endswith((".toml", ".txt", ".json", ".mod"))
-            and "lock" not in str(item.get("source")).lower()
+            and str(item.get("source")) not in _LOCKFILES
         })
         lock_sources = sorted({
             str(item.get("source")) for item in entries
