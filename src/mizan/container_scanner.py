@@ -194,7 +194,7 @@ def _pod_spec(document):
     if not isinstance(spec, dict):
         return None
     if kind == "Pod":
-        return spec
+        return spec if spec else None
     if kind == "CronJob":
         job_template = spec.get("jobTemplate", {})
         job_spec = job_template.get("spec", {}) if isinstance(job_template, dict) else {}
