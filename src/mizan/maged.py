@@ -21,7 +21,11 @@ from .gate import fingerprint, normalize_severity
 from .dependency_reachability import build_dependency_reachability
 from .cross_file_references import build_cross_file_references
 from .report.redact import redact
-from .coverage_risk import assess_finding_risk, build_coverage_metrics
+from .coverage_risk import (
+    assess_finding_risk,
+    build_coverage_metrics,
+    source_inventory_counts,
+)
 
 
 REQUIRED_SECTIONS = (
@@ -522,8 +526,15 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         group["risk_assessment"] = assess_finding_risk(group)
 
     severity_counts = Counter(item["severity"] for item in findings)
+    analysis_section = raw.get("analysis")
+    file_counts, language_counts = source_inventory_counts(
+        analysis_section if isinstance(analysis_section, dict) else {},
+        collection_complete="file-collection" not in incomplete_sources,
+    )
     coverage_metrics = build_coverage_metrics(
-        list(REQUIRED_SECTIONS), section_summaries
+        list(REQUIRED_SECTIONS), section_summaries,
+        file_counts=file_counts,
+        language_counts=language_counts,
     )
     risk_not_assessed = sum(
         item["risk_assessment"]["assessment_state"] == "not_assessed"
