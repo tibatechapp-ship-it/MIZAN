@@ -306,6 +306,13 @@ class _Collector:
             return
 
         if kind == "statement_block":
+            parent = getattr(node, "parent", None)
+            if parent is not None and parent.type in _FUNCTION_NODES:
+                # A function's outer body block is represented by its function
+                # scope; only nested blocks introduce another lexical scope.
+                for child in node.named_children:
+                    self.visit(child, scope_id)
+                return
             new_scope = self._new_scope(scope_id, "block", "<block>", node)
             for child in node.named_children:
                 self.visit(child, new_scope)
