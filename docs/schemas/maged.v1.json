@@ -142,7 +142,10 @@
         "findings_unique",
         "findings_by_severity",
         "security_graph_nodes",
-        "security_graph_edges"
+        "security_graph_edges",
+        "cross_file_module_imports",
+        "cross_file_symbol_references",
+        "cross_file_call_sites"
       ],
       "properties": {
         "scanner_sections": {
@@ -173,6 +176,18 @@
           "minimum": 0
         },
         "security_graph_edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_module_imports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_symbol_references": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_call_sites": {
           "type": "integer",
           "minimum": 0
         }
