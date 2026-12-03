@@ -21,6 +21,7 @@ from .risk_scanner import scan_change_risk
 from .dependency_scanner import scan_dependencies
 from .doc_intel import scan_documentation_repository, render_doc_intel_text
 from .container_scanner import scan_container_repository
+from .iac_scanner import scan_iac_repository
 
 
 def _run_isolated(name, runner, directory):
@@ -77,6 +78,7 @@ def full_scan_repository(directory=".", jobs=4):
         "git": scan_git_repository,
         "ci": scan_ci_repository,
         "containers": scan_container_repository,
+        "iac": scan_iac_repository,
         "dependencies": scan_dependencies,
         "change_risk": scan_change_risk,
         "documentation": scan_documentation_repository,
@@ -372,6 +374,13 @@ def main(argv=None):
     )
     ci_cmd.add_argument("path", nargs="?", default=".")
     ci_cmd.add_argument("--output", default=None)
+
+    iac_cmd = commands.add_parser(
+        "iac-scan",
+        help="Inspect selected CloudFormation templates without deploying or calling cloud APIs"
+    )
+    iac_cmd.add_argument("path", nargs="?", default=".")
+    iac_cmd.add_argument("--output", default=None)
 
     container_cmd = commands.add_parser(
         "container-scan",
@@ -979,6 +988,14 @@ def main(argv=None):
             print(json.dumps(
                 result, indent=2, ensure_ascii=False
             ))
+
+        elif args.command == "iac-scan":
+            result = scan_iac_repository(args.path)
+            rendered = json.dumps(
+                result, indent=2, ensure_ascii=False
+            )
+            save_or_print(rendered, args.output)
+            return 2 if result.get("error") else 0
 
         elif args.command == "container-scan":
             result = scan_container_repository(args.path)
