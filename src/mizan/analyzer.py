@@ -152,6 +152,7 @@ from pathlib import Path
 from ._version import __version__
 from . import taint as _taint
 from . import authz as _authz
+from .android_manifest import collect_findings as _android_manifest_findings
 from .custom_rules import apply_custom_rules, load_custom_rules
 
 IGNORED_DIRS = {
@@ -197,7 +198,7 @@ EXCLUDE_GLOBS = (
 
 SOURCE_EXTENSIONS = {
     ".py", ".js", ".jsx", ".ts", ".tsx",
-    ".java", ".go", ".rs", ".php", ".rb"
+    ".java", ".go", ".rs", ".php", ".rb", ".xml"
 }
 
 SECRET_PATTERN = re.compile(
@@ -2078,6 +2079,9 @@ def analyze_file(path, root, custom_rules=()):
             if (item.get("rule") in TEST_DOWNGRADED_RULES
                     and item.get("severity") == "high"):
                 item["severity"] = "low"
+
+    if path.name.lower() == "androidmanifest.xml":
+        findings.extend(_android_manifest_findings(content))
 
     if custom_rules:
         findings.extend(apply_custom_rules(
