@@ -333,9 +333,6 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertFalse(result["runtime_reachability_claimed"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_resolves_lexical_self_method_call(self):
         result = self.scan({
             "service.py": (
@@ -445,3 +442,7 @@ if __name__ == "__main__":
             ),
         })
         self.assertFalse(result["call_site_references"])
+
+
+if __name__ == "__main__":
+    unittest.main()
