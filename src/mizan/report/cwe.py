@@ -39,6 +39,7 @@ CWE_DB = {
     "CWE-942": "Permissive Cross-domain Policy with Untrusted Domains",
     "CWE-250": "Execution with Unnecessary Privileges",
     "CWE-494": "Download of Code Without Integrity Check",
+    "CWE-522": "Insufficiently Protected Credentials",
     "CWE-668": "Exposure of Resource to Wrong Sphere",
     "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
     "CWE-926": "Improper Export of Android Application Components",
