@@ -251,6 +251,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the engine is built |
 | [`docs/features.md`](docs/features.md) | full capability reference (عربي) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | honest gap analysis and the P2 plan |
+| [`docs/SECURITY_COVERAGE.md`](docs/SECURITY_COVERAGE.md) | evidence-backed coverage matrix and remaining security gaps |
 | [`docs/AI_COLLABORATION.md`](docs/AI_COLLABORATION.md) | how AI agents contribute to this repo |
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
