@@ -14,7 +14,7 @@ IGNORED_DIRS = {
 }
 COMPOSE_NAMES = {"docker-compose.yml", "docker-compose.yaml", "compose.yml", "compose.yaml"}
 _DOCKERFILE_FROM = re.compile(
-    r"^\\s*FROM\\s+(?:--platform=\\S+\\s+)?(?P<image>[^\\s]+)",
+    r"^\s*FROM\s+(?:--platform=\S+\s+)?(?P<image>[^\s]+)",
     re.IGNORECASE | re.MULTILINE,
 )
 
@@ -43,20 +43,20 @@ def _scan_dockerfile(path, relative, content):
                 relative, "container-floating-image-tag", "medium",
                 f"Docker base image {image!r} uses a floating latest tag; pin a reviewed version or digest.",
             ))
-    if re.search(r"^\\s*USER\\s+(?:root|0(?::0)?)\\s*(?:#.*)?$",
+    if re.search(r"^\s*USER\s+(?:root|0(?::0)?)\s*(?:#.*)?$",
                  content, re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-root-user", "medium",
             "Dockerfile explicitly switches to root; use a dedicated non-root runtime user where possible.",
         ))
-    if re.search(r"^\\s*ADD\\s+https?://", content,
+    if re.search(r"^\s*ADD\s+https?://", content,
                  re.IGNORECASE | re.MULTILINE):
         findings.append(_finding(
             relative, "container-remote-add", "high",
             "Dockerfile downloads a remote URL with ADD; fetch with integrity verification or use a pinned build artifact.",
         ))
     if re.search(
-        r"^\\s*RUN\\b[^\\n]*(?:curl|wget)\\b[^\\n]*\\|\\s*(?:sh|bash)\\b",
+        r"^\s*RUN\b[^\n]*(?:curl|wget)\b[^\n]*\|\s*(?:sh|bash)\b",
         content, re.IGNORECASE | re.MULTILINE,
     ):
         findings.append(_finding(
