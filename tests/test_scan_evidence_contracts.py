@@ -180,6 +180,10 @@ class ScanEvidenceContractTests(unittest.TestCase):
         self.assertEqual(bundle["scan"]["finding_ids"], ["group-12345678"])
         self.assertEqual(len(bundle["findings"]), 1)
         self.assertEqual(bundle["findings"][0]["schema"], "mizan.finding.v1")
+        self.assertEqual(
+            bundle["findings"][0]["evidence_ids"],
+            [bundle["evidence"][0]["evidence_id"]],
+        )
         self.assertEqual(len(bundle["evidence"]), 1)
         self.assertEqual(
             bundle["scan"]["evidence_ids"],
