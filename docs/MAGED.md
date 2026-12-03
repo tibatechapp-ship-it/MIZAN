@@ -209,3 +209,9 @@ top-level class. The target class and method definition line are preserved.
 Inheritance, re-exports, instance-variable type inference, chained attributes,
 and dynamic dispatch remain unresolved. This is static reference evidence and
 does not establish whether the call is valid or executes at runtime.
+
+
+Security Graph labels an exactly resolved imported class method as
+`scope=class-method` and retains its class name; it is not mislabeled as a
+top-level function. This remains a syntactic target reference, not evidence
+of an instantiated receiver or successful runtime dispatch.
