@@ -64,6 +64,53 @@ def is_input_source(node):
     return is_sys_argv(node)
 
 
+def _call_path(node):
+    """Return a conservative dotted call path, ignoring call/subscript wrappers."""
+    if not isinstance(node, ast.Call):
+        return ()
+    parts = []
+    current = node.func
+    while True:
+        if isinstance(current, ast.Attribute):
+            parts.append(current.attr)
+            current = current.value
+        elif isinstance(current, ast.Name):
+            parts.append(current.id)
+            break
+        elif isinstance(current, ast.Call):
+            current = current.func
+        elif isinstance(current, ast.Subscript):
+            current = current.value
+        else:
+            break
+    return tuple(reversed(parts))
+
+
+def is_llm_output_source(node):
+    """Recognize selected LLM response-producing APIs, not generic network calls.
+
+    The returned object is treated as tainted so later attribute/subscript
+    extraction (for example response.choices[0].message.content) propagates.
+    Scope remains Python AST, one file, plain-name fixpoint propagation.
+    """
+    path = _call_path(node)
+    if not path:
+        return False
+    if path[-3:] == ("chat", "completions", "create"):
+        return True
+    if path[-2:] in {("responses", "create"), ("messages", "create")}:
+        return True
+    if path[-1:] == ("generate_content",):
+        return True
+    if len(path) >= 2 and path[0] == "ollama" and path[1] in {"chat", "generate"}:
+        return True
+    if path[0] in {"llm", "chain", "agent", "model"} and path[-1] in {
+        "invoke", "run", "predict", "generate", "complete",
+    }:
+        return True
+    return False
+
+
 def is_request_source(node):
     """True for expressions rooted at ``request`` carrying a data attribute.
 
@@ -197,8 +244,13 @@ def propagate(tree, source_pred):
 
 
 def collect_taints(tree):
-    """Run both source propagations; returns a :class:`TaintSets`."""
+    """Run the measured input/request source propagations."""
     return TaintSets(
         input_names=propagate(tree, is_input_source),
         request_names=propagate(tree, is_request_source),
     )
+
+
+def collect_llm_taints(tree):
+    """Names derived from recognized LLM response-producing calls."""
+    return propagate(tree, is_llm_output_source)
