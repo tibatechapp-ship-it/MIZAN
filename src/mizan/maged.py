@@ -159,6 +159,60 @@ def _correlate_findings(findings: list[dict]) -> dict:
         ),
     }
 
+def _safe_incomplete_details(raw: dict, sources: list[str]) -> dict:
+    """Expose bounded, redacted reasons for incomplete coverage."""
+    details = {}
+    dependencies = raw.get("dependencies")
+    if not isinstance(dependencies, dict):
+        dependencies = {}
+    if "deps-unresolved" in sources:
+        records = dependencies.get("unresolved_dependencies", [])
+        safe_records = []
+        if isinstance(records, list):
+            for record in records[:100]:
+                if not isinstance(record, dict):
+                    continue
+                safe_records.append({
+                    key: (
+                        redact(str(record[key]))
+                        if isinstance(record.get(key), str)
+                        else record[key]
+                    )
+                    for key in (
+                        "name", "constraint", "ecosystem", "source",
+                        "scope", "version_source", "section",
+                    )
+                    if isinstance(record.get(key), (str, int, float))
+                })
+        details["deps-unresolved"] = {
+            "count": len(records) if isinstance(records, list) else 0,
+            "records": safe_records,
+            "truncated": isinstance(records, list) and len(records) > 100,
+        }
+    if "osv" in sources or "osv-offline" in sources:
+        safe_errors = []
+        for key in ("osv_errors", "osv_unchecked"):
+            values = dependencies.get(key, [])
+            if not isinstance(values, list):
+                continue
+            for value in values[:100]:
+                if isinstance(value, dict):
+                    safe_errors.append({
+                        field: (
+                            redact(str(value[field]))
+                            if isinstance(value.get(field), str)
+                            else value[field]
+                        )
+                        for field in (
+                            "name", "version", "ecosystem", "source",
+                            "scope", "version_source", "error",
+                        )
+                        if isinstance(value.get(field), (str, int, float))
+                    })
+        details["osv"] = {"records": safe_errors}
+    return details
+
+
 def run_maged_scan(directory=".", jobs=4) -> dict:
     """Run the complete MIZAN scanner suite and synthesize MAGED evidence.
 
@@ -277,6 +331,9 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "missing_sections": missing_sections,
             "scanners_failed": list(raw.get("scanners_failed") or []),
             "incomplete_sources": incomplete_sources,
+            "incomplete_details": _safe_incomplete_details(
+                raw, incomplete_sources
+            ),
         },
         "summary": {
             "scanner_sections": len(REQUIRED_SECTIONS),
