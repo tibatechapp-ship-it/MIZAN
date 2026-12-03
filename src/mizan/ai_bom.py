@@ -170,10 +170,23 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None,
             file_ref = "mizan:file:" + hashlib.sha256(asset_path.encode("utf-8")).hexdigest()
             file_refs.append(file_ref)
 
+        signed_asset_digests = sum(
+            1 for asset_path in paths if asset_path in expected_hashes
+        )
+        if not signature_verified:
+            content_binding = "operator-manifest-claims-unverified"
+        elif signed_asset_digests == len(paths):
+            content_binding = "all-assets-bound-to-signed-sha256"
+        elif signed_asset_digests:
+            content_binding = "partially-bound-to-signed-sha256"
+        else:
+            content_binding = "signed-paths-only-content-digests-not-signed"
+
         properties = [
             {"name": "mizan:provenance:status",
              "value": "manifest-signature-verified" if signature_verified else "user-supplied-unverified"},
             {"name": "mizan:provenance:signature-status", "value": signature_result["status"]},
+            {"name": "mizan:provenance:asset-content-binding", "value": content_binding},
         ]
         if signature_verified:
             properties.extend([
