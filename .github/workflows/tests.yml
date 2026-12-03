@@ -40,7 +40,7 @@ jobs:
         run: python -m unittest discover -s tests -v
 
   tree-sitter-adapter:
-    name: Optional Tree-sitter JS/TS adapter
+    name: Full suite with optional Tree-sitter JS/TS adapter
     runs-on: ubuntu-latest
 
     steps:
@@ -57,8 +57,8 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -e ".[tree-sitter-analysis]"
 
-      - name: Run dedicated parser-adapter tests
-        run: python -m unittest discover -s tests -p "test_tree_sitter_adapter.py" -v
+      - name: Run complete suite with optional parser installed
+        run: python -m unittest discover -s tests -v
 
   package:
     name: Wheel build & installed-CLI smoke
