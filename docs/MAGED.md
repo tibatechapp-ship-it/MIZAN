@@ -37,7 +37,7 @@ The required sections are analysis, project detection, source scanner,
 Git, CI/CD, containers, infrastructure-as-code, dependencies/OSV,
 change-risk, and documentation intelligence.
 
-The result schema is `mizan.maged.v1` and contains:
+The result schema is `mizan.maged.v1` (published at `docs/schemas/maged.v1.json`, with a report/schema drift test) and contains:
 
 - `coverage`: required sections, missing sections, failed scanners, and
   incomplete sources.
