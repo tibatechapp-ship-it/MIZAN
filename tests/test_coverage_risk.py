@@ -105,7 +105,7 @@ class FindingRiskTests(unittest.TestCase):
         report["analysis"]["findings_count"] = 1
         with tempfile.TemporaryDirectory() as temp:
             (Path(temp) / "src").mkdir()
-            (Path(temp) / "src" / "app.py").write_text("a\\nb\\nc\\n", encoding="utf-8")
+            (Path(temp) / "src" / "app.py").write_text("a" + chr(10) + "b" + chr(10) + "c" + chr(10), encoding="utf-8")
             with patch("mizan.cli.full_scan_repository", return_value=report):
                 result = run_maged_scan(temp)
 
