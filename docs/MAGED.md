@@ -15,6 +15,12 @@ mizan maged . --jobs 6
 mizan maged . --gate critical,high
 ```
 
+The read-only `MIZAN Automated Scan` pull-request workflow also runs MAGED
+with `--gate critical,high` and uploads `maged_report.json` beside the
+existing SAST report artifact. The step uses no repository secrets and runs
+even if the earlier SAST step fails, so the unified report remains available
+for diagnosis.
+
 Exit behavior:
 
 - `0`: complete scan, no blocking findings (with `--gate`) or complete-clean
