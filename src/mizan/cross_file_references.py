@@ -236,6 +236,9 @@ def _build_call_chains(call_references: list[dict]) -> tuple[list[dict], bool]:
                 path_id = hashlib.sha256(
                     ("call-chain|" + identity).encode("utf-8")
                 ).hexdigest()[:20]
+                if path_id not in paths and len(paths) >= MAX_CALL_CHAIN_PATHS:
+                    truncated = True
+                    return
                 paths[path_id] = {
                     "id": path_id,
                     "status": "static-candidate",
@@ -248,9 +251,6 @@ def _build_call_chains(call_references: list[dict]) -> tuple[list[dict], bool]:
                     "depth": len(next_edges),
                     "cycle_detected": is_cycle,
                 }
-                if len(paths) >= MAX_CALL_CHAIN_PATHS:
-                    truncated = True
-                    return
             if not is_cycle:
                 walk(target, (*visited, target), next_edges)
             if truncated:
