@@ -259,3 +259,14 @@ decorators are treated as unknown. A `cls` receiver can target only a known
 class or static method, not an instance method. The descriptor kind is retained
 in call-site evidence and Security Graph. This is syntactic classification,
 not runtime descriptor execution.
+
+## Independent scan and evidence contracts (2026-12-03)
+
+The MAGED report remains backward-compatible as `mizan.maged.v1`. Two reusable component contracts are now published separately:
+
+- `mizan.scan.v1` (`docs/schemas/scan.v1.json`) defines a stable scan-run ID, engine/version, lifecycle state, mode, target revision, required/completed/missing/failed coverage sections, and references to finding/evidence IDs. A `complete-clean` scan is invalid when coverage is partial or any required section is missing/failed. Read-only mode requires `execution_performed=false`.
+- `mizan.evidence.v1` (`docs/schemas/evidence.v1.json`) defines evidence kind, originating engine and rule/version, source section, safe repository-relative locator, bounded observation summary, collection time, validation state/method, limitations, and redaction state/policy. It rejects arbitrary extra fields and absolute/traversal paths.
+
+These schemas are additive contracts. The current MAGED producer has not yet been migrated to emit a top-level scan envelope or standalone evidence objects; its existing `scanner_sources` and allowlisted `occurrences` remain the compatibility representation. Do not infer that every current finding has a complete evidence object or that a scan ID is already generated. The next integration step must add deterministic references without changing the current grouping/fingerprint semantics, then validate emitted reports against both schemas.
+
+Contract tests cover valid samples and negative cases for contradictory clean/incomplete states, read-only execution claims, duplicate IDs, unsafe paths, invalid line ranges, missing provenance fields, and unknown payload fields. A schema contract passing does not prove the underlying evidence is true; it proves only that serialized records conform to the declared shape.
