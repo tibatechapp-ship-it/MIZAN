@@ -1215,6 +1215,38 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     "use parameterized queries."
                 )
 
+        # request-to-SSRF: only qualified outbound HTTP client sinks are
+        # considered, and only when the URL expression is tainted by a
+        # Flask/Django request-data source. Static URLs and arbitrary
+        # object.get() methods are intentionally outside this rule.
+        dotted = self._dotted_name(node.func)
+        ssrf_sinks = {
+            "requests.get", "requests.post", "requests.put",
+            "requests.patch", "requests.delete", "requests.head",
+            "requests.options", "requests.request", "requests.api.request",
+            "httpx.get", "httpx.post", "httpx.put", "httpx.patch",
+            "httpx.delete", "httpx.head", "httpx.options", "httpx.request",
+            "urllib.request.urlopen", "aiohttp.request",
+        }
+        if dotted in ssrf_sinks:
+            if dotted in {
+                "requests.request", "requests.api.request",
+                "httpx.request", "aiohttp.request",
+            }:
+                url_expr = (node.args[1] if len(node.args) > 1
+                            else self._kwarg(node, "url"))
+            else:
+                url_expr = (node.args[0] if node.args
+                            else self._kwarg(node, "url"))
+            if url_expr is not None and _taint.expr_tainted(
+                    url_expr, self.request_tainted, _taint.is_request_source):
+                self.add(
+                    node, "request-to-ssrf", "high",
+                    "Client-controlled request data reaches an outbound HTTP "
+                    "URL — validate and allowlist destinations, and block "
+                    "loopback, private, link-local, and cloud-metadata ranges."
+                )
+
         # v0.14.0-dev PoC — flow 1 (request.* -> SQL): fires ONLY when the
         # query argument is tainted by request data AND the shape is one
         # the structural sql-injection rule does NOT already cover (those
