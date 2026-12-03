@@ -176,3 +176,14 @@ example, `src/mizan/service.py` is indexed as `mizan.service`, and imports
 such as `from mizan.service import run` resolve to that exact file. If the
 same module path exists under multiple recognized roots, resolution remains
 unresolved rather than choosing one.
+
+
+### Caller-to-callee function graph
+
+Resolved call-site records now identify the enclosing caller scope (module or
+function), caller qualified name and definition line, and target top-level
+function definition line. Security Graph represents function callers and
+callees as `function` nodes, retaining each `call-site` node between them
+with directed `contains-call-site` and `calls-function` edges. This is a
+static direct-call graph projection only; it does not imply runtime execution,
+control-flow feasibility, or argument/return-value propagation.
