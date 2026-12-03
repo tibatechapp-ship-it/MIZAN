@@ -220,7 +220,9 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
         definitions = {name: _defined_symbols(t) for name, t in trees.items()}
         aliases: dict[str, tuple[str, str | None]] = {}
 
-        for node in ast.walk(tree):
+        # Only module-scope imports are promoted to module aliases. Function-local
+        # imports need their own scope model and are deliberately not guessed.
+        for node in tree.body:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     target_module = alias.name
