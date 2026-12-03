@@ -1239,3 +1239,11 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Preserve target class identity and method definition line in call-site and Security Graph evidence; call-chain composition uses the qualified class/method identity.
 - Inheritance, instance type inference, re-exports, attribute chains, and dynamic dispatch remain unresolved.
 - Added a focused regression test; no runtime call or method dispatch claim is made.
+
+
+### MAGED — 2026-12-03: conservative imported class-method references
+
+- Resolve one-level calls through an exact imported top-level class alias when the method is directly defined in that class.
+- Preserve class identity and target definition line in the call-site evidence and Security Graph.
+- Keep inheritance, instance receiver inference, re-exports, attribute chains, and dynamic dispatch unresolved.
+- Add regression coverage that graph targets are labelled `class-method`, not `top-level`.
