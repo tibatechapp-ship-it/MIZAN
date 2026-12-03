@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .gate import fingerprint, normalize_severity
+from .dependency_reachability import build_dependency_reachability
 from .report.redact import redact
 
 
@@ -516,6 +517,12 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
 
     severity_counts = Counter(item["severity"] for item in findings)
     flow_paths, flow_paths_truncated = _build_flow_paths(findings, root)
+    dependency_section = raw.get("dependencies")
+    dependency_records = (dependency_section.get("dependencies", [])
+                         if isinstance(dependency_section, dict) else [])
+    dependency_reachability = build_dependency_reachability(
+        dependency_records, root
+    )
     from .security_graph import build_security_graph
     security_graph = build_security_graph(findings, flow_paths)
     state = (
@@ -557,6 +564,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         "flow_paths": flow_paths,
         "flow_paths_truncated": flow_paths_truncated,
         "security_graph": security_graph,
+        "dependency_reachability": dependency_reachability,
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
