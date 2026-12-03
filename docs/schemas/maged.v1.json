@@ -1,0 +1,436 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/maged.v1.json",
+  "title": "MIZAN MAGED report contract",
+  "description": "Stable report shape for the evidence-preserving MIZAN meta-scanner. Correlation clusters are exact-identity review candidates, not causal paths, exploitability claims, or independent corroboration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "version",
+    "repository",
+    "mode",
+    "execution_performed",
+    "execution",
+    "scan_state",
+    "coverage",
+    "summary",
+    "findings",
+    "correlation",
+    "interpretation"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mizan.maged.v1"
+    },
+    "engine": {
+      "const": "MAGED"
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository": {
+      "type": "string"
+    },
+    "mode": {
+      "const": "read-only"
+    },
+    "execution_performed": {
+      "const": false
+    },
+    "execution": {
+      "type": "object"
+    },
+    "scan_state": {
+      "enum": [
+        "complete-clean",
+        "complete-with-findings",
+        "incomplete"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "required_sections",
+        "sections",
+        "missing_sections",
+        "scanners_failed",
+        "incomplete_sources",
+        "incomplete_details"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "required_sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "status",
+              "findings"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "completed",
+                  "incomplete",
+                  "missing"
+                ]
+              },
+              "findings": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "missing_sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scanners_failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "incomplete_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "incomplete_details": {
+          "type": "object"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scanner_sections",
+        "findings_unique",
+        "findings_by_severity"
+      ],
+      "properties": {
+        "scanner_sections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_unique": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_by_severity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "correlation": {
+      "$ref": "#/$defs/correlation"
+    },
+    "interpretation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corroboration_policy",
+        "limitations"
+      ],
+      "properties": {
+        "corroboration_policy": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "ecosystem": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "manifest": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        }
+      }
+    },
+    "occurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "section",
+        "engine",
+        "rule",
+        "severity",
+        "file",
+        "line",
+        "message"
+      ],
+      "properties": {
+        "section": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        },
+        "dependency": {
+          "$ref": "#/$defs/dependency"
+        },
+        "vulnerability_id": {
+          "type": "string"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "fingerprint",
+        "rule",
+        "severity",
+        "file",
+        "line",
+        "message",
+        "scanner_sources",
+        "occurrences"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        },
+        "scanner_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/occurrence"
+          }
+        }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "finding_ids",
+        "basis",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "same-file",
+            "same-dependency",
+            "same-vulnerability"
+          ]
+        },
+        "status": {
+          "const": "candidate"
+        },
+        "finding_ids": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "object",
+          "oneOf": [
+            {
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "required": [
+                "ecosystem",
+                "name"
+              ],
+              "properties": {
+                "ecosystem": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "required": [
+                "vulnerability_id"
+              ],
+              "properties": {
+                "vulnerability_id": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "clusters",
+        "clusters_emitted",
+        "cluster_limit",
+        "truncated",
+        "attack_paths_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "clusters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cluster"
+          }
+        },
+        "clusters_emitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cluster_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "attack_paths_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
