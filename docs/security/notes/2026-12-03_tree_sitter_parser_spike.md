@@ -66,6 +66,24 @@ License. SHA-256 of the installed license files:
 - tree-sitter-javascript: `2e0110e07abef7c2548b26ec9d6969775617ca539a0dc8dbeeb14d6452c711d1`
 - tree-sitter-typescript: `49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559`
 
+## Frozen external corpus added to CI
+
+The PR-only external-corpus job fetches these repositories at immutable commit
+SHAs (not moving branches or tags), checks out each exact SHA, and runs the same
+pinned parser harness with a 10,000-file cap:
+
+| Repository | Pinned commit |
+|---|---|
+| expressjs/express | `43fca52d28a422c8be48fd489cbd4f2d6152bab6` |
+| honojs/hono | `717dc17cb80bff270ddc557614fe3c3e1b916a1f` |
+| vitest-dev/vitest | `fe3a7b275625b7eac1916274726d0a8f3ca98095` |
+
+The job prints the complete JSON report for each repository into its workflow
+log. It measures syntax parser compatibility and cost only. It does not label
+parse-error ratios as precision/recall, because no independently adjudicated
+ground-truth syntax corpus or security-rule labels are supplied. A truncated
+report is explicitly marked partial by the harness.
+
 ## Interpretation and decision
 
 This validates that the pinned parser/grammar set installs and parses the small
