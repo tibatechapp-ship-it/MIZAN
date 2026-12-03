@@ -135,6 +135,65 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
         self.assertEqual(result.symbols, ())
         self.assertEqual(result.references, ())
 
+    def test_temporal_call_before_reassignment_keeps_original_binding(self):
+        from mizan.call_graph import analyze_python_call_graph
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "target()\n"
+            "target = 1\n"
+            "target()\n"
+        )
+        calls = [edge for edge in result.calls if edge.callee_name == "target"]
+        self.assertEqual(calls[0].resolution, "direct")
+        self.assertIsNotNone(calls[0].callee_symbol_id)
+        self.assertEqual(calls[1].resolution, "ambiguous-rebound")
+        self.assertIsNone(calls[1].callee_symbol_id)
+
+    def test_temporal_call_after_redefinition_is_not_linked_to_old_definition(self):
+        from mizan.call_graph import analyze_python_call_graph
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "target()\n"
+            "def target():\n    return 2\n"
+            "target()\n"
+        )
+        calls = [edge for edge in result.calls if edge.callee_name == "target"]
+        self.assertEqual(calls[0].resolution, "direct")
+        self.assertEqual(calls[1].resolution, "ambiguous-rebound")
+        self.assertIsNone(calls[1].callee_symbol_id)
+
+    def test_conditional_reassignment_is_uncertain_after_branch(self):
+        from mizan.call_graph import analyze_python_call_graph
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "if flag:\n    target = 1\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_loop_reassignment_is_uncertain_after_loop(self):
+        from mizan.call_graph import analyze_python_call_graph
+        result = analyze_python_call_graph(
+            "def target():\n    pass\n"
+            "for item in items:\n    target = item\n"
+            "target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_reference_before_later_definition_is_not_forward_linked(self):
+        from mizan.call_graph import analyze_python_call_graph
+        result = analyze_python_call_graph(
+            "target()\n"
+            "def target():\n    pass\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "unresolved")
+        self.assertIsNone(edge.callee_symbol_id)
+
 
 if __name__ == "__main__":
     unittest.main()

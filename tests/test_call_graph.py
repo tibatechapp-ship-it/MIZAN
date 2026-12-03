@@ -145,6 +145,18 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertEqual(result.calls, ())
         self.assertEqual(result.inheritance, ())
 
+    def test_inheritance_before_reassignment_keeps_original_binding(self):
+        result = analyze_python_call_graph(
+            "class Base:\n    pass\n"
+            "class First(Base):\n    pass\n"
+            "Base = object\n"
+            "class Later(Base):\n    pass\n"
+        )
+        edges = [edge for edge in result.inheritance if edge.base_name == "Base"]
+        self.assertEqual(edges[0].resolution, "direct")
+        self.assertEqual(edges[1].resolution, "ambiguous-rebound")
+        self.assertIsNone(edges[1].base_symbol_id)
+
 
 if __name__ == "__main__":
     unittest.main()

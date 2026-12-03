@@ -86,6 +86,7 @@ class _SymbolCollector(ast.NodeVisitor):
         self.symbol_order: list[tuple[str, str]] = []
         self.references: list[tuple[str, str, SourceSpan]] = []
         self.diagnostics: list[ParseDiagnostic] = []
+        self.control_depth = 0
 
     @property
     def scope_id(self) -> str:
@@ -118,10 +119,14 @@ class _SymbolCollector(ast.NodeVisitor):
                 "kind": kind,
                 "binding_kinds": {kind},
                 "declarations": [span],
+                "declaration_events": [(span, kind, self.control_depth > 0)],
             }
             self.symbol_order.append((target_scope, name))
         else:
             existing["declarations"].append(span)
+            existing.setdefault("declaration_events", []).append(
+                (span, kind, self.control_depth > 0)
+            )
             existing.setdefault("binding_kinds", {existing["kind"]}).add(kind)
             binding_kinds = existing["binding_kinds"]
             callable_kinds = {"function", "class"}
@@ -147,6 +152,50 @@ class _SymbolCollector(ast.NodeVisitor):
                     return parent_id
                 parent_id = parent["parent_id"]
         return self.scope_id
+
+    def _visit_control_body(self, body) -> None:
+        self.control_depth += 1
+        try:
+            for statement in body:
+                self.visit(statement)
+        finally:
+            self.control_depth -= 1
+
+    def visit_If(self, node: ast.If) -> None:
+        self.visit(node.test)
+        self._visit_control_body(node.body)
+        self._visit_control_body(node.orelse)
+
+    def visit_For(self, node: ast.For) -> None:
+        self.visit(node.iter)
+        self.control_depth += 1
+        try:
+            self.visit(node.target)
+            for statement in node.body:
+                self.visit(statement)
+            for statement in node.orelse:
+                self.visit(statement)
+        finally:
+            self.control_depth -= 1
+
+    visit_AsyncFor = visit_For
+
+    def visit_While(self, node: ast.While) -> None:
+        self.visit(node.test)
+        self._visit_control_body(node.body)
+        self._visit_control_body(node.orelse)
+
+    def visit_Try(self, node: ast.Try) -> None:
+        self._visit_control_body(node.body)
+        for handler in node.handlers:
+            self._visit_control_body([handler])
+        self._visit_control_body(node.orelse)
+        self._visit_control_body(node.finalbody)
+
+    def visit_Match(self, node: ast.Match) -> None:
+        self.visit(node.subject)
+        for case in node.cases:
+            self._visit_control_body(case.body)
 
     def _enter_scope(self, scope_id: str, body) -> None:
         self.scope_stack.append(scope_id)
@@ -332,18 +381,39 @@ class _SymbolCollector(ast.NodeVisitor):
             self._add_symbol(node.name, "variable", node)
 
     @staticmethod
+    def _position(span: SourceSpan) -> tuple[int, int]:
+        return span.start_line, span.start_column
+
     def _resolved_binding(
-        symbol: dict, resolution: str
+        self, symbol: dict, resolution: str, reference_span: SourceSpan
     ) -> tuple[str, str | None]:
-        if symbol["kind"] == "ambiguous":
-            return "ambiguous-rebound", symbol["symbol_id"]
+        position = self._position(reference_span)
+        preceding = [
+            event for event in symbol.get("declaration_events", ())
+            if self._position(event[0]) < position
+        ]
+        if not preceding:
+            return "unresolved", None
+        latest = max(preceding, key=lambda event: self._position(event[0]))
+        _, latest_kind, conditional = latest
+        if conditional or symbol["kind"] == "ambiguous":
+            return "ambiguous-rebound", None
+        callable_events = [e for e in preceding if e[1] in {"function", "class"}]
+        if latest_kind in {"function", "class"} and len(callable_events) > 1:
+            return "ambiguous-rebound", None
+        if latest_kind not in {"function", "class", "import"} and any(
+            e[1] in {"function", "class", "import"} for e in preceding
+        ):
+            return "ambiguous-rebound", None
         return resolution, symbol["symbol_id"]
 
-    def _resolve(self, name: str, scope_id: str) -> tuple[str, str | None]:
+    def _resolve(
+        self, name: str, scope_id: str, reference_span: SourceSpan
+    ) -> tuple[str, str | None]:
         current = self.scopes[scope_id]
         if name in current["globals"]:
             symbol = self.scopes["s000000"]["symbols"].get(name)
-            return self._resolved_binding(symbol, "module") if symbol else ("unresolved", None)
+            return self._resolved_binding(symbol, "module", reference_span) if symbol else ("unresolved", None)
         if name in current["nonlocals"]:
             parent_id = current["parent_id"]
             while parent_id is not None:
@@ -351,7 +421,7 @@ class _SymbolCollector(ast.NodeVisitor):
                 if parent["kind"] in {"function", "lambda"}:
                     symbol = parent["symbols"].get(name)
                     if symbol:
-                        return self._resolved_binding(symbol, "enclosing")
+                        return self._resolved_binding(symbol, "enclosing", reference_span)
                 parent_id = parent["parent_id"]
             return "unresolved", None
 
@@ -363,10 +433,10 @@ class _SymbolCollector(ast.NodeVisitor):
                 symbol = scope["symbols"].get(name)
                 if symbol:
                     if cursor == scope_id:
-                        return self._resolved_binding(symbol, "local")
+                        return self._resolved_binding(symbol, "local", reference_span)
                     if scope["kind"] == "module":
-                        return self._resolved_binding(symbol, "module")
-                    return self._resolved_binding(symbol, "enclosing")
+                        return self._resolved_binding(symbol, "module", reference_span)
+                    return self._resolved_binding(symbol, "enclosing", reference_span)
             cursor = scope["parent_id"]
             first = False
 
@@ -397,7 +467,7 @@ class _SymbolCollector(ast.NodeVisitor):
 
         references: list[NameReference] = []
         for name, scope_id, span in self.references:
-            resolution, symbol_id = self._resolve(name, scope_id)
+            resolution, symbol_id = self._resolve(name, scope_id, span)
             references.append(NameReference(
                 reference_id=f"ref{len(references):06d}",
                 name=name,
