@@ -1,6 +1,7 @@
 """MIZAN Security command-line interface."""
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
@@ -1054,10 +1055,19 @@ def main(argv=None):
                 run_maged_scan,
                 validate_scan_evidence_contracts,
             )
+            started_at = datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            ).replace("+00:00", "Z")
             result = run_maged_scan(args.path, jobs=args.jobs)
             if args.contracts_output:
+                if args.output and Path(args.output).resolve() == Path(
+                    args.contracts_output
+                ).resolve():
+                    parser.error("--output and --contracts-output must be different files")
                 bundle = build_scan_evidence_contracts(
-                    result, target=str(Path(args.path).expanduser())
+                    result,
+                    target=str(Path(args.path).expanduser()),
+                    started_at=started_at,
                 )
                 validate_scan_evidence_contracts(bundle)
                 bundle_text = json.dumps(
