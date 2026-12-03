@@ -242,3 +242,20 @@ projected into Security Graph with caller class/method, receiver kind, and
 inheritance depth. These records remain static syntax evidence: they do not
 prove an object was instantiated, a method was dispatched, or a call executed
 at runtime.
+
+
+### Qualified bases and method descriptor semantics
+
+A single base may also be resolved through an exact module import alias
+(`import base as models`, then `class Child(models.Base)`). The module alias
+must not be rebound, the target module must be indexed locally, and the named
+base class must be defined there. No dotted attribute evaluation, re-export
+guessing, or external resolution is attempted.
+
+Method descriptor classification is conservative: undecorated methods are
+treated as instance methods; only exact built-in `@classmethod` and
+`@staticmethod` decorator spellings receive those descriptor labels. Other
+decorators are treated as unknown. A `cls` receiver can target only a known
+class or static method, not an instance method. The descriptor kind is retained
+in call-site evidence and Security Graph. This is syntactic classification,
+not runtime descriptor execution.
