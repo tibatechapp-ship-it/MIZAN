@@ -606,8 +606,8 @@ dependency/vulnerability/static-flow/source-location/sink-location،
 
 - [x] Resolve direct methods declared on an exactly imported top-level class
   alias; preserve class/method identity and method definition line.
-- [ ] Resolve instance-variable and inherited method calls only after
-  type-origin and override ambiguity can be represented without guessing.
+- [ ] Resolve instance-variable receivers only after type-origin and override
+  ambiguity can be represented without guessing.
 
 
 ### 2026-12-03 — conservative Python inheritance and descriptor expansion
