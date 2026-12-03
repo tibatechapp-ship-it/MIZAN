@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/evidence.v1.json",
   "title": "MIZAN evidence record",
-  "description": "A bounded, provenance-bearing observation supporting or qualifying a finding. Evidence records observations, not exploitability or causality.",
+  "description": "A bounded, provenance-bearing observation linked to one finding candidate. Evidence records observations, not exploitability or causality.",
   "type": "object",
   "additionalProperties": false,
   "required": [
