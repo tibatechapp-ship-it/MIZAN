@@ -193,5 +193,41 @@ class FindingRiskTests(unittest.TestCase):
         jsonschema.validate(result, schema)
 
 
+    def test_source_read_error_forces_incomplete_and_partial_file_coverage(self):
+        report = {
+            "version": "test-version",
+            "execution": {},
+            "scanners_failed": [],
+        }
+        for name in REQUIRED_SECTIONS:
+            report[name] = {
+                "engine": f"engine-{name}",
+                "findings_count": 0,
+                "findings": [],
+                "mode": "read-only",
+                "execution_performed": False,
+            }
+        report["analysis"]["findings"] = [{
+            "rule": "file-read-error",
+            "severity": "warning",
+            "file": "src/unreadable.py",
+            "line": 0,
+            "message": "Unable to read source file.",
+        }]
+        report["analysis"]["findings_count"] = 1
+        report["analysis"]["source_inventory"] = {
+            "eligible_files": 1,
+            "analyzed_files": 0,
+            "languages": {"python": {"eligible_files": 1, "analyzed_files": 0}},
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertIn("source-read-errors", result["coverage"]["incomplete_sources"])
+        self.assertEqual(result["coverage"]["metrics"]["files"]["status"], "partial")
+
+
 if __name__ == "__main__":
     unittest.main()
