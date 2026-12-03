@@ -449,7 +449,14 @@ class TestActionScanStep(_ActionHarness):
         # stub that writes a valid SARIF with 3 results
         workdir_holder = {}
         sarif = {"version": "2.1.0",
-                 "runs": [{"results": [{}, {}, {}], "tool": {}}]}
+                 "runs": [{
+                     "properties": {
+                         "scan_state": "completed",
+                         "incomplete_sources": [],
+                     },
+                     "results": [{}, {}, {}],
+                     "tool": {},
+                 }]}
         stub = (
             "#!/usr/bin/env bash\n"
             "printf '%s\\0' \"$@\" > \"$MIZAN_STUB_ARGS\"\n"

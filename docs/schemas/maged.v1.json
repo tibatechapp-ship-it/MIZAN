@@ -1,0 +1,1824 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/maged.v1.json",
+  "title": "MIZAN MAGED report contract",
+  "description": "Stable report shape for the evidence-preserving MIZAN meta-scanner. Correlation clusters are exact-identity review candidates, not causal paths, exploitability claims, or independent corroboration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "engine",
+    "version",
+    "repository",
+    "mode",
+    "execution_performed",
+    "execution",
+    "scan_state",
+    "coverage",
+    "summary",
+    "findings",
+    "correlation",
+    "interpretation",
+    "conflicts",
+    "flow_paths",
+    "flow_paths_truncated",
+    "security_graph",
+    "dependency_reachability",
+    "cross_file_references"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mizan.maged.v1"
+    },
+    "engine": {
+      "const": "MAGED"
+    },
+    "version": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "repository": {
+      "type": "string"
+    },
+    "mode": {
+      "const": "read-only"
+    },
+    "execution_performed": {
+      "const": false
+    },
+    "execution": {
+      "type": "object"
+    },
+    "scan_state": {
+      "enum": [
+        "complete-clean",
+        "complete-with-findings",
+        "incomplete"
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "complete",
+        "required_sections",
+        "sections",
+        "missing_sections",
+        "scanners_failed",
+        "incomplete_sources",
+        "incomplete_details",
+        "metrics"
+      ],
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "required_sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "status",
+              "findings"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "engine": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "completed",
+                  "incomplete",
+                  "missing"
+                ]
+              },
+              "findings": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
+        "missing_sections": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scanners_failed": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "incomplete_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "incomplete_details": {
+          "type": "object"
+        },
+        "metrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "scanner_sections",
+            "files",
+            "languages",
+            "rules"
+          ],
+          "properties": {
+            "scanner_sections": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "scanner-sections"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "files": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "files"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "languages": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "languages"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            },
+            "rules": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "status",
+                "numerator",
+                "denominator",
+                "unit",
+                "reason"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "complete",
+                    "partial",
+                    "unknown",
+                    "not_applicable"
+                  ]
+                },
+                "numerator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "denominator": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "unit": {
+                  "const": "rules"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "scanner_sections",
+        "findings_unique",
+        "findings_by_severity",
+        "security_graph_nodes",
+        "security_graph_edges",
+        "cross_file_module_imports",
+        "cross_file_symbol_references",
+        "cross_file_call_sites",
+        "cross_file_call_chains",
+        "risk_assessments_not_assessed"
+      ],
+      "properties": {
+        "scanner_sections": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_unique": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "findings_by_severity": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "severity_conflicts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "static_flow_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "security_graph_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "security_graph_edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_module_imports": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_symbol_references": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_call_sites": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cross_file_call_chains": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "risk_assessments_not_assessed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "correlation": {
+      "$ref": "#/$defs/correlation"
+    },
+    "interpretation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corroboration_policy",
+        "limitations"
+      ],
+      "properties": {
+        "corroboration_policy": {
+          "type": "string"
+        },
+        "limitations": {
+          "type": "string"
+        }
+      }
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/severityConflict"
+      }
+    },
+    "flow_paths": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/flowPath"
+      }
+    },
+    "flow_paths_truncated": {
+      "type": "boolean"
+    },
+    "dependency_reachability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "state",
+        "items",
+        "counts",
+        "source_files_considered",
+        "source_file_limit",
+        "source_files_truncated",
+        "reference_checks",
+        "reference_check_limit",
+        "reference_checks_truncated",
+        "dependency_limit",
+        "truncated",
+        "runtime_reachability_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "mizan.dependency-reachability.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "ecosystem",
+              "declaration",
+              "manifest_sources",
+              "lock_status",
+              "lock_sources",
+              "versions",
+              "import_status",
+              "matched_source_files",
+              "matched_source_files_count",
+              "matched_source_files_truncated",
+              "dynamic_import_status",
+              "matched_dynamic_source_files",
+              "matched_dynamic_source_files_count",
+              "matched_dynamic_source_files_truncated",
+              "inventory_records"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "ecosystem": {
+                "type": "string"
+              },
+              "declaration": {
+                "enum": [
+                  "declared",
+                  "inventory-only"
+                ]
+              },
+              "manifest_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "lock_status": {
+                "enum": [
+                  "locked",
+                  "not-confirmed-locked"
+                ]
+              },
+              "lock_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "import_status": {
+                "enum": [
+                  "import-referenced",
+                  "not-import-referenced",
+                  "not-evaluable"
+                ]
+              },
+              "matched_source_files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              "matched_source_files_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "matched_source_files_truncated": {
+                "type": "boolean"
+              },
+              "dynamic_import_status": {
+                "enum": [
+                  "literal-dynamic-import-referenced",
+                  "not-observed",
+                  "not-evaluable"
+                ]
+              },
+              "matched_dynamic_source_files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              "matched_dynamic_source_files_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "matched_dynamic_source_files_truncated": {
+                "type": "boolean"
+              },
+              "inventory_records": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        },
+        "counts": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "dependencies",
+            "declared",
+            "locked",
+            "import_referenced",
+            "not_import_referenced",
+            "not_evaluable",
+            "dynamic_import_referenced"
+          ],
+          "properties": {
+            "dependencies": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "declared": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "locked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_evaluable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dynamic_import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        },
+        "source_files_considered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_file_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_files_truncated": {
+          "type": "boolean"
+        },
+        "reference_checks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reference_check_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reference_checks_truncated": {
+          "type": "boolean"
+        },
+        "dependency_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "runtime_reachability_claimed": {
+          "const": false
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
+    },
+    "security_graph": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "state",
+        "nodes",
+        "edges",
+        "node_count",
+        "edge_count",
+        "node_limit",
+        "edge_limit",
+        "truncated",
+        "causal_edges_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "mizan.security-graph.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphNode"
+          }
+        },
+        "edges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/graphEdge"
+          }
+        },
+        "node_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edge_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "node_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "edge_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "causal_edges_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
+    },
+    "cross_file_references": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "state",
+        "modules_indexed",
+        "source_files_considered",
+        "file_limit",
+        "ast_nodes",
+        "ast_node_limit",
+        "references_limit",
+        "module_imports",
+        "symbol_references",
+        "call_site_references",
+        "unresolved_references",
+        "parse_errors",
+        "truncated",
+        "runtime_reachability_claimed",
+        "causal_edges_claimed",
+        "interpretation",
+        "source_bytes",
+        "file_byte_limit",
+        "total_source_byte_limit",
+        "skipped_large_files",
+        "file_truncated",
+        "ast_truncated",
+        "references_truncated",
+        "call_chains",
+        "call_chain_depth_limit",
+        "call_chain_path_limit",
+        "call_chain_expansion_limit",
+        "call_chains_truncated"
+      ],
+      "properties": {
+        "schema": {
+          "const": "mizan.cross-file-references.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "modules_indexed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_files_considered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ast_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ast_node_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "references_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "module_imports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/moduleReference"
+          }
+        },
+        "symbol_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/symbolReference"
+          }
+        },
+        "call_site_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/callReference"
+          }
+        },
+        "unresolved_references": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "parse_errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "runtime_reachability_claimed": {
+          "const": false
+        },
+        "causal_edges_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        },
+        "source_bytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file_byte_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "total_source_byte_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "skipped_large_files": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100
+        },
+        "file_truncated": {
+          "type": "boolean"
+        },
+        "ast_truncated": {
+          "type": "boolean"
+        },
+        "references_truncated": {
+          "type": "boolean"
+        },
+        "call_chains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/callChain"
+          }
+        },
+        "call_chain_depth_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chain_path_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chain_expansion_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chains_truncated": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "version": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "ecosystem": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        },
+        "manifest": {
+          "type": [
+            "string",
+            "integer",
+            "number"
+          ]
+        }
+      }
+    },
+    "occurrence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "section",
+        "engine",
+        "rule",
+        "severity",
+        "file",
+        "line",
+        "message"
+      ],
+      "properties": {
+        "section": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        },
+        "dependency": {
+          "$ref": "#/$defs/dependency"
+        },
+        "vulnerability_id": {
+          "type": "string"
+        },
+        "flow_evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "source_family",
+            "source_lines",
+            "sink_kind",
+            "sink_line",
+            "analysis_scope"
+          ],
+          "properties": {
+            "source_family": {
+              "enum": [
+                "input",
+                "request"
+              ]
+            },
+            "source_lines": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "sink_kind": {
+              "enum": [
+                "sql-execute",
+                "subprocess",
+                "outbound-http",
+                "file-open"
+              ]
+            },
+            "sink_line": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "analysis_scope": {
+              "const": "single-file-static"
+            }
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "fingerprint",
+        "rule",
+        "severity",
+        "file",
+        "line",
+        "message",
+        "scanner_sources",
+        "occurrences"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule": {
+          "type": "string"
+        },
+        "severity": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "message": {
+          "type": "string"
+        },
+        "scanner_sources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "occurrences": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/occurrence"
+          }
+        },
+        "risk_assessment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "model_version",
+            "assessment_state",
+            "dimensions",
+            "priority",
+            "missing_dimensions",
+            "score",
+            "limitations"
+          ],
+          "properties": {
+            "model_version": {
+              "const": "mizan.risk.v1"
+            },
+            "assessment_state": {
+              "const": "not_assessed"
+            },
+            "dimensions": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "severity",
+                "confidence",
+                "reachability",
+                "impact"
+              ],
+              "properties": {
+                "severity": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "const": "reported-by-scanner"
+                    }
+                  }
+                },
+                "confidence": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "state": {
+                      "const": "unknown"
+                    }
+                  }
+                },
+                "reachability": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "static-candidate",
+                        null
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "static-only",
+                        "unknown"
+                      ]
+                    }
+                  }
+                },
+                "impact": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "state"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "null"
+                    },
+                    "state": {
+                      "const": "unknown"
+                    }
+                  }
+                }
+              }
+            },
+            "priority": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "value",
+                "state"
+              ],
+              "properties": {
+                "value": {
+                  "const": "not_assessed"
+                },
+                "state": {
+                  "const": "not_assessed"
+                }
+              }
+            },
+            "missing_dimensions": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "confidence",
+                  "reachability",
+                  "impact",
+                  "priority"
+                ]
+              }
+            },
+            "score": {
+              "type": "null"
+            },
+            "limitations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "finding_ids",
+        "basis",
+        "evidence"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "same-file",
+            "same-dependency",
+            "same-vulnerability"
+          ]
+        },
+        "status": {
+          "const": "candidate"
+        },
+        "finding_ids": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "basis": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "object",
+          "oneOf": [
+            {
+              "required": [
+                "file"
+              ],
+              "properties": {
+                "file": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "required": [
+                "ecosystem",
+                "name"
+              ],
+              "properties": {
+                "ecosystem": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            {
+              "required": [
+                "vulnerability_id"
+              ],
+              "properties": {
+                "vulnerability_id": {
+                  "type": "string"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "correlation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "clusters",
+        "clusters_emitted",
+        "cluster_limit",
+        "truncated",
+        "attack_paths_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "clusters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cluster"
+          }
+        },
+        "clusters_emitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cluster_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "attack_paths_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
+    },
+    "severityConflict": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "status",
+        "fingerprint",
+        "reported_severities",
+        "reports",
+        "automatic_resolution"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "severity-disagreement"
+        },
+        "status": {
+          "const": "review-required"
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reported_severities": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        },
+        "reports": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "finding_id",
+              "severity",
+              "scanner_sources"
+            ],
+            "properties": {
+              "finding_id": {
+                "type": "string"
+              },
+              "severity": {
+                "type": "string"
+              },
+              "scanner_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "automatic_resolution": {
+          "const": false
+        }
+      }
+    },
+    "flowPath": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "finding_id",
+        "file",
+        "source_family",
+        "source_lines",
+        "sink_kind",
+        "sink_line",
+        "analysis_scope",
+        "runtime_exploitability_claimed"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "const": "static-candidate"
+        },
+        "finding_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source_family": {
+          "enum": [
+            "input",
+            "request"
+          ]
+        },
+        "source_lines": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "sink_kind": {
+          "enum": [
+            "sql-execute",
+            "subprocess",
+            "outbound-http",
+            "file-open"
+          ]
+        },
+        "sink_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "analysis_scope": {
+          "const": "single-file-static"
+        },
+        "runtime_exploitability_claimed": {
+          "const": false
+        }
+      }
+    },
+    "graphNode": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "id",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "finding",
+            "file",
+            "dependency",
+            "vulnerability",
+            "static-flow",
+            "source-location",
+            "sink-location",
+            "module",
+            "symbol",
+            "call-site",
+            "function"
+          ]
+        }
+      }
+    },
+    "graphEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "target",
+        "kind"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "located-in",
+            "references-dependency",
+            "references-vulnerability",
+            "has-static-flow",
+            "has-source-location",
+            "has-sink-location",
+            "imports-module",
+            "references-symbol",
+            "calls-symbol",
+            "contains-call-site",
+            "calls-function"
+          ]
+        }
+      }
+    },
+    "moduleReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "line",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "module-import-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
+        }
+      }
+    },
+    "symbolReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "symbol",
+        "alias",
+        "line",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "symbol-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
+        }
+      }
+    },
+    "callReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "symbol",
+        "line",
+        "status",
+        "column",
+        "call_form",
+        "resolution_kind",
+        "caller_scope",
+        "caller_function",
+        "caller_definition_line",
+        "target_definition_line"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "call-site-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "call_form": {
+          "enum": [
+            "direct-imported-symbol",
+            "module-qualified-symbol",
+            "imported-class-method",
+            "self-method",
+            "cls-method"
+          ]
+        },
+        "resolution_kind": {
+          "enum": [
+            "imported-symbol",
+            "module-qualified-symbol",
+            "imported-class-method",
+            "lexical-receiver-method",
+            "inherited-method"
+          ]
+        },
+        "caller_scope": {
+          "enum": [
+            "module",
+            "function"
+          ]
+        },
+        "caller_function": {
+          "type": "string"
+        },
+        "caller_definition_line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "target_definition_line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "target_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caller_class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "caller_method": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "receiver_kind": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "inheritance_depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "target_method_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "instance",
+            "class",
+            "static",
+            "unknown",
+            null
+          ]
+        }
+      }
+    },
+    "callChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "functions",
+        "call_site_ids",
+        "call_lines",
+        "depth",
+        "cycle_detected"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "const": "static-candidate"
+        },
+        "functions": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/callChainFunction"
+          }
+        },
+        "call_site_ids": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "call_lines": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 8
+        },
+        "cycle_detected": {
+          "type": "boolean"
+        }
+      }
+    },
+    "callChainFunction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "module",
+        "symbol",
+        "definition_line"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "definition_line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  }
+}

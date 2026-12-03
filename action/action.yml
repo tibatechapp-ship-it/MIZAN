@@ -16,7 +16,7 @@ inputs:
     required: false
     default: 'false'
   create-pr:
-    description: 'Create a PR with the fixes (implies auto-fix: true)'
+    description: 'Create a PR with the fixes; create-pr: true always implies auto-fix: true, even when auto-fix is false'
     required: false
     default: 'false'
   fail-on-findings:
@@ -90,24 +90,23 @@ runs:
         RC=$?
         set -e
         # Exit-code contract (mizan scan / vuln-scan):
-        #   0 = scan completed, no findings
-        #   1 = scan completed, findings present
-        #   >= 2 = scan FAILURE (bad path, OSV outage, ...)
+        #   0 = complete, no findings
+        #   1 = complete, findings present
+        #   >= 2 = incomplete (even with findings) or run failure
         # RW-205: a scan failure or a missing/invalid report must NEVER be
         # reported as "0 vulnerabilities" — fail loudly instead.
         if [ "$RC" -ge 2 ]; then
-          echo "::error::MIZAN vuln-scan FAILED (exit $RC). This is a scan failure, not 'no vulnerabilities'."
+          echo "::error::MIZAN vuln-scan scan failure or incomplete verification (exit $RC). It is not a verified result."
           exit 1
         fi
         if [ ! -f "$SARIF_PATH" ]; then
           echo "::error::MIZAN exited $RC but produced no SARIF report. Failing rather than reporting 0 findings."
           exit 1
         fi
-        if ! python -c "import json,sys; d=json.load(open(sys.argv[1])); runs=d.get('runs'); assert isinstance(runs,list) and len(runs)>=1 and isinstance(runs[0].get('results'),list)" "$SARIF_PATH"; then
-          echo "::error::SARIF report is malformed — refusing to treat it as a clean scan."
+        if ! COUNT=$(python -m mizan.report_contract sarif "$SARIF_PATH"); then
+          echo "::error::SARIF report is malformed or incomplete — refusing to run fixes on partial coverage."
           exit 1
         fi
-        COUNT=$(python -c "import json,sys; print(len(json.load(open(sys.argv[1]))['runs'][0]['results']))" "$SARIF_PATH")
         echo "findings-count=$COUNT" >> "$GITHUB_OUTPUT"
         echo "sarif-file=$SARIF_PATH" >> "$GITHUB_OUTPUT"
         echo "::notice::MIZAN scan completed (exit $RC): $COUNT vulnerabilities"
@@ -124,14 +123,27 @@ runs:
     # fix-status output; fail-on-fix-error decides whether it also breaks
     # the workflow. No default path reports success without saying what
     # actually happened.
+    #
+    # Review 3ad1cd4 #5 (2026-12-03): create-pr:true now REALLY implies
+    # auto-fix (the description always claimed it; the gate never honored
+    # it), and a DIRTY workspace is rejected BEFORE the fix runs — the
+    # user's uncommitted changes are never swept into a fix commit and
+    # never deleted; the operator re-runs on a clean tree.
     - name: Apply fixes (local only)
       id: fix
-      if: inputs.auto-fix == 'true' && steps.scan.outputs.findings-count != '0'
+      if: (inputs.auto-fix == 'true' || inputs.create-pr == 'true') && steps.scan.outputs.findings-count != '0'
       shell: bash
       env:
         FIX_PATH: ${{ inputs.path }}
         FAIL_ON_FIX_ERROR: ${{ inputs.fail-on-fix-error }}
       run: |
+        if [ -n "$(git status --porcelain)" ]; then
+          echo "fix-status=failed" >> "$GITHUB_OUTPUT"
+          echo "::error::Workspace is not clean — refusing to auto-fix. Uncommitted changes would be swept into the fix commit; commit or stash them and re-run. Nothing was modified or deleted."
+          git status --short | head -20
+          [ "$FAIL_ON_FIX_ERROR" = "true" ] && exit 1
+          exit 0
+        fi
         echo "::group::MIZAN fix --apply"
         set +e
         mizan fix "$FIX_PATH" --apply
@@ -157,9 +169,21 @@ runs:
     # | no-changes, failures emit ::error, and fail-on-pr-error decides
     # whether the workflow also fails. Downstream steps can gate on
     # pr-status instead of guessing.
+    #
+    # Review 3ad1cd4 #5 (2026-12-03): three controls added —
+    # 1. A PR requires fix-status == 'applied' (a failed or partial fix
+    #    never produces a PR).
+    # 2. The scan is RE-RUN after the fix, BEFORE the commit: incomplete
+    #    exit codes AND malformed/partial JSON reports block the PR; the
+    #    validator checks scan_state and incomplete_sources, not just count.
+    #    Remaining findings are stated in the PR body instead of hidden.
+    # 3. git add -A is replaced by adding exactly the fix-produced set
+    #    (tracked diff + untracked files), SARIF excluded — with the
+    #    clean-workspace precondition in the fix step, nothing unrelated
+    #    can enter the commit.
     - name: Create Pull Request with fixes
       id: pr
-      if: inputs.create-pr == 'true' && steps.scan.outputs.findings-count != '0'
+      if: inputs.create-pr == 'true' && steps.scan.outputs.findings-count != '0' && steps.fix.outputs.fix-status == 'applied'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
@@ -167,6 +191,7 @@ runs:
         FAIL_ON_PR_ERROR: ${{ inputs.fail-on-pr-error }}
         EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
         REPO_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        SCAN_PATH: ${{ inputs.path }}
       run: |
         fail_pr() {
           echo "pr-status=failed" >> "$GITHUB_OUTPUT"
@@ -179,12 +204,31 @@ runs:
           echo "::notice::No file changes to commit"
           exit 0
         fi
+        echo "::group::MIZAN post-fix re-scan"
+        set +e
+        mizan vuln-scan "$SCAN_PATH" --format json -o /tmp/mizan-postfix.json
+        RESCAN_RC=$?
+        set -e
+        echo "::endgroup::"
+        if [ "$RESCAN_RC" -ge 2 ]; then
+          fail_pr "post-fix re-scan FAILED (exit $RESCAN_RC) — an incomplete verification never becomes a PR"
+        fi
+        REMAINING=$(python -m mizan.report_contract json /tmp/mizan-postfix.json 2>&1) || fail_pr "post-fix JSON report is malformed or incomplete: $REMAINING"
         BRANCH="mizan/auto-fix-$(date +%Y%m%d-%H%M%S)"
         git config user.name "MIZAN Bot"
         git config user.email "mizan-bot@users.noreply.github.com"
         git checkout -b "$BRANCH" || fail_pr "could not create branch $BRANCH"
-        git add -A
-        git reset -- '*.sarif' 2>/dev/null || true
+        # The fix step guaranteed a clean workspace, so EVERY change
+        # present now was produced by the fix. Add exactly that set.
+        CHANGED="$(git diff --name-only; git ls-files --others --exclude-standard)"
+        if [ -n "$CHANGED" ]; then
+          printf '%s\n' "$CHANGED" | while IFS= read -r f; do
+            case "$f" in
+              *.sarif) continue ;;
+              *) git add -- "$f" ;;
+            esac
+          done
+        fi
         if [ -z "$(git diff --cached --name-only)" ]; then
           echo "pr-status=no-changes" >> "$GITHUB_OUTPUT"
           echo "::notice::No committable changes after excluding SARIF"
@@ -196,9 +240,15 @@ runs:
         [ -z "$BASE_BRANCH" ] && BASE_BRANCH="$REPO_DEFAULT_BRANCH"
         [ -z "$BASE_BRANCH" ] && BASE_BRANCH="main"
         echo "Base branch: $BASE_BRANCH"
+        PR_BODY="MIZAN detected $PR_FINDINGS dependency vulnerabilities and applied safe fixes. See the Security tab for the full SARIF report."
+        if [ "$REMAINING" != "0" ] && [ "$REMAINING" != "unknown" ]; then
+          PR_BODY="$PR_BODY
+
+          **Post-fix re-scan: $REMAINING finding(s) remain** — the safe upgrades did not resolve everything; review the Security tab before merging."
+        fi
         PR_URL=$(gh pr create \
           --title "fix(deps): MIZAN auto-fix ($PR_FINDINGS vulnerabilities)" \
-          --body "MIZAN detected $PR_FINDINGS dependency vulnerabilities and applied safe fixes. See the Security tab for the full SARIF report." \
+          --body "$PR_BODY" \
           --base "$BASE_BRANCH" \
           --head "$BRANCH" 2>&1) || fail_pr "gh pr create failed: $PR_URL"
         echo "pr-status=created" >> "$GITHUB_OUTPUT"

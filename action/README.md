@@ -54,10 +54,10 @@ of `gh pr merge` / `gh pr review` calls.
 |-------|---------|-------------|
 | path | . | Repository path |
 | auto-fix | false | Apply safe upgrades with test validation |
-| create-pr | false | Commit fixes and open a PR |
+| create-pr | false | Commit fixes and open a PR; implies auto-fix even if `auto-fix` is false |
 | fail-on-findings | true | Exit 1 on findings |
 | sarif-output | mizan-results.sarif | SARIF path |
-| python-version | 3.11 | Python version |
+| python-version | 3.15 | Python version |
 | fail-on-fix-error | false | Exit 1 when `mizan fix` errors — the failure is **always** surfaced as an `::error` and the `fix-status` output reports it; this input only decides whether it also fails the workflow |
 | fail-on-pr-error | false | Exit 1 when creating the fix PR errors — the failure is **always** surfaced as an `::error` and the `pr-status` output reports it; this input only decides whether it also fails the workflow |
 
@@ -83,10 +83,14 @@ report"**:
 |---|---|---|
 | 0 | completed, no findings | `findings-count=0`, workflow continues |
 | 1 | completed, findings present | `findings-count=N`, `fail-on-findings` decides |
-| ≥ 2 | scan FAILURE (bad path, OSV outage) | step FAILS — never reported as "0 vulnerabilities" |
+| ≥ 2 | incomplete coverage (even with findings) or run failure (bad path, OSV outage) | step FAILS — never reported as verified |
 
 A missing or malformed SARIF file also fails the step instead of counting
-as zero findings.
+as zero findings. Before auto-fix, the Action requires SARIF run properties
+to report complete coverage with an empty `incomplete_sources` list. The
+post-fix JSON report is validated the same way; missing, malformed, or
+incomplete reports block PR creation. Exit 2 covers incomplete scans (even
+when findings are present) and process-level run failures.
 
 ## Fix and PR failure semantics (E-01, 2026-11-17 review)
 
@@ -101,10 +105,21 @@ There is no code path where a failed fix or a missing PR looks like an
 unqualified success — the status outputs and `::error` annotations are
 emitted in every case; the inputs only control hard failure.
 
+A fix is retained only when MIZAN discovers a test command and that command
+exits successfully. If no test command is available, the test runner errors,
+or tests fail, the manifest changes are rolled back and no fix PR is created.
+If restoring a backup itself fails, MIZAN reports the affected manifest, marks
+rollback as incomplete, and exits with code 2; manual recovery is required and
+the result must never be treated as a successful rollback.
+A dirty Git workspace is rejected before auto-fix so pre-existing user
+changes cannot be swept into the generated commit. `create-pr: true`
+implies `auto-fix: true`, but PR creation still requires an applied,
+validated fix and a complete post-fix scan.
+
 ## Security
 
-- No code leaves the runner
-- OSV.dev queries are metadata-only
+- No source code or file contents are sent to external services
+- OSV.dev queries contain dependency name, version and ecosystem only
 - Rollback on test failure
 - All action inputs reach the shell only via environment variables and
   literal argument arrays — never interpolated into command strings

@@ -14,7 +14,7 @@ pass, explained in plain language, never executed.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Self-scan](https://img.shields.io/badge/self--scan-0%20actionable%20findings-brightgreen)](CHANGELOG.md)
 
-[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-nine-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
+[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-ten-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
 
 </div>
 
@@ -41,30 +41,40 @@ your terms.
   could not load its policies never certifies a pass.
 - **SARIF-native** — SARIF 2.1.0 output wired directly into GitHub code
   scanning, plus JSON and self-contained HTML reports.
-- **Works offline** — dependency vulnerability checks run against OSV.dev
-  with batched queries and a local cache. No cloud account, no data leaves
-  your machine.
+- **Works offline** — code, secrets, CI and quality analysis (including
+  `sbom`) never touch the network. Exactly two outbound calls exist, both
+  in the dependency-intelligence path: batched queries to OSV.dev with a
+  local cache (24h TTL, `MIZAN_OSV_CACHE_TTL`-configurable), and — only
+  when findings need enrichment — a download-only GET of the CISA KEV
+  feed. The OSV request carries a package **name, version and ecosystem,
+  nothing else** — no source code, no file contents, no paths, no
+  repository identity; the KEV request sends nothing beyond the fetch
+  itself. `MIZAN_OFFLINE=1` disables both (offline cache misses are then
+  reported as unchecked — never as "checked, clean"), and a scan with
+  unverifiable dependencies never presents itself as complete.
 - **Your policies, declaratively** — custom rules in `.mizan/rules.json`
   (plain regex per line, no new query language). Invalid rules are rejected
   loudly, not silently dropped.
 - **Accountable** — an engineering ledger records every decision, and the
   severity gate only fails builds on what you told it to fail on.
 
-## The engine: one pass, nine scanners
+## The engine: one pass, eleven scanners
 
 | Scanner | Command | What it inspects |
 |---|---|---|
-| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns |
+| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns, plus explicit AndroidManifest debug, cleartext, backup, and exported-component checks |
 | Secrets & Patterns | `mizan scan` | curated detection rules for keys, tokens and credentials, plus code-quality checks |
 | Git Hygiene | `mizan git-scan` | repository-level risk in history and configuration — read-only |
-| CI Auditor | `mizan ci-scan` | workflow hardening gaps in your CI/CD configuration |
+| CI Auditor | `mizan ci-scan` | workflow hardening gaps, including untrusted GitHub event expressions interpolated directly into shell `run:` scripts |
+| Container Security | `mizan container-scan` | Dockerfile, Compose, and Kubernetes risks — privileged mode, Docker socket/hostPath, host namespaces, root user, capabilities, floating tags, remote downloads |
+| Infrastructure as Code | `mizan iac-scan` | CloudFormation IAM wildcard grants, public S3 access, public SSH/RDP ingress, and public RDS settings |
 | Dependency Scanner | `mizan dependency-scan` | manifests and lockfiles per ecosystem — npm, crates.io, Go, Packagist, PyPI (including `uv.lock`) |
 | SBOM Export | `mizan sbom` | CycloneDX 1.5 inventory from the same dependency walk — deterministic, version_source provenance, unresolved ranges flagged, zero network (wave 7-D) |
 | Vulnerability Feed | `mizan vuln-scan` | known vulnerabilities via OSV.dev — batched, cached, offline-capable |
 | Change Risk | `mizan risk-scan` | risk assessment of pending changes without modifying files |
 | Doc Intelligence | `mizan doc-scan` | do the docs still match reality? broken links, stale references, undocumented endpoints, README command validity |
 
-Run everything at once — nine read-only scanners in parallel, wall time is
+Run everything at once — eleven read-only scanners in parallel, wall time is
 the slowest pass, not the sum:
 
 ```bash
@@ -83,7 +93,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1172 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1414 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -92,11 +102,21 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
-- **Frozen golden corpus** — 25 security rules × (5 positive + 5
-  negative) + 17 edge cases: **precision 100/100, recall 100/100**
-  (`docs/MEASUREMENT.md`, deterministic counter, enforced by CI). This
-  is performance on a fixed, versioned sample set — it proves the rules
-  behave as designed on that corpus, nothing more.
+- **Frozen static-analysis golden corpus** — 29 security rules × (5 positive + 5
+  negative) = 270 samples, plus 19 edge cases: **145/145 true
+  positives, 0 false positives, 0 false negatives** (precision and
+  recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
+  counter enforced by CI). This is performance on a fixed, versioned
+  sample set — it proves the rules behave as designed on that corpus,
+  nothing more.
+- **Separate scanner contracts** — AndroidManifest explicit debug/cleartext/
+  backup/exported-component checks have dedicated positive/negative tests plus
+  malformed/oversized-file guards; CI workflow-expression injection has
+  inline/block positives and a safe `env:` indirection negative; Dockerfile/
+  Compose/Kubernetes checks cover workload security contexts, host namespaces/
+  and volumes, service-account tokens, build stages, digest pins, and invalid-
+  YAML fail-closed behavior. These are separate from the Python AST 29-rule
+  accuracy corpus and are not counted as extra rules in that table.
 - **Field evidence** — 20 real repositories: **−93.6% false positives**
   vs the prior wave (v0.9.0) and 20/20 sampled findings verified true
   positives (v0.12.0); a 100-repo field benchmark (median 1.04 s/repo,
@@ -140,6 +160,9 @@ mizan scan . --gate critical,high
 # The whole surface, one report, one gate
 mizan full-scan . --gate critical,high
 
+# MAGED: evidence-preserving synthesis across every MIZAN scanner
+mizan maged . --gate critical,high
+
 # Do the docs still match the code?
 mizan doc-scan . --format text
 ```
@@ -152,8 +175,18 @@ between a green build and a false one:
 | Exit code | Meaning |
 |---|---|
 | `0` | complete scan — no blocking findings |
-| `1` | complete scan — blocking findings present |
-| `2` | **incomplete** — a scanner failed, or OSV verification was impossible; never a silent clean pass |
+| `1` | complete scan — blocking findings present, with all sources verified |
+| `2` | **incomplete** — a scanner failed, OSV verification was impossible, a dependency stayed unresolved, OR file collection was truncated/hit unreadable paths; this takes precedence even when findings exist, which remain in the report |
+
+Every successfully emitted `vuln-scan` JSON payload carries one of
+three scan states: `complete-clean`, `complete-with-findings`, or
+`incomplete` (with the named `incomplete_sources` list — `osv`,
+`osv-offline`, `deps-unresolved`, `file-collection`). Incompleteness
+takes precedence even when findings exist; those findings remain in the
+report, but the command exits 2. A process-level run failure also exits 2
+with a stderr reason and may not produce a JSON payload. SARIF run properties
+report `completed` only when coverage is complete; otherwise they report
+`incomplete`.
 
 ### Baseline (delta) scanning — kill alert fatigue, not signal
 
@@ -214,9 +247,12 @@ display layer for governance visibility, explicitly not a GRC platform.
 
 | Document | Purpose |
 |---|---|
+| [`docs/MAGED.md`](docs/MAGED.md) | MAGED unified meta-scanner: evidence, provenance, coverage and limits |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the engine is built |
 | [`docs/features.md`](docs/features.md) | full capability reference (عربي) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | honest gap analysis and the P2 plan |
+| [`docs/SECURITY_COVERAGE.md`](docs/SECURITY_COVERAGE.md) | evidence-backed coverage matrix and remaining security gaps |
+| [`docs/schemas/README.md`](docs/schemas/README.md) | versioned machine-readable scan, finding, evidence and remediation contracts |
 | [`docs/AI_COLLABORATION.md`](docs/AI_COLLABORATION.md) | how AI agents contribute to this repo |
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |

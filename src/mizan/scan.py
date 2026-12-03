@@ -6,7 +6,7 @@ import os
 import sys
 from pathlib import Path
 
-from mizan.detector import collect_files
+from mizan.detector import collect_files_detailed
 from mizan.sarif import build_sarif
 from mizan.vulnerabilities import (
     OsvScanError,
@@ -22,9 +22,17 @@ def scan_repository(root):
 
     Uses ONE batched OSV round-trip for all dependencies instead of one
     query per package. Local caching is opt-in via MIZAN_OSV_CACHE=1.
+
+    Review 3ad1cd4 #1/#3: the result carries the completion truth —
+    ``truncated``, ``unreadable_paths`` and the derived
+    ``incomplete_sources``/``scan_state`` — so a partial walk or an
+    unreadable subtree can never present itself as a clean pass.
     """
-    files, truncated = collect_files(root)
-    dependencies = parse_dependencies(files)
+    collection = collect_files_detailed(root)
+    files = collection.files
+    truncated = collection.truncated
+    unreadable_paths = sorted(collection.unreadable_paths)
+    dependencies = parse_dependencies(files, root=root)
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED, never silently dropped and never matched against a guessed
@@ -81,16 +89,54 @@ def scan_repository(root):
                 finding["vuln"], finding["dependency"],
                 kev_catalog=kev_catalog)
 
+    # Review 3ad1cd4 #1/#3 — unified four-state completion contract:
+    #   complete-clean         every source checked, zero findings
+    #   complete-with-findings every source checked, findings present
+    #   incomplete             coverage gaps: unresolved dependencies,
+    #                          file-collection truncation/unreadable
+    #                          paths, OSV verification failures, offline
+    #                          cache misses
+    #   run-failure            process-level failure (exit only, no
+    #                          payload: bad path, OSV outage)
+    # Exit codes (documented in README and action.yml BEFORE this change):
+    #   0 = complete-clean; 1 = complete-with-findings only when coverage
+    #   is complete; 2 = incomplete (even when findings exist — findings
+    #   remain in the report, but partial verification never passes the gate);
+    #   run-failure also exits 2 per the pre-existing documented
+    #   RW-203 contract, distinguishable by the stderr reason.
+    incomplete_sources = []
+    if truncated or unreadable_paths:
+        # Review 3ad1cd4 #3: a capped or partially-unreadable walk is a
+        # coverage gap — the report names it, the gate refuses it.
+        incomplete_sources.append("file-collection")
+    if osv_errors:
+        incomplete_sources.append("osv")
+    if osv_unchecked:
+        incomplete_sources.append("osv-offline")
+    if unresolved_dependencies:
+        incomplete_sources.append("deps-unresolved")
+
+    # Coverage completeness takes precedence over finding count. Findings
+    # remain in the report, but partial verification is never labelled complete.
+    scan_state = (
+        "incomplete" if incomplete_sources
+        else "complete-with-findings" if findings
+        else "complete-clean"
+    )
+
     return {
         "root": str(root),
         "files_scanned": len(files),
         "truncated": truncated,
+        "unreadable_paths": unreadable_paths,
         "dependencies_checked": len(resolvable),
         "dependencies_declared": len(dependencies),
         "unresolved_dependencies": unresolved_dependencies,
         "findings": findings,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,
+        "incomplete_sources": incomplete_sources,
+        "scan_state": scan_state,
     }
 
 
@@ -125,25 +171,16 @@ def main(argv=None):
     else:
         print(content)
 
-    # P0 exit contract (2026-11-30, aligned with the action.yml contract
-    # text at "Run MIZAN vuln-scan"): exit 0 must mean the scan COMPLETED
-    # — every declared dependency was actually verified against OSV.
-    #   0 = completed: no findings AND nothing left unverifiable
-    #   1 = findings present (real findings override incompleteness —
-    #       the same doctrine as the full-scan gate; the incomplete
-    #       sources still travel in the JSON and in the SARIF run
-    #       properties, so "1" never hides a partial verification)
-    #   2 = incomplete: osv_errors (RW-203 verification failed),
-    #       osv_unchecked (offline cache miss), or unresolved_dependencies
-    #       (Wave 7-A: no exact version) — a partial verification is
-    #       NEVER a clean pass.
-    incomplete_sources = []
-    if result["osv_errors"]:
-        incomplete_sources.append("osv")
-    if result["osv_unchecked"]:
-        incomplete_sources.append("osv-offline")
-    if result["unresolved_dependencies"]:
-        incomplete_sources.append("deps-unresolved")
+    # P0 exit contract (2026-11-30, unified 2026-12-03 with the review
+    # of 3ad1cd4): exit 0 must mean the scan COMPLETED — every declared
+    # dependency verified AND full file-collection coverage.
+    #   0 = complete-clean; 1 = complete-with-findings with full coverage;
+    #   2 = incomplete (even with findings) or run-failure (reason on stderr).
+    # The incomplete sources are computed INSIDE scan_repository (single
+    # source of truth) and travel in the JSON and SARIF run properties.
+    incomplete_sources = result["incomplete_sources"]
+    if incomplete_sources:
+        return 2
     if result["findings"]:
         return 1
-    return 2 if incomplete_sources else 0
+    return 0

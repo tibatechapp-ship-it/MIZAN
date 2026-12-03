@@ -114,9 +114,9 @@ class TestVulnScanExitContract(unittest.TestCase):
         self.assertEqual(payload["unresolved_dependencies"][0]["name"],
                          "flask")
 
-    def test_findings_override_incompleteness_with_exit_1(self):
-        # Real findings dominate (the full-scan doctrine): exit 1, with the
-        # incomplete sources still visible in the JSON payload.
+    def test_incompleteness_takes_precedence_over_findings_with_exit_2(self):
+        # Findings remain visible, but incomplete coverage takes precedence:
+        # exit 2 prevents a partial verification from being treated as complete.
         vuln = {"id": "GHSA-abc", "summary": "boom",
                 "database_specific": {"severity": "HIGH"}}
         rc, payload = self._scan(
@@ -126,7 +126,8 @@ class TestVulnScanExitContract(unittest.TestCase):
              _batch_entry(name="flask", source="scan-error",
                           error="osv down")],
         )
-        self.assertEqual(rc, 1)
+        self.assertEqual(rc, 2)
+        self.assertEqual(payload["scan_state"], "incomplete")
         self.assertEqual(len(payload["findings"]), 1)
         self.assertEqual(len(payload["osv_errors"]), 1)
 

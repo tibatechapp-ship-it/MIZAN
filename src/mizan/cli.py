@@ -1,6 +1,7 @@
 """MIZAN Security command-line interface."""
 
 import argparse
+from datetime import datetime, timezone
 import json
 import os
 import sys
@@ -20,6 +21,8 @@ from .ci_scanner import scan_ci_repository
 from .risk_scanner import scan_change_risk
 from .dependency_scanner import scan_dependencies
 from .doc_intel import scan_documentation_repository, render_doc_intel_text
+from .container_scanner import scan_container_repository
+from .iac_scanner import scan_iac_repository
 
 
 def _run_isolated(name, runner, directory):
@@ -53,17 +56,30 @@ def full_scan_repository(directory=".", jobs=4):
     cannot run (for example the Git scanners outside a Git repository)
     its section records ``"error"`` and the rest of the report survives;
     the failing names are listed under ``"scanners_failed"``.
+
+    Review 3ad1cd4 #8: ONE repository analysis feeds every consumer.
+    The analysis pass runs first (isolated, like the rest); the scanner
+    section reuses the shared result instead of re-walking the repo —
+    previously two full analyses ran per scan (duplicated work, and a
+    possible mixed snapshot if files changed between the two walks).
     """
     root = Path(directory).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Invalid repository directory: {root}")
 
+    # Shared snapshot (review 3ad1cd4 #8): the analysis pass runs once,
+    # isolated; if it fails the scanner section falls back to its own
+    # isolated pass and "analysis" is reported under scanners_failed.
+    analysis = _run_isolated("analysis", analyze_repository, directory)
+    shared = None if "error" in analysis else analysis
+
     runners = {
-        "analysis": analyze_repository,
         "detection": detect_project,
-        "scanner": scan_repository,
+        "scanner": lambda d: scan_repository(d, analysis=shared),
         "git": scan_git_repository,
         "ci": scan_ci_repository,
+        "containers": scan_container_repository,
+        "iac": scan_iac_repository,
         "dependencies": scan_dependencies,
         "change_risk": scan_change_risk,
         "documentation": scan_documentation_repository,
@@ -86,6 +102,8 @@ def full_scan_repository(directory=".", jobs=4):
             for name, runner in runners.items()
         }
     wall_seconds = round(time.perf_counter() - started, 3)
+
+    results["analysis"] = analysis
 
     failed = sorted(
         name for name, section in results.items() if "error" in section
@@ -123,8 +141,8 @@ def _collect_incomplete_sources(result):
     (``dependencies``, ``analysis``) while single-scan results carry the
     same keys at the top level. Returns named sources: scanner names,
     ``osv``, ``osv-offline``, ``deps-unresolved``, ``go-sum-candidates``,
-    ``custom-rules`` — any non-empty list forces the ``incomplete``
-    decision (exit 2), never a silent clean pass.
+    ``custom-rules``, ``file-collection`` — any non-empty list forces
+    the ``incomplete`` decision (exit 2), never a silent clean pass.
     """
     incomplete = [
         str(s) for s in (result.get("scanners_failed") or [])
@@ -133,6 +151,18 @@ def _collect_incomplete_sources(result):
     deps = deps if isinstance(deps, dict) else result
     analysis = result.get("analysis")
     analysis = analysis if isinstance(analysis, dict) else result
+    detection = result.get("detection")
+    detection = detection if isinstance(detection, dict) else result
+    # Review 3ad1cd4 #3: file-collection coverage truth is completion
+    # truth — a capped walk (scan_limit_reached / truncated) or an
+    # unreadable subtree means unexplored files, and an unexplored set
+    # can never be certified as scanned. Every section shape is checked
+    # (full-scan nests; single-scan carries top level).
+    for section in (detection, deps, analysis, result):
+        if section.get("scan_limit_reached") or section.get("truncated") \
+                or section.get("unreadable_paths"):
+            incomplete.append("file-collection")
+            break
     # RW-203: a failed OSV verification is NOT a clean result.
     if deps.get("osv_errors"):
         incomplete.append("osv")
@@ -345,6 +375,40 @@ def main(argv=None):
     )
     ci_cmd.add_argument("path", nargs="?", default=".")
     ci_cmd.add_argument("--output", default=None)
+
+    iac_cmd = commands.add_parser(
+        "iac-scan",
+        help="Inspect selected CloudFormation templates without deploying or calling cloud APIs"
+    )
+    iac_cmd.add_argument("path", nargs="?", default=".")
+    iac_cmd.add_argument("--output", default=None)
+
+    container_cmd = commands.add_parser(
+        "container-scan",
+        help="Inspect Dockerfiles and Compose configuration without running containers"
+    )
+    container_cmd.add_argument("path", nargs="?", default=".")
+    container_cmd.add_argument("--output", default=None)
+
+    maged_cmd = commands.add_parser(
+        "maged",
+        help="Run MAGED: unified evidence-preserving scan across all MIZAN engines"
+    )
+    maged_cmd.add_argument("path", nargs="?", default=".")
+    maged_cmd.add_argument("--output", default=None)
+    maged_cmd.add_argument(
+        "--contracts-output", default=None, metavar="PATH",
+        help="write a separately validated scan/evidence contract bundle",
+    )
+    maged_cmd.add_argument(
+        "--jobs", type=int, default=4, metavar="N",
+        help="Parallel scanner workers (default 4)"
+    )
+    maged_cmd.add_argument(
+        "--gate", nargs="?", const="critical,high", default=None,
+        metavar="SEVERITIES",
+        help="Fail on these severities; bare --gate defaults to critical,high"
+    )
 
     full_cmd = commands.add_parser(
         "full-scan",
@@ -896,6 +960,8 @@ def main(argv=None):
                 rendered = json.dumps(
                     result, indent=2, ensure_ascii=False
                 )
+            # Both the legacy MAGED report and companion contracts have
+            # been validated/redacted before either output is written.
             save_or_print(rendered, args.output)
             if "gate" in result:
                 decision = result["gate"]["decision"]
@@ -946,6 +1012,22 @@ def main(argv=None):
                 result, indent=2, ensure_ascii=False
             ))
 
+        elif args.command == "iac-scan":
+            result = scan_iac_repository(args.path)
+            rendered = json.dumps(
+                result, indent=2, ensure_ascii=False
+            )
+            save_or_print(rendered, args.output)
+            return 2 if result.get("error") else 0
+
+        elif args.command == "container-scan":
+            result = scan_container_repository(args.path)
+            rendered = json.dumps(
+                result, indent=2, ensure_ascii=False
+            )
+            save_or_print(rendered, args.output)
+            return 2 if result.get("error") else 0
+
         elif args.command == "ci-scan":
             result = scan_ci_repository(args.path)
             rendered = json.dumps(
@@ -968,6 +1050,80 @@ def main(argv=None):
             if portfolio.get("scanned_ok", 0) == 0:
                 return 2
             return 0
+
+        elif args.command == "maged":
+            from .maged import (
+                build_scan_evidence_contracts,
+                run_maged_scan,
+                validate_scan_evidence_contracts,
+            )
+            started_at = datetime.now(timezone.utc).isoformat(
+                timespec="seconds"
+            ).replace("+00:00", "Z")
+            result = run_maged_scan(args.path, jobs=args.jobs)
+            bundle_text = None
+            if args.contracts_output:
+                if args.output and Path(args.output).resolve() == Path(
+                    args.contracts_output
+                ).resolve():
+                    parser.error("--output and --contracts-output must be different files")
+                try:
+                    bundle = build_scan_evidence_contracts(
+                        result,
+                        target=str(Path(args.path).expanduser()),
+                        started_at=started_at,
+                    )
+                    validate_scan_evidence_contracts(bundle)
+                except ValueError as exc:
+                    print(f"MAGED contracts blocked: {exc}", file=sys.stderr)
+                    return 2
+                bundle_text = json.dumps(
+                    bundle, indent=2, ensure_ascii=False
+                )
+                from .report.redact import scan_text_for_secrets
+                if scan_text_for_secrets(bundle_text):
+                    print(
+                        "MAGED contracts blocked: secret-shaped content remains.",
+                        file=sys.stderr,
+                    )
+                    return 2
+            if args.gate is not None:
+                from .gate import apply_gate, validate_blocking
+                severities = [
+                    item.strip().lower()
+                    for item in args.gate.split(",") if item.strip()
+                ]
+                try:
+                    severities = list(validate_blocking(severities))
+                except ValueError as exc:
+                    parser.error(str(exc))
+                result["gate"] = apply_gate(
+                    result["findings"],
+                    blocking=severities,
+                    incomplete_sources=result["coverage"]["incomplete_sources"],
+                    root=args.path,
+                )
+            rendered = json.dumps(result, indent=2, ensure_ascii=False)
+            from .report.redact import scan_text_for_secrets
+            if scan_text_for_secrets(rendered):
+                print(
+                    "MAGED report blocked: secret-shaped content remains after redaction.",
+                    file=sys.stderr,
+                )
+                return 2
+            save_or_print(rendered, args.output)
+            if bundle_text is not None:
+                save_or_print(bundle_text, args.contracts_output)
+            if "gate" in result:
+                decision = result["gate"]["decision"]
+                if decision == "fail":
+                    return 1
+                if decision == "incomplete":
+                    return 2
+                return 0
+            if result["scan_state"] == "incomplete":
+                return 2
+            return 1 if result["scan_state"] == "complete-with-findings" else 0
 
         elif args.command == "full-scan":
             from .gate import apply_gate, collect_findings, validate_blocking

@@ -6,7 +6,7 @@ Five clean samples per rule, shape-similar to the positives. Criterion:
   * the 18 non-taint rules: ZERO findings of ANY kind on the sample
     (no collateral noise from hardcoded-secret-candidate, todo, ...) —
     the strict criterion the golden contract demands;
-  * the 2 taint rules (request-to-sql, input-to-subprocess): only the
+  * the 3 taint rules (request-to-sql, input-to-subprocess): only the
     target-absent criterion — they deliberately ESCALATE an existing
     medium rule (process-execution / sql-injection shape) at tainted
     sites, so a clean os.system("ls") legitimately still fires the
@@ -19,14 +19,16 @@ from pathlib import Path
 from mizan.analyzer import analyze_file
 
 RULES_DIR = Path(__file__).resolve().parent / "fixtures" / "negative"
-TAINT_RULES = {"request-to-sql", "input-to-subprocess"}
+TAINT_RULES = {"request-to-sql", "request-to-ssrf", "input-to-subprocess"}
 
 RULES = [
-    "ai-dangerous-deserialization", "django-mark-safe",
+    "ai-dangerous-deserialization", "cors-wildcard-with-credentials",
+    "django-mark-safe",
     "dynamic-execution", "hardcoded-secret-candidate",
-    "hardcoded-tmp-path", "hf-trust-remote-code", "input-to-subprocess",
-    "jinja2-autoescape-false", "path-traversal", "process-execution",
-    "request-to-sql", "request-without-timeout", "shell-true",
+    "hardcoded-tmp-path", "hf-trust-remote-code", "insecure-tempfile", "input-to-subprocess",
+    "jinja2-autoescape-false", "jwt-verification-disabled", "path-traversal",
+    "process-execution",
+    "request-to-sql", "request-to-ssrf", "request-without-timeout", "shell-true",
     "sql-injection", "ssl-unverified-context", "tarfile-extractall",
     "tls-verification-disabled", "torch-unsafe-load",
     "unauthorized-object-access-candidate",

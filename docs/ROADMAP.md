@@ -148,8 +148,8 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
 | # | الفجوة | الحالة | المرجع |
 |---|---|---|---|
 | 1 | إصلاح تلقائي / Fix PRs | **جزئي منذ 0.3.0**: `mizan repair` (خطة ← تحقق ← فرع معزول ← Ledger) و`mizan fix` بتحقق بالاختبارات؛ أتمتة فتح PR على المنصة = P2 | CHANGELOG 0.3.0 |
-| 2 | تحليل قابلية الاستغلال (Reachability) | **✅ نسخة ضحلة معلوماتية في 0.11.0** — تُعلّم لا تُسقط؛ العميقة = P3 | `src/mizan/reachability.py` |
-| 3 | Taint analysis عبر الملفات | **🟡 PoC داخل الملف منذ 0.14.0-dev**: محرك إصلاح ثابت (`src/mizan/taint.py`) بمصدرين مقيسين (input()/sys.argv و request.*) وقاعدتَي تدفق (`request-to-sql`، `input-to-subprocess`) تُطلقان فقط على مسار مصدر→بالعة مؤكد؛ عبر الملفات = P3 بحثي بقياس زمن صريح | `src/mizan/taint.py` |
+| 2 | تحليل قابلية الاستغلال (Reachability) | **🟡 توسيع 2026-12-03** — MAGED يفصل declared/locked/import-referenced/not-import-referenced/not-evaluable مع حد 5,000؛ ينسب الاستيرادات إلى ملفات المصدر الفعلية؛ حدود 20,000 ملف و1,000,000 مقارنة مع partial ظاهر ولا يثبت runtime reachability؛ cross-file/call-graph/runtime = P3 | `src/mizan/reachability.py`, `src/mizan/dependency_reachability.py` |
+| 3 | Taint analysis عبر الملفات | **🟡 PoC داخل الملف منذ 0.14.0-dev، توسع 2026-12-03**: محرك إصلاح ثابت (`src/mizan/taint.py`) بمصدرَي input()/sys.argv و request.*، وثلاث قواعد تدفق (`request-to-sql`، `request-to-ssrf`، `input-to-subprocess`) تُطلق على مسار مصدر→بالعة مؤكد؛ request-taint معزول حسب النطاق المعجمي مع اختبارات تمنع تسرب أسماء الدوال الشقيقة وتثبت حدود الإغلاق/الظلّ. SSRF محدود بعملاء HTTP مؤهلين وداخل الملف فقط، ولم يُقَس ميدانيًا بعد؛ عبر الملفات = P3 بحثي بقياس زمن صريح | `src/mizan/taint.py` |
 | 4 | قاعدة ثغرات ملكية | **❌ لا يُدّعى** — OSV حي + ذاكرة + `osv_errors` صريح؛ Trivy أيضاً عام المصادر؛ الفجوة الحقيقية فقط مقابل فرق بحث Snyk التجاري | `vulnerabilities.py` |
 | 5 | لوحة حوكمة مركزية (GRC) | **✅ جزئي منذ 0.12.0**: `mizan portfolio` — تقرير HTML مجمّع واحد لعدة مستودعات (تزدوج بالبصمة نفسها للبوابة، قراءة فقط، ذاتي الاحتواء بلا سيرفر)؛ المنصة السحابية الكاملة تبقى في قائمة «ما لن نفعله» | `src/mizan/portfolio.py` |
 | 6 | قواعد مخصصة | **✅ 0.11.0**: `.mizan/rules.json` معلن، رفض صاخب فرداً، تكامل كامل مع gate/baseline | `src/mizan/custom_rules.py` |
@@ -195,6 +195,55 @@ README المُلزام مُحدّث؛ CI ×3 خضراء على HEAD بعد ال
 
 المؤشر الفارق المستهدف (خفض الضوضاء عبر تخفيض الخطورة غير الملوثة) يُقرر
 بعد بوابة FP على 20 مستودعاً — لا قبلها.
+
+## توسعات كشف محدودة ومقاسة — 2026-12-03
+- **MAGED — طبقة تجميع الأدلة** (`mizan maged`): الأقسام العشرة المطلوبة تُجمع مرة واحدة، مع fingerprint/severity/provenance، وcoverage fail-closed، وredaction قبل إخراج التقرير. المخطط المنشور `docs/schemas/maged.v1.json` محروس باختبار Draft 2020-12 ضد تقرير حقيقي.
+- **الارتباط الحذر**: مجموعات مرشحة فقط على مسار نسبي متطابق أو هوية (ecosystem, package) أو CVE متطابق؛ لا يُستنتج منها causal path أو independent corroboration. تعارضات severity لنفس fingerprint تُسجل مع مصادرها، بلا اختيار تلقائي للفائز.
+- **تدفقات ثابتة داخل ملف واحد**: taint يحتفظ بأسطر المصدر عبر الإسنادات، ومحلل Python يخرج evidence محددًا للمصدر/المصب. MAGED يقبل ذلك فقط من MIZAN AST Analyzer بعد التحقق من وجود ملف Python داخل الجذر وصحة حدود الأسطر، وبحد 2,000 مسار؛ `flow_paths_truncated` يكشف بلوغ الحد. هذا ليس call graph ولا cross-file taint ولا runtime exploitability.
+- **التحقق على الرأس `312c60f` قبل تقوية حد المسارات**: 1,316 اختبارًا ناجحًا على Python 3.11–3.15، wheel/CLI smoke، Security Scan، Vulnerability Scan، وMODEL-COUNCIL branch audit. التغييرات اللاحقة لتقييد مصدر evidence والتحقق من الملفات والحد الأقصى تنتظر CI على الرأس الجديد؛ لا تُنسب إليها نتيجة هذا التشغيل.
+
+
+- **CI/CD — `workflow-expression-injection`**: يكشف إدخال سياقات GitHub غير الموثوقة
+  مباشرة داخل `run:` inline أو block (مثل عنوان/نص PR أو issue أو comment واسم الفرع).
+  تمرير القيمة عبر `env:` لا يُعلّم كحقن shell مباشر. هذه قاعدة محدودة بقائمة
+  السياقات المعروفة؛ لا تستبدل مراجعة صلاحيات workflow أو quoting والتحقق من المدخلات.
+- **AndroidManifest — `android-exported-component`**: يكشف المكوّنات التي تصرّح
+  صراحةً `android:exported="true"` بلا permission على المكوّن أو التطبيق.
+  لا يخمّن قيمة exported الضمنية المرتبطة بـ targetSdkVersion، ويصف النتيجة
+  كمرشح مراجعة لا كإثبات استغلال. ملفات XML التالفة أو الأكبر من حد parser
+  أو ذات الجذر غير المتوقع تُظهر تحذيرًا بدلاً من نجاح صامت.
+- هذه العقود منفصلة عن كوربوس Python AST ذي 27 قاعدة؛ لا تُضاف أرقامها إلى
+  قياس الدقة الذهبي نفسه. لا يُدّعى حتى الآن تغطية Android شاملة أو تحليل
+  عميق لكل أشكال GitHub Actions injection.
+
+- **Containers / Kubernetes — `container-scan`**: فحص Dockerfile وCompose
+  وملفات Kubernetes المختارة دون build أو تشغيل الحاويات. القواعد الحالية
+  تغطي `USER root`، والوسوم العائمة، و`ADD https://`، وpipe تنزيل إلى shell،
+  وCompose privileged/host network/capabilities/unconfined profiles/Docker
+  socket؛ كما تغطي Kubernetes privileged، root، privilege escalation،
+  hostPath، hostNetwork، hostPID/hostIPC، capabilities الحساسة، وauto-mounted
+  service-account tokens. تُلتقط ملفات Kubernetes في مسارات `k8s/` أو
+  `kubernetes/` أو `manifests/` أو أسماء workloads الشائعة. أسماء مراحل
+  Dockerfile و`scratch` وdigest-pinned images مستثناة من قاعدة الوسوم العائمة.
+  YAML غير الصالح أو الملفات غير المقروءة/الكبيرة تجعل قسم الحاويات غير مكتمل.
+
+- **CORS — `cors-wildcard-with-credentials`**: قاعدة AST محدودة
+  إلى middleware المستورد من Starlette أو Flask-CORS؛ تتطلب wildcard حرفيًا
+  مع credentials=true في الاستدعاء نفسه. لا تفترض أن كل middleware يعكس
+  الأصل أو أن الثغرة مستغلة؛ هي مرشح مراجعة. السلبيات تشمل allowlist صريحة
+  ودالة مخصصة اسمها CORS غير مستوردة من المكتبات المعروفة.
+
+- **JWT — `jwt-verification-disabled`**: قاعدة AST تلتقط تعطيل
+  `verify_signature` أو السماح الحرفي بخوارزمية `none` في PyJWT/python-jose
+  المعروفة. لا تستنتج قيم options المحسوبة أو wrappers أو تدفقًا عبر الملفات؛
+  finding يحدد إعدادًا خطرًا ظاهرًا في الاستدعاء نفسه.
+
+- **CloudFormation / IaC — `iac-scan`**: يفحص القوالب المختارة دون deploy
+  أو اتصال بسحابة. يكشف IAM `Action="*"` مع `Resource="*"` في policies/roles/users/groups، وسياسات S3
+  ذات Principal عام أو تعطيل PublicAccessBlock/ACL عام، وفتح SSH/RDP إلى
+  الإنترنت، وRDS `PubliclyAccessible=true`. يدعم YAML/JSON وعلامات CloudFormation الشائعة
+  عبر loader آمن. القيم المحسوبة/المراجع الديناميكية لا تُحل؛ القوالب
+  غير الصالحة أو الكبيرة أو غير المقروءة تجعل تغطية IaC غير مكتملة.
 
 ## P3 — بحثي (بلا جدول زمني)
 
@@ -282,10 +331,10 @@ Engineering Platform» (2026-11-28) + بنود MIZAN-P1 من وثيقة الاس
 |---|---|---|---|
 | 1 | تقوية Core والأدلة والسياسات | P0 | **منفذة**: الأمواج 1-6 — E-01…E-05، F-01/F-02 (approve read-only + RW-205)، F-07 (بوابة provenance)، F-03 (أساس المحتوى)، 6-a/6-b (792 اختبارًا + 152 اختبارًا فرعيًا أخضر) |
 | 2 | Threat Intelligence وربط KEV/OSV/GHSA | P0 | **الموجة 7-A منفذة (2026-11-29)**: بنود 7.1/7.2/7.3/7.6 مقاسة (إثبات النسخة + حقول المشورة الموحدة + KEV حي + incomplete الصادقة + إصلاحا العطل المقيّسَين حيًا)؛ **7-D منفذة (SBOM CycloneDX 1.5 + استنفاد ملفات القفل المقاس: 2/3 على العينة، فجوة uv.lock مسمّاة — MEASUREMENT.md §5)**؛ **7-F منفذة (عشرة فحوص سلامة محايدة القرار + إغلاق فجوتين مقاستين في قاعدتي unpinned-action وpull-request-target — MEASUREMENT.md §6)**؛ **7-E منفذة (تكافؤ SARIF الموسّع: خصائص 7-A تعبر المستورد + مقارنة حية على 5 مستودعات مجمدة — MEASUREMENT.md §7)**؛ **7-G منفذة (قاعدة ai-dangerous-deserialization خلف بوابة FP الإلزامية المقاسة + المشترك الذهبي 21 قاعدة — MEASUREMENT.md §8)**؛ **7-H منفذة (مذكرة قرار dataflow عبر الملفات: قياس معزول على 23 مستودعًا مجمّدًا — ‏+14 TP و1 TP-mitigated و0 FN و−10 FP بتكلفة ×6.6 وقرار مكتوب: عزل الدالة يعتمد مبدئيًا والملخصات عبر الوحدات تؤجل — MEASUREMENT.md §9 والمذكرة في docs/security/notes/)**؛ **7.5 منفذة (بوابة FP لتفويض مستوى الكائن — عائلة OWASP API #1 — على عزل الدالة، بأساس مثبّت قبل التغيير: صفر إصابة وبصمة SHA-256 متطابقة على الخمسي والـ23 — MEASUREMENT.md §10)**؛ **إكمال 7.4 منفذ (2026-11-29): القواعد الثلاث لفئات الفجوة المقاسة خلف بوابة FP الإلزامية — الاستقصاء قاس قبل أي قاعدة (measure_74_gap_probe)، الثلاث المنشورة: xml-external-entity-parser (Bandit B316–B319 — sax/minidom/pulldom) وxml-parser-dangerous-settings (وثائق lxml API مُتحقق منها) وuntrusted-proxy-header-trust (PortSwigger/OWASP)، والخمسي 54→54 بصفر إصابات وبصمات متطابقة، والـ23 311→315 بأربع إصابات حُكمت يدويًا 4/4 مرشّحات حقيقية صفر إيجابيات كاذبة (markitdown EPUB/RSS مرفوع من مستخدم)، والبقايا مقفلة بوعي (ElementTree/lxml كل-الاستخدام، huge_tree، عائلة X-Forwarded-For، DoS معاملات الطلب — كلها تحتاج taint) — MEASUREMENT.md §11 |
-| 3 | Security Graph وAttack Surface Intelligence | P0→P1 | مسودة مواصفة فقط — لا كود قبل بوابة FP |
-| 4 | Vulnerability Intelligence وتحليل مسارات الهجوم | P1 | تُبنى على بيانات الموجة 7 (KEV/الثقة/المقفول) |
+| 3 | Security Graph وAttack Surface Intelligence | P0→P1 | **جزئي في MAGED**: فهرسة ارتباطات دقيقة للملف/الحزمة/CVE مع provenance وحد 2,000 مجموعة؛ ليس رسمًا بيانيًا للأصول ولا اكتشافًا للسطح الخارجي ولا علاقات سببية |
+| 4 | Vulnerability Intelligence وتحليل مسارات الهجوم | P1 | **جزئي**: `flow_paths` يحمل مصدر/مصرف Taint داخل ملف Python مع أسطر مثبتة من المحلل؛ لا يثبت قابلية استغلال وقت التشغيل ولا reachability عبر الوحدات أو الاعتماديات |
 | 5 | AI Threat Defense وحماية الوكلاء | P1 | المواصفة الستة أدناه — خلف البوابات |
-| 6 | Threat Correlation وIncident Investigation | P1 | خلف الموجة 7 — مسودة مواصفة |
+| 6 | Threat Correlation وIncident Investigation | P1 | **جزئي في MAGED**: تطابقات exact-identity + تعارضات شدة لنفس fingerprint مع مراجعة بشرية؛ لا تحقيق حوادث متعدد المصادر/الزمن بعد |
 | 7 | Active Defense وRuntime Containment | P2 | يتطلب سياسة تفويض وموافقة صريحة أولًا |
 | 8 | Autonomous Remediation (تمديد) | P2 | أتمتة PR — البند 1 في قسم P2 أعلاه |
 | 9 | Independent Verification وContinuous Security | P2 | امتداد للأساس القائم (verify-repair / ledger / Action) |
@@ -503,3 +552,70 @@ dynamic-execution (R-1)، وصمت كامل أمام الإسناد النمطي
 2026-12-01 (M-1/M-2/M-3) وثّقتها هذه الإضافة والإضافتان المؤرختان في
 CHANGELOG و§18 — مغلقًا انحراف الوثائق الذي قاسه محرك الوثائق نفسه
 (7 مواقع doc-needs-review عند 892c2af مقابل صفر عند 278866e).
+
+
+## تحديث 2026-12-03 — موجة Security Graph (PoC MAGED)
+
+أضيفت `src/mizan/security_graph.py` وربطها بتقرير MAGED. الرسم البياني
+مؤشر أدلة محدود، لا محرك مسارات هجوم: العقد المسموحة هي finding/file/
+dependency/vulnerability/static-flow/source-location/sink-location،
+والحواف تسجل فقط مواضع الملفات والهويات الصريحة وعلاقات المصدر/المصب
+الموجودة مسبقًا في `flow_paths`. لا استدلال سببي، ولا استنتاج وصول
+تشغيلي للاعتمادية، ولا ادعاء exploit chain. الحد 5,000 عقدة و10,000 حافة؛
+أي اقتطاع يعلن `state=partial` و`truncated=true`. قيمة
+`causal_edges_claimed` ثابتة عند صفر. أضيفت اختبارات حدود ومسارات
+سلبية ومخطط MAGED موسع. هذه موجة PoC أولية؛ لا تعتبر Security Graph
+ميزة مكتملة قبل تحقق CI على الرأس الدقيق ومراجعة صحة المخطط/الأدلة.
+
+
+- [x] Add bounded Python cross-file static reference evidence to MAGED:
+  exact local module imports, imported top-level symbols, direct imported-symbol
+  call sites, unresolved/star-import reporting, and explicit file/AST/reference
+  caps. Runtime reachability remains out of scope.
+- [ ] Extend cross-file resolution with separately tested language-specific
+  resolvers and richer package/submodule semantics only where exact evidence
+  and parser support exist.
+
+
+- [x] Extend Python cross-file evidence to direct imported-function calls and
+  one-level module-qualified calls, preserving call-site line/column in the
+  Security Graph.
+- [ ] Add lexical-scope-aware binding resolution and explicit ambiguity
+  reporting before broadening call graph coverage.
+- [ ] Evaluate additional language-specific call resolvers only with exact
+  parser and module-resolution evidence.
+
+
+- [x] Add conservative lexical shadowing guards for imported call targets;
+  local imports and ambiguous bindings are not promoted to resolved edges.
+- [x] Make parse errors and AST-node truncation fail visibly as partial
+  cross-file coverage, with separate cause flags.
+
+
+### 2026-12-03 — bounded static Python call chains
+
+- [x] Compose exact resolved function call-site references into bounded
+  multi-function candidate chains with call-site IDs, line provenance, and
+  cycle indicators.
+- [x] Enforce depth/path/expansion budgets and mark coverage partial on cap.
+- [ ] Add deeper lexical-scope and class-method resolution only after
+  conservative symbol binding and ambiguity tests are designed.
+- [ ] Evaluate cross-language resolvers independently; do not infer runtime
+  execution from static call chains.
+
+
+- [x] Resolve direct methods declared on an exactly imported top-level class
+  alias; preserve class/method identity and method definition line.
+- [ ] Resolve instance-variable receivers only after type-origin and override
+  ambiguity can be represented without guessing.
+
+
+### 2026-12-03 — conservative Python inheritance and descriptor expansion
+
+- [x] Resolve a single base through an exact imported module alias when the base class is defined in the indexed local module.
+- [x] Reject rebound module aliases and unsupported base expressions.
+- [x] Classify method descriptor semantics only from exact built-in decorator spellings.
+- [x] Reject `cls.method()` when the target is an instance method or has unknown decorator semantics.
+- [x] Preserve target method kind in call-site records and Security Graph.
+- [ ] Resolve multi-level inheritance only after a bounded, unambiguous linearization model and override tests exist.
+- [ ] Resolve instance-variable receivers only with explicit, flow-sensitive type-origin evidence; annotations and variable names alone remain insufficient.

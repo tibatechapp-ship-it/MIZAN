@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from mizan._version import __version__
@@ -393,15 +394,123 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
     return results
 
 
-def parse_requirements_txt(path):
-    """Yield {name, version, ecosystem, version_source} from exact pins."""
+# Review 3ad1cd4 #1: requirements analysis must be honest about its
+# coverage. A dropped line used to turn "partially scanned" into a clean
+# pass — so every statement this analyzer cannot resolve to an exact
+# version is NAMED as a version-less record that flows into the scan's
+# ``unresolved_dependencies`` (and therefore into the incomplete exit),
+# never silently skipped.
+_INCLUDE_RE = re.compile(r"^-(?:r|--requirement)\s+(.+)$", re.IGNORECASE)
+_CONSTRAINT_RE = re.compile(r"^-(?:c|--constraint)\s+(.+)$", re.IGNORECASE)
+_OPTION_RE = re.compile(r"^(-{1,2}[A-Za-z][\w-]*)")
+_RANGE_NAME_RE = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)")
+
+# Bounds for following local ``-r`` includes (review #1: cycle detection
+# AND explicit read limits — a hostile include tree must terminate).
+MAX_INCLUDE_DEPTH = 16
+MAX_INCLUDE_FILES = 64
+
+
+def _unresolved(name, source, reason=None):
+    record = {"name": name, "version": None, "ecosystem": "PyPI",
+              "version_source": source}
+    if reason:
+        record["reason"] = reason
+    return record
+
+
+def parse_requirements_txt(path, *, root=None):
+    """Yield dependency records while confining includes to the scan root.
+
+    Resolved include paths must remain beneath root; this also rejects
+    symlinks escaping the scanned tree. Invalid UTF-8 is unresolved, never
+    silently discarded.
+    """
+    scan_root = Path(root).resolve() if root is not None else Path(path).resolve().parent
+    resolved_path = Path(path).resolve()
     try:
-        content = path.read_text(encoding="utf-8", errors="ignore")
+        resolved_path.relative_to(scan_root)
+    except ValueError:
+        yield _unresolved(f"<outside-scan-root: {Path(path).name}>",
+                          "manifest-include-unresolved", reason="outside-root")
+        return
+    yield from _parse_requirements_file(
+        resolved_path, root=scan_root, stack={resolved_path}, depth=0,
+        budget=[MAX_INCLUDE_FILES])
+
+
+def _parse_requirements_file(path, *, root, stack, depth, budget):
+    try:
+        content = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        yield _unresolved(f"<invalid-encoding: {path.name}>",
+                          "manifest-include-unresolved", reason="invalid-encoding")
+        return
     except OSError:
+        yield _unresolved(f"<unreadable: {path.name}>",
+                          "manifest-include-unresolved", reason="unreadable")
         return
     for line in content.splitlines():
         line = line.strip()
-        if not line or line.startswith("#") or line.startswith("-"):
+        if not line or line.startswith("#"):
+            continue
+        include = _INCLUDE_RE.match(line)
+        if include:
+            target = include.group(1).strip().strip("'\"")
+            label = f"-r {target}"
+            if budget[0] <= 0:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="include-limit")
+                continue
+            budget[0] -= 1
+            if depth >= MAX_INCLUDE_DEPTH:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="include-depth")
+                continue
+            resolved = (path.parent / target).resolve()
+            try:
+                resolved.relative_to(root)
+            except ValueError:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="outside-root")
+                continue
+            if resolved in stack:
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="cycle")
+                continue
+            if not resolved.is_file():
+                yield _unresolved(label, "manifest-include-unresolved",
+                                  reason="missing")
+                continue
+            stack.add(resolved)
+            try:
+                yield from _parse_requirements_file(
+                    resolved, root=root, stack=stack, depth=depth + 1,
+                    budget=budget)
+            finally:
+                stack.discard(resolved)
+            continue
+        constraint = _CONSTRAINT_RE.match(line)
+        if constraint:
+            target = constraint.group(1).strip().strip(chr(39) + chr(34))
+            resolved_constraint = (path.parent / target).resolve()
+            try:
+                resolved_constraint.relative_to(root)
+            except ValueError:
+                yield _unresolved(f"-c {target}",
+                                  "manifest-include-unresolved",
+                                  reason="outside-root")
+                continue
+            if not resolved_constraint.is_file():
+                yield _unresolved(f"-c {target}",
+                                  "manifest-include-unresolved",
+                                  reason="missing")
+            continue
+        if line.startswith("-"):
+            option = _OPTION_RE.match(line)
+            name = option.group(1) if option else line.split()[0]
+            yield _unresolved(name, "manifest-option-unresolved",
+                              reason="unsupported-option")
             continue
         match = _PIN_RE.match(line)
         if match:
@@ -411,9 +520,18 @@ def parse_requirements_txt(path):
                 "ecosystem": "PyPI",
                 "version_source": "manifest-pin",
             }
+            continue
+        name_match = _RANGE_NAME_RE.match(line)
+        if name_match:
+            yield {
+                "name": name_match.group(1),
+                "version": None,
+                "ecosystem": "PyPI",
+                "version_source": "manifest-range-unresolved",
+            }
 
 
-def parse_dependencies(files):
+def parse_dependencies(files, *, root=None):
     """Extract deduplicated dependency records with version provenance.
 
     Every record carries ``version_source`` (wave 7-A, item 7.1):
@@ -445,7 +563,7 @@ def parse_dependencies(files):
                     dep["manifest"] = path.name
                     result.append(dep)
         elif path.name == "requirements.txt":
-            for dep in parse_requirements_txt(path):
+            for dep in parse_requirements_txt(path, root=root):
                 key = (dep["name"], dep["ecosystem"], dep["version"],
                        dep.get("version_source", "manifest-pin"))
                 if key not in seen:

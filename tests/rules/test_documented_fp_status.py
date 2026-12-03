@@ -114,6 +114,10 @@ class FP10_SelfReferentialSecretString(unittest.TestCase):
             'FAKE_SAMPLE = "api_key = \'sk-abc123deadbeef\'"  '
             "# detector test input\n")
         self.assertIn("hardcoded-secret-candidate", _rules(res))
+        # Production analyzer docs must not trigger their own secret rule.
+        root = Path(__file__).resolve().parents[2]
+        own = analyze_file(root / "src" / "mizan" / "analyzer.py", root)
+        self.assertNotIn("hardcoded-secret-candidate", _rules(own))
 
 
 if __name__ == "__main__":

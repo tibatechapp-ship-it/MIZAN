@@ -3,6 +3,7 @@ overdue semantics, terminal statuses, status validation.
 """
 
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -101,7 +102,7 @@ class TimelineTests(unittest.TestCase):
             self.assertEqual(fid, fingerprint(FINDING))
             timeline.record_draft(FINDING, contact, str(tmp), 7.5, "High",
                                   "g" * 64)
-            with sqlite3.connect(timeline.db_path) as conn:
+            with closing(sqlite3.connect(timeline.db_path)) as conn, conn:
                 count = conn.execute(
                     "SELECT COUNT(*) FROM disclosures").fetchone()[0]
             self.assertEqual(count, 1)  # INSERT OR REPLACE — no duplicate
@@ -120,7 +121,7 @@ class TimelineTests(unittest.TestCase):
                                         str(tmp), 7.5, "High", "h" * 64)
             past = (datetime.now(timezone.utc)
                     - timedelta(days=DISCLOSURE_DAYS + 1)).isoformat()
-            with sqlite3.connect(timeline.db_path) as conn:
+            with closing(sqlite3.connect(timeline.db_path)) as conn, conn:
                 conn.execute("UPDATE disclosures SET deadline = ?",
                              (past,))
             rows = timeline.overdue()
@@ -136,7 +137,7 @@ class TimelineTests(unittest.TestCase):
                     - timedelta(days=DISCLOSURE_DAYS + 1)).isoformat()
             for status in ("fixed", "published", "withdrawn", "wontfix",
                            "duplicate", "disputed"):
-                with sqlite3.connect(timeline.db_path) as conn:
+                with closing(sqlite3.connect(timeline.db_path)) as conn, conn:
                     conn.execute(
                         "UPDATE disclosures SET deadline = ?, status = ?",
                         (past, status))
@@ -162,7 +163,7 @@ class TimelineTests(unittest.TestCase):
             timeline.record_draft(FINDING, {"email": "s@e.com"}, str(tmp),
                                   7.5, "High", "b" * 64)
             # two chain links, one disclosure row
-            with sqlite3.connect(timeline.db_path) as conn:
+            with closing(sqlite3.connect(timeline.db_path)) as conn, conn:
                 links = conn.execute(
                     "SELECT COUNT(*) FROM chain").fetchone()[0]
             self.assertEqual(links, 2)

@@ -3,6 +3,7 @@
 import json
 import os
 import re
+from collections import namedtuple
 from pathlib import Path
 
 from ._version import __version__
@@ -21,6 +22,7 @@ MARKERS = {
     "Rust": ["Cargo.toml"],
     "Go": ["go.mod"],
     "Java": ["pom.xml", "build.gradle", "build.gradle.kts"],
+    "Android": ["AndroidManifest.xml"],
     "PHP": ["composer.json"],
     "Ruby": ["Gemfile"],
     "Dart": ["pubspec.yaml"],
@@ -104,12 +106,43 @@ def _read_manifest_text(path, *, errors="strict"):
         return None
 
 
-def collect_files(root: Path):
-    """Collect regular project files without following symlinks."""
+# Review 3ad1cd4 #3: a bare (files, truncated) pair hid two coverage
+# failures from every completion decision — the 20k cap stopped the walk
+# silently, and directories whose listing failed (permission, IO) were
+# skipped by os.walk's default silent onerror. Both must be VISIBLE so a
+# partial walk can never certify a clean scan.
+CollectionResult = namedtuple(
+    "CollectionResult", ["files", "truncated", "unreadable_paths"])
+
+
+def collect_files_detailed(root: Path):
+    """Collect project files WITH their coverage truth.
+
+    Returns a ``CollectionResult``:
+
+    * ``files`` — regular project files; symlinks are never followed
+      (unchanged doctrine).
+    * ``truncated`` — ``MAX_FILES`` was reached: everything after the
+      stop point was never explored. The count of unexplored files is
+      unknowable by definition and is deliberately not claimed.
+    * ``unreadable_paths`` — directories inside scope whose listing
+      failed. Deliberate ``IGNORED``-tree exclusions are NOT errors and
+      never appear here.
+
+    Callers that decide scan completion MUST use this variant;
+    ``collect_files`` remains a thin two-tuple shim for callers that
+    only enumerate.
+    """
     files = []
     truncated = False
+    unreadable = []
 
-    for current, dirs, names in os.walk(root, followlinks=False):
+    def _on_error(error):
+        location = getattr(error, "filename", None) or str(error)
+        unreadable.append(str(location))
+
+    for current, dirs, names in os.walk(root, followlinks=False,
+                                        onerror=_on_error):
         current_path = Path(current)
 
         dirs[:] = sorted(
@@ -127,11 +160,22 @@ def collect_files(root: Path):
 
             if len(files) >= MAX_FILES:
                 truncated = True
-                return files, truncated
+                return CollectionResult(files, truncated, unreadable)
 
             files.append(path)
 
-    return files, truncated
+    return CollectionResult(files, truncated, unreadable)
+
+
+def collect_files(root: Path):
+    """Collect regular project files without following symlinks.
+
+    Two-tuple shim over :func:`collect_files_detailed` — completion
+    decisions should consume the detailed result so truncation and
+    unreadable paths reach the report and the exit contract.
+    """
+    detailed = collect_files_detailed(root)
+    return detailed.files, detailed.truncated
 
 
 def _normalize_package(name):
@@ -288,7 +332,11 @@ def detect_project(directory="."):
     if not root.exists() or not root.is_dir():
         raise ValueError(f"Invalid project directory: {root}")
 
-    files, truncated = collect_files(root)
+    # Review 3ad1cd4 #3: the detection section carries the collection
+    # coverage truth so the gate's completion decision can consume it.
+    collection = collect_files_detailed(root)
+    files = collection.files
+    truncated = collection.truncated
 
     names = {path.name.lower() for path in files}
     suffixes = {path.suffix.lower() for path in files}
@@ -351,6 +399,7 @@ def detect_project(directory="."):
         "repository": str(root),
         "files_discovered": len(files),
         "scan_limit_reached": truncated,
+        "unreadable_paths": sorted(collection.unreadable_paths),
         "languages": sorted(languages),
         "frameworks": frameworks,
         "suggested_tools": sorted(suggested_tools),
@@ -616,8 +665,15 @@ def _read_pyproject_dependencies(path):
                 for group in pgroups.values():
                     if isinstance(group, dict):
                         sections.append(group.get("dependencies", {}))
-            import re as _re2
-            _ver_re = _re2.compile(r"(\d+(?:\.\d+)+)")
+            # Review 3ad1cd4 #2: Poetry constraint semantics are
+            # preserved, not text-cleaned. A value is an exact pin ONLY
+            # when it is a bare version — no caret/tilde/comparison/
+            # exclusion operators, no wildcard, no comma-joined range.
+            # The FULL string is the version ("2.0.0rc1" is one release;
+            # stripping the prerelease suffix queried a different one),
+            # and every true constraint form stays honestly unresolved.
+            _bare_version = _re.compile(
+                r"^\d+(?:\.\d+)*(?:(?:a|b|c|rc|dev|post|sp)\.?\d*)*$")
             for section in sections:
                 if not isinstance(section, dict):
                     continue
@@ -633,11 +689,9 @@ def _read_pyproject_dependencies(path):
                             raw = v
                     if raw is None:
                         continue
-                    cleaned = raw.lstrip("^~<>=!* ").strip()
-                    vmatch = _ver_re.match(cleaned)
-                    if vmatch and not any(c in raw for c in "<>*"):
-                        # Exact version like "2.0.0"
-                        yield {"name": name, "version": vmatch.group(1),
+                    candidate = raw.strip()
+                    if _bare_version.match(candidate):
+                        yield {"name": name, "version": candidate,
                                "ecosystem": "PyPI",
                                "version_source": "manifest-pin"}
                     else:

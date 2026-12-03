@@ -8,12 +8,19 @@ from .analyzer import analyze_repository
 from .plugins import PLUGINS
 
 
-def scan_repository(directory=".", category="all"):
-    """Run the unified repository scan and return the scanner section."""
+def scan_repository(directory=".", category="all", analysis=None):
+    """Run the unified repository scan and return the scanner section.
+
+    Review 3ad1cd4 #8: ``analysis`` accepts a precomputed
+    ``analyze_repository`` result so the full-scan path runs the
+    repository analysis ONCE and shares the snapshot; when omitted the
+    analysis runs here (standalone ``mizan scan`` behavior unchanged).
+    """
     if category not in {"all", "security", "quality"}:
         raise ValueError(f"Unsupported scan category: {category}")
 
-    analysis = analyze_repository(directory)
+    if analysis is None:
+        analysis = analyze_repository(directory)
     all_findings = analysis["findings"]
 
     # v0.11.0: custom-rule findings belong to no built-in plugin — the

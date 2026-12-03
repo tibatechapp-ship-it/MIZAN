@@ -39,6 +39,7 @@ jobs:
   # Job 1 — Read-only scan. Safe for untrusted PR code:
   #   * trigger is `pull_request`  -> no secrets are injected
   #   * `contents: read`           -> cannot modify the repository
+#   * `GITHUB_TOKEN`              -> exposed only to the scanner as read-only MIZAN_GH_TOKEN
   # ---------------------------------------------------------------------------
   scan:
     name: Security Scan (read-only)
@@ -85,10 +86,44 @@ jobs:
 
       - name: Run MIZAN Scan (SAST)
         id: mizan_scan
+        env:
+          MIZAN_GH_TOKEN: ${{ github.token }}
         run: python run_mizan.py
         # NOTE: no continue-on-error here — failures must be visible.
         # run_mizan.py writes mizan_report.md BEFORE exiting non-zero,
         # so the artifact upload below still works on failure.
+
+      - name: Run MAGED unified evidence scan
+        if: always()
+        env:
+          MIZAN_GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set +e
+          mizan maged . --jobs 4 --gate critical,high --output maged_report.json
+          MAGED_RC=$?
+          set -e
+          if [ -f maged_report.json ]; then
+            python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("maged_report.json").read_text(encoding="utf-8"))
+          print("MAGED_STATE:", report.get("scan_state"))
+          print("MAGED_SUMMARY:", json.dumps(report.get("summary", {}), ensure_ascii=False))
+          print("MAGED_COVERAGE:", json.dumps(report.get("coverage", {}), ensure_ascii=False))
+          for item in report.get("findings", []):
+              if item.get("severity") in {"critical", "high"}:
+                  print("MAGED_BLOCKING_FINDING:", json.dumps({
+                      "rule": item.get("rule"),
+                      "severity": item.get("severity"),
+                      "file": item.get("file"),
+                      "line": item.get("line"),
+                      "message": item.get("message"),
+                      "scanner_sources": item.get("scanner_sources"),
+                  }, ensure_ascii=False))
+          PY
+          fi
+          exit "$MAGED_RC"
 
       - name: Upload report artifact
         if: always()
@@ -97,6 +132,7 @@ jobs:
           name: mizan-report
           path: |
             mizan_report.md
+            maged_report.json
             bandit.sarif
             semgrep.sarif
           retention-days: 7

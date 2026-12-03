@@ -59,6 +59,43 @@ class TaintRequestSourceUnit(unittest.TestCase):
 class Flow1RequestToSql(unittest.TestCase):
     """request.* reaching execute() through tainted query variables."""
 
+    def test_request_to_ssrf_carries_source_and_sink_lines(self):
+        src = (
+            "import requests\n"
+            "def proxy(request):\n"
+            "    target = request.args.get('url')\n"
+            "    requests.get(target)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "request-to-ssrf"
+        )
+        self.assertEqual(finding["flow_evidence"]["source_family"], "request")
+        self.assertEqual(finding["flow_evidence"]["source_lines"], [3])
+        self.assertEqual(finding["flow_evidence"]["sink_kind"], "outbound-http")
+        self.assertEqual(finding["flow_evidence"]["sink_line"], 4)
+
+    def test_request_to_sql_carries_source_and_sink_lines(self):
+        src = (
+            "from flask import request\n"
+            "query = request.args.get('q')\n"
+            "cursor.execute(query)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "request-to-sql"
+        )
+        self.assertEqual(
+            finding["flow_evidence"],
+            {
+                "source_family": "request",
+                "source_lines": [2],
+                "sink_kind": "sql-execute",
+                "sink_line": 3,
+                "analysis_scope": "single-file-static",
+            },
+        )
+
     def test_tainted_variable_reaches_execute(self):
         src = ("from flask import request\n"
                "sql = request.values.get('q')\n"
@@ -100,6 +137,64 @@ class Flow1RequestToSql(unittest.TestCase):
         self.assertNotIn("sql-injection", found)
 
 
+class FlowRequestScopeIsolation(unittest.TestCase):
+    """A request-tainted local in one function must not taint a sibling."""
+
+    def test_sibling_function_local_name_does_not_leak(self):
+        src = (
+            "import requests\n"
+            "def read_user_url(request):\n"
+            "    target = request.args.get('url')\n"
+            "    return target\n"
+            "def fetch_health(request):\n"
+            "    target = 'https://example.com/health'\n"
+            "    return requests.get(target)\n"
+        )
+        self.assertNotIn("request-to-ssrf", rules(src))
+
+    def test_request_source_still_flows_inside_same_function(self):
+        src = (
+            "import requests\n"
+            "def proxy(request):\n"
+            "    target = request.args.get('url')\n"
+            "    return requests.get(target)\n"
+        )
+        self.assertIn("request-to-ssrf", rules(src))
+
+
+class FlowRequestNestedShadowing(unittest.TestCase):
+    def test_nested_function_local_assignment_shadows_outer_request_taint(self):
+        src = (
+            "import requests\n"
+            "def outer(request):\n"
+            "    target = request.args.get('url')\n"
+            "    def inner():\n"
+            "        target = 'https://example.com/health'\n"
+            "        return requests.get(target)\n"
+        )
+        self.assertNotIn("request-to-ssrf", rules(src))
+
+    def test_nested_function_parameter_shadows_outer_request_taint(self):
+        src = (
+            "import requests\n"
+            "def outer(request):\n"
+            "    target = request.args.get('url')\n"
+            "    def inner(target):\n"
+            "        return requests.get(target)\n"
+        )
+        self.assertNotIn("request-to-ssrf", rules(src))
+
+    def test_nested_function_closure_keeps_outer_request_taint(self):
+        src = (
+            "import requests\n"
+            "def outer(request):\n"
+            "    target = request.args.get('url')\n"
+            "    def inner():\n"
+            "        return requests.get(target)\n"
+        )
+        self.assertIn("request-to-ssrf", rules(src))
+
+
 class Flow2InputToSubprocess(unittest.TestCase):
     """input()/sys.argv reaching process sinks through tainted names."""
 
@@ -119,6 +214,22 @@ class Flow2InputToSubprocess(unittest.TestCase):
         self.assertIn("input-to-subprocess", found)
         # escalation pairing: structural medium + dataflow high
         self.assertIn("process-execution", found)
+
+    def test_input_to_subprocess_carries_origin_through_assignments(self):
+        src = (
+            "import subprocess\n"
+            "raw = input()\n"
+            "first = raw\n"
+            "command = str(first)\n"
+            "subprocess.run(command)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "input-to-subprocess"
+        )
+        self.assertEqual(finding["flow_evidence"]["source_lines"], [2])
+        self.assertEqual(finding["flow_evidence"]["sink_kind"], "subprocess")
+        self.assertEqual(finding["flow_evidence"]["sink_line"], 5)
 
     def test_taint_chain_three_hops(self):
         src = ("import subprocess\n"

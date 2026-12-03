@@ -152,6 +152,7 @@ from pathlib import Path
 from ._version import __version__
 from . import taint as _taint
 from . import authz as _authz
+from .android_manifest import collect_findings as _android_manifest_findings
 from .custom_rules import apply_custom_rules, load_custom_rules
 
 IGNORED_DIRS = {
@@ -197,7 +198,17 @@ EXCLUDE_GLOBS = (
 
 SOURCE_EXTENSIONS = {
     ".py", ".js", ".jsx", ".ts", ".tsx",
-    ".java", ".go", ".rs", ".php", ".rb"
+    ".java", ".go", ".rs", ".php", ".rb", ".xml"
+}
+
+# Coverage labels for the exact source extensions consumed by this analyzer.
+# These labels describe analyzer input scope, not complete language support.
+SOURCE_LANGUAGE_BY_EXTENSION = {
+    ".py": "python",
+    ".js": "javascript", ".jsx": "javascript",
+    ".ts": "typescript", ".tsx": "typescript",
+    ".java": "java", ".go": "go", ".rs": "rust",
+    ".php": "php", ".rb": "ruby", ".xml": "xml",
 }
 
 SECRET_PATTERN = re.compile(
@@ -542,16 +553,16 @@ def _line_carries_placeholder_marker(
     line: str, comment_starts: tuple = ("#",)
 ) -> bool:
     """W-1 comment-prose class (2026-12-01, MEASUREMENT.md §17): a quoted
-    value on a line whose COMMENT declares a placeholder (``api_key=
-    "strix-codex-oauth",  # placeholder; the hook overwrites
-    Authorization``, the measured codex.py:374 site) is documentation,
+    value on a line whose COMMENT declares a placeholder (a quoted
+    credential-like value followed by a placeholder comment, the measured
+    codex.py:374 site) is documentation,
     not a credential. Scope is deliberately the comment portion only
     (text after the first ``#``): marker words inside the KEY or value
     keep firing — the documented FP10 self-referential contract
-    (tests/rules/test_documented_fp_status.py,
-    FAKE_SAMPLE = "api_key = 'sk-abc123deadbeef'") must not be
-    suppressed, and a real credential whose key or comment-free line
-    carries a marker word is a false negative this engine refuses.
+    (tests/rules/test_documented_fp_status.py) must not be suppressed,
+    and a real high-entropy value whose key or comment-free line carries
+    a marker word is a false negative this engine refuses. The concrete
+    fake sample remains in the test fixture, not production source text.
     Vocabulary is the frozen PLACEHOLDER_MARKERS (the same 8 words the
     value-level check uses); value-level matches are already handled by
     _is_placeholder. Both directions are name-tested: a
@@ -762,12 +773,15 @@ class PythonSecurityVisitor(ast.NodeVisitor):
     """Detect security-sensitive Python constructs."""
 
     def __init__(self, tainted_names=None, zipfile_vars=None,
-                 request_tainted=None, placeholder_vars=None):
+                 request_tainted=None, placeholder_vars=None,
+                 input_origins=None, request_origins=None):
         self.findings = []
         self.tainted_names = tainted_names or set()
         # v0.14.0-dev PoC: plain names tainted by ``request.*`` data
         # (Flask/Django request attributes), used by ``request-to-sql``.
         self.request_tainted = request_tainted or set()
+        self.input_origins = input_origins or {}
+        self.request_origins = request_origins or {}
         # v0.14.0: names bound to dynamic-IN placeholder builders (e.g.
         # placeholders = ",".join("?" * len(STATUSES))) — exempted from the
         # f-string sql-injection shape; pre-pass collected per file.
@@ -776,6 +790,11 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # B202-equiv scope carve-out (tar symlink traversal does not apply
         # to the zip format).
         self.zipfile_vars = zipfile_vars or set()
+        self._starlette_cors_symbols = set()
+        self._flask_cors_symbols = set()
+        self._cors_module_aliases = {}
+        self._jwt_decode_symbols = set()
+        self._jwt_module_aliases = {}
         # v0.17.0-dev wave 1: per-scope fragment-binding tracking for the
         # measured sql-injection negatives (_sql_fragments_all_safe). The
         # base dict is module scope; each FunctionDef pushes a child scope.
@@ -917,13 +936,37 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 return True
         return False
 
-    def add(self, node, rule, severity, message):
-        self.findings.append({
+    def add(self, node, rule, severity, message, evidence=None):
+        finding = {
             "line": getattr(node, "lineno", 0),
             "rule": rule,
             "severity": severity,
             "message": message,
-        })
+        }
+        if isinstance(evidence, dict):
+            finding["flow_evidence"] = evidence
+        self.findings.append(finding)
+
+    def _flow_evidence(self, expression, source_family, sink_kind):
+        if source_family == "request":
+            origins = self.request_origins
+            source_pred = _taint.is_request_source
+        else:
+            origins = self.input_origins
+            source_pred = _taint.is_input_source
+        source_lines = _taint.source_lines_for_expr(
+            expression, origins, source_pred
+        )
+        sink_line = getattr(expression, "lineno", 0)
+        if not source_lines or not isinstance(sink_line, int) or sink_line < 1:
+            return None
+        return {
+            "source_family": source_family,
+            "source_lines": list(source_lines[:100]),
+            "sink_kind": sink_kind,
+            "sink_line": sink_line,
+            "analysis_scope": "single-file-static",
+        }
 
     # -- helpers ----------------------------------------------------------
 
@@ -960,6 +1003,45 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         return None
 
     @staticmethod
+    def _dict_boolean(node, key, expected):
+        if not isinstance(node, ast.Dict):
+            return False
+        for key_node, value_node in zip(node.keys, node.values):
+            if (
+                isinstance(key_node, ast.Constant)
+                and key_node.value == key
+                and isinstance(value_node, ast.Constant)
+                and value_node.value is expected
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _literal_contains(node, expected):
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str) and node.value.lower() == expected.lower()
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return any(
+                isinstance(item, ast.Constant)
+                and isinstance(item.value, str)
+                and item.value.lower() == expected.lower()
+                for item in node.elts
+            )
+        return False
+
+    @staticmethod
+    def _is_literal_wildcard(node):
+        """True only when an origin value is a literal '*' or literal collection containing it."""
+        if isinstance(node, ast.Constant):
+            return node.value == "*"
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return any(
+                isinstance(item, ast.Constant) and item.value == "*"
+                for item in node.elts
+            )
+        return False
+
+    @staticmethod
     def _is_sys_argv(node):
         """True for sys.argv expressions (root of a path-taint chain)."""
         if isinstance(node, ast.Subscript):
@@ -983,14 +1065,48 @@ class PythonSecurityVisitor(ast.NodeVisitor):
     # -- visitor ----------------------------------------------------------
 
     def visit_FunctionDef(self, node):
+        previous_request_taint = self.request_tainted
+        previous_origins = self.request_origins
+        local_bindings = _taint.bound_names(node)
+        inherited_taint = previous_request_taint - local_bindings
+        local_origins = _taint.propagate_scope_with_origins(
+            node, _taint.is_request_source
+        )
+        inherited_origins = {
+            name: lines for name, lines in previous_origins.items()
+            if name not in local_bindings
+        }
+        self.request_origins = {**inherited_origins, **local_origins}
+        self.request_tainted = inherited_taint | set(local_origins)
         self._fn_stack.append({})
-        self.generic_visit(node)
-        self._fn_stack.pop()
+        try:
+            self.generic_visit(node)
+        finally:
+            self._fn_stack.pop()
+            self.request_tainted = previous_request_taint
+            self.request_origins = previous_origins
 
     def visit_AsyncFunctionDef(self, node):
+        previous_request_taint = self.request_tainted
+        previous_origins = self.request_origins
+        local_bindings = _taint.bound_names(node)
+        inherited_taint = previous_request_taint - local_bindings
+        local_origins = _taint.propagate_scope_with_origins(
+            node, _taint.is_request_source
+        )
+        inherited_origins = {
+            name: lines for name, lines in previous_origins.items()
+            if name not in local_bindings
+        }
+        self.request_origins = {**inherited_origins, **local_origins}
+        self.request_tainted = inherited_taint | set(local_origins)
         self._fn_stack.append({})
-        self.generic_visit(node)
-        self._fn_stack.pop()
+        try:
+            self.generic_visit(node)
+        finally:
+            self._fn_stack.pop()
+            self.request_tainted = previous_request_taint
+            self.request_origins = previous_origins
 
     def visit_Call(self, node):
         name = None
@@ -998,6 +1114,79 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             name = node.func.id
         elif isinstance(node.func, ast.Attribute):
             name = node.func.attr
+
+        # CORS wildcard + credentialed requests can reflect arbitrary
+        # origins in common middleware configurations. This is a literal,
+        # same-call check only; aliases, computed origins, and cross-file
+        # configuration are deliberately not inferred.
+        dotted = self._dotted_name(node.func)
+        module_alias = dotted.split(".", 1)[0] if dotted else ""
+        imported_module = self._cors_module_aliases.get(module_alias)
+        qualified_starlette = (
+            imported_module == "starlette.middleware.cors"
+            and dotted.endswith(".CORSMiddleware")
+        )
+        qualified_flask = (
+            imported_module == "flask_cors" and dotted.endswith(".CORS")
+        )
+        cors_middleware_arg = (
+            name == "add_middleware"
+            and bool(node.args)
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id in self._starlette_cors_symbols
+        )
+        jwt_module = self._jwt_module_aliases.get(module_alias)
+        qualified_jwt_decode = (
+            dotted in {"jwt.decode", "jose.jwt.decode"}
+            or (
+                jwt_module in {"jwt", "jose.jwt"}
+                and dotted.endswith(".decode")
+            )
+        )
+        jwt_decode = (
+            name in self._jwt_decode_symbols or qualified_jwt_decode
+        )
+        if jwt_decode:
+            options = self._kwarg(node, "options")
+            algorithms = self._kwarg(node, "algorithms")
+            if (
+                self._dict_boolean(options, "verify_signature", False)
+                or self._literal_contains(algorithms, "none")
+            ):
+                self.add(
+                    node, "jwt-verification-disabled", "high",
+                    "JWT decoding disables signature verification or permits "
+                    "the none algorithm; require an explicit, trusted "
+                    "algorithm allowlist and verify signatures."
+                )
+
+        cors_call = (
+            name in self._starlette_cors_symbols
+            or name in self._flask_cors_symbols
+            or qualified_starlette
+            or qualified_flask
+            or cors_middleware_arg
+        )
+        if cors_call:
+            origins = (
+                self._kwarg(node, "allow_origins")
+                or self._kwarg(node, "origins")
+            )
+            credentials = (
+                self._kwarg(node, "allow_credentials")
+                or self._kwarg(node, "supports_credentials")
+            )
+            if (
+                self._is_literal_wildcard(origins)
+                and isinstance(credentials, ast.Constant)
+                and credentials.value is True
+            ):
+                self.add(
+                    node, "cors-wildcard-with-credentials", "medium",
+                    "CORS accepts every origin while enabling credentials; "
+                    "restrict origins to an explicit allowlist and review "
+                    "credentialed cross-origin access."
+                )
 
         # v0.17.0-dev wave 1: fragment-fragment accumulation for the
         # measured sql-injection negatives — X.append("literal = ?")
@@ -1115,7 +1304,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                         node, "input-to-subprocess", "high",
                         "Command string reaches a process sink from "
                         "input()/sys.argv — injection path confirmed by "
-                        "dataflow."
+                        "dataflow.",
+                        evidence=self._flow_evidence(
+                            arg, "input", "subprocess"
+                        ),
                     )
                     break
 
@@ -1215,6 +1407,41 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     "use parameterized queries."
                 )
 
+        # request-to-SSRF: only qualified outbound HTTP client sinks are
+        # considered, and only when the URL expression is tainted by a
+        # Flask/Django request-data source. Static URLs and arbitrary
+        # object.get() methods are intentionally outside this rule.
+        dotted = self._dotted_name(node.func)
+        ssrf_sinks = {
+            "requests.get", "requests.post", "requests.put",
+            "requests.patch", "requests.delete", "requests.head",
+            "requests.options", "requests.request", "requests.api.request",
+            "httpx.get", "httpx.post", "httpx.put", "httpx.patch",
+            "httpx.delete", "httpx.head", "httpx.options", "httpx.request",
+            "urllib.request.urlopen", "aiohttp.request",
+        }
+        if dotted in ssrf_sinks:
+            if dotted in {
+                "requests.request", "requests.api.request",
+                "httpx.request", "aiohttp.request",
+            }:
+                url_expr = (node.args[1] if len(node.args) > 1
+                            else self._kwarg(node, "url"))
+            else:
+                url_expr = (node.args[0] if node.args
+                            else self._kwarg(node, "url"))
+            if url_expr is not None and _taint.expr_tainted(
+                    url_expr, self.request_tainted, _taint.is_request_source):
+                self.add(
+                    node, "request-to-ssrf", "high",
+                    "Client-controlled request data reaches an outbound HTTP "
+                    "URL — validate and allowlist destinations, and block "
+                    "loopback, private, link-local, and cloud-metadata ranges.",
+                    evidence=self._flow_evidence(
+                        url_expr, "request", "outbound-http"
+                    ),
+                )
+
         # v0.14.0-dev PoC — flow 1 (request.* -> SQL): fires ONLY when the
         # query argument is tainted by request data AND the shape is one
         # the structural sql-injection rule does NOT already cover (those
@@ -1230,7 +1457,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             self.add(
                 node, "request-to-sql", "high",
                 "Query text reaches execute() from request.* data — "
-                "injection path confirmed by dataflow; parameterize."
+                "injection path confirmed by dataflow; parameterize.",
+                evidence=self._flow_evidence(
+                    node.args[0], "request", "sql-execute"
+                ),
             )
 
         # path-traversal: open(<user-controlled path>).
@@ -1240,8 +1470,27 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 self.add(
                     node, "path-traversal", "medium",
                     "File path derived from user input — validate/normalize "
-                    "against traversal."
+                    "against traversal.",
+                    evidence=self._flow_evidence(
+                        node.args[0], "input", "file-open"
+                    ),
                 )
+
+        # insecure-tempfile (CWE-377): mktemp() returns a pathname
+        # without atomically creating the file, allowing a race between
+        # name selection and later use. Keep the receiver package-qualified
+        # to avoid flagging unrelated application methods named mktemp.
+        if (
+            name == "mktemp"
+            and isinstance(node.func, ast.Attribute)
+            and self._root_name(node.func.value) == "tempfile"
+        ):
+            self.add(
+                node, "insecure-tempfile", "high",
+                "tempfile.mktemp() returns an unreserved path and is "
+                "vulnerable to a time-of-check/time-of-use race; use "
+                "mkstemp() or NamedTemporaryFile()."
+            )
 
         # weak-crypto: hashlib.md5 / hashlib.sha1 / hashlib.new("md5").
         if isinstance(node.func, ast.Attribute) and \
@@ -1593,6 +1842,15 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Import(self, node):
+        for alias in node.names:
+            if alias.name in {"flask_cors", "starlette.middleware.cors"}:
+                self._cors_module_aliases[
+                    alias.asname or alias.name.split(".", 1)[0]
+                ] = alias.name
+            if alias.name in {"jwt", "jose.jwt"}:
+                self._jwt_module_aliases[
+                    alias.asname or alias.name.split(".", 1)[0]
+                ] = alias.name
         # telnetlib-import (B401-equiv) / ftplib-import (B402-equiv):
         # plaintext-protocol stdlib modules, import level (Bandit
         # blacklist semantics: severity high).
@@ -1608,6 +1866,30 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node):
+        if node.module in {"jwt", "jose.jwt"}:
+            self._jwt_decode_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "decode"
+            )
+        elif node.module == "jose":
+            self._jwt_module_aliases.update({
+                alias.asname or alias.name: "jose.jwt"
+                for alias in node.names
+                if alias.name == "jwt"
+            })
+        if node.module == "starlette.middleware.cors":
+            self._starlette_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORSMiddleware"
+            )
+        elif node.module == "flask_cors":
+            self._flask_cors_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "CORS"
+            )
         rule = INSECURE_PROTOCOL_IMPORTS.get(
             (node.module or "").split(".")[0]) if node.module else None
         if rule:
@@ -1832,8 +2114,12 @@ def _collect_input_taints(tree):
 
 
 def _collect_request_taints(tree):
-    """v0.14.0-dev PoC: plain names tainted by ``request.*`` data."""
-    return _taint.propagate(tree, _taint.is_request_source)
+    """Names tainted by request data in module scope only.
+
+    Function-local propagation is computed when the visitor enters each
+    function, preventing sibling functions from sharing local taint names.
+    """
+    return _taint.propagate_scope(tree, _taint.is_request_source)
 
 
 def _is_excluded(rel_posix, filename):
@@ -1896,6 +2182,12 @@ def analyze_file(path, root, custom_rules=()):
                 zipfile_vars=_collect_zipfile_vars(tree),
                 request_tainted=_collect_request_taints(tree),
                 placeholder_vars=_collect_placeholder_vars(tree),
+                input_origins=_taint.propagate_with_origins(
+                    tree, _taint.is_input_source
+                ),
+                request_origins=_taint.propagate_scope_with_origins(
+                    tree, _taint.is_request_source
+                ),
             )
             visitor.visit(tree)
 
@@ -2009,6 +2301,13 @@ def analyze_file(path, root, custom_rules=()):
                     and item.get("severity") == "high"):
                 item["severity"] = "low"
 
+    if path.name.lower() == "androidmanifest.xml":
+        for item in _android_manifest_findings(content):
+            findings.append({
+                "file": str(path.relative_to(root)),
+                **item,
+            })
+
     if custom_rules:
         findings.extend(apply_custom_rules(
             content,
@@ -2029,6 +2328,8 @@ def analyze_repository(directory="."):
 
     findings = []
     scanned = 0
+    language_inventory = {}
+    language_read_errors = {}
 
     # v0.11.0: repo-local declarative policies (.mizan/rules.json). A
     # missing file is the normal case; a broken file yields explicit
@@ -2039,13 +2340,39 @@ def analyze_repository(directory="."):
 
     for path in iter_source_files(root):
         scanned += 1
-        findings.extend(analyze_file(path, root, custom_rules=custom_rules))
+        language = SOURCE_LANGUAGE_BY_EXTENSION.get(
+            path.suffix.lower(), "unknown"
+        )
+        language_inventory[language] = language_inventory.get(language, 0) + 1
+        file_findings = analyze_file(
+            path, root, custom_rules=custom_rules
+        )
+        if any(item.get("rule") == "file-read-error" for item in file_findings):
+            language_read_errors[language] = (
+                language_read_errors.get(language, 0) + 1
+            )
+        findings.extend(file_findings)
+
+    language_records = {
+        language: {
+            "eligible_files": count,
+            "analyzed_files": count - language_read_errors.get(language, 0),
+        }
+        for language, count in sorted(language_inventory.items())
+    }
+    analyzed_files = scanned - sum(language_read_errors.values())
 
     return {
         "engine": "MIZAN AST Analyzer",
         "version": __version__,
         "repository": str(root),
         "files_scanned": scanned,
+        "source_inventory": {
+            "scope": "analyzer-supported-source-extensions",
+            "eligible_files": scanned,
+            "analyzed_files": analyzed_files,
+            "languages": language_records,
+        },
         "findings_count": len(findings),
         "findings": findings,
         "custom_rules_loaded": len(custom_rules),

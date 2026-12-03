@@ -6,6 +6,19 @@
 
 بدء دورة التطوير التالية على رأس v0.16.0.
 
+### MAGED dependency reachability evidence — 2026-12-03
+
+- Added `dependency_reachability` to the MAGED report and versioned schema. It keeps manifest declaration, exact lockfile provenance, and repository-level static import matches as separate evidence states.
+- Added a 5,000-package cap with visible partial/truncated status, unsupported-ecosystem and no-source handling, and tests for declared+locked+imported, no import match, non-evaluable cases, invalid inputs, and truncation.
+- Explicitly does not attribute import matches to individual files, infer runtime reachability, treat a missing import as safe, create causal/attack-path edges, or alter severity.
+
+### MAGED evidence engine and static-flow provenance — 2026-12-03
+
+- Added the evidence-preserving `mizan maged` synthesis layer over the ten required scanner sections: canonical fingerprint/severity grouping, scanner provenance, fail-closed coverage, redacted output, and a versioned `mizan.maged.v1` JSON Schema with a Draft 2020-12 report-validation test.
+- Added bounded exact-identity review clusters for repository-relative file paths, dependency ecosystem/package pairs, and vulnerability identifiers. Added same-fingerprint severity-disagreement records; conflicting severities remain visible and require human review.
+- Extended the existing Python taint PoC to preserve source-line provenance through assignment fixpoints. The analyzer emits structured source/sink evidence for request-to-SQL, request-to-SSRF, input-to-subprocess, and input-to-open paths. MAGED accepts only AST-analyzer evidence whose repository-relative Python file and source/sink line bounds validate; path output is bounded and explicitly non-runtime.
+- Limits remain explicit: no cross-module call graph, no dependency reachability proof, no causal inference from shared artifacts, no automatic severity arbitration, and no exploitability claim.
+
 ### الموجة W-1 — إغلاق فئات الدقة الأربع المقاسة في المحرك (2026-12-01): 1089 → 1111 أخضر
 
 - **الفئات الأربع المقاسة في بوابة P1 (§16) نُفِّذت كاستبعادات نية القاعدة الموثقة في المحرك** (`src/mizan/analyzer.py`) لا كتجاوزات يدوية: أسرار — رموز قوالب المُرمِّزات بأقواس الزاوية، والنصوص المساعدة، واسم متغير البيئة (ALL_CAPS)، والنثر التعليقي في الجزء التعليقي بعد `#` فقط؛ sql-injection — ربط المعرفات/الثوابت (`_binop_is_constant_bound_sql`: كل معامِل ديناميكي Name/Attribute بلا ذيل قيمة)، ومولدات فتحات الربط في `join`، وهيكل PRAGMA الذي لا يقبل معاملات ربط؛ bidi — شكل ثابت الكشف (صنف محرف regex يعدّد المدى أو اسم ثابت يعلن النية)؛ dynamic-execution — أصول الـJS المدمجة تحت `static/assets/`؛ وسطحان: `*.d.ts` (ملفات إعلان نوع بلا قيم تشغيلية) وأشجار/ملفات الاختبار (`e2e`، `conftest.py`).
@@ -1148,3 +1161,110 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 
 ## [0.1.0] — الأساس الأولي
 - الفحص الثابت الأساسي وواجهة CLI.
+
+
+### MAGED source-file dependency evidence — 2026-12-03
+
+- Static import references are now attributed to exact repository-relative source files rather than only an aggregate repository-level match.
+- Added explicit limits: 20,000 source files, 1,000,000 dependency/file comparisons, and 50 listed matching files per dependency. Limit hits are visible through partial/truncated fields; absence is marked not-evaluable when coverage is cut short.
+- Added focused tests for exact file attribution and comparison-cap behavior. No runtime reachability or cross-file call-graph claim is made.
+
+
+### MAGED literal dynamic import evidence — 2026-12-03
+
+- Added AST recognition for literal Python `importlib.import_module("pkg")` and `__import__("pkg")` calls, separately from ordinary static imports.
+- Added `dynamic_import_status` and bounded `matched_dynamic_source_files` provenance so literal dynamic loading is visible without being conflated with static imports or runtime reachability.
+- Added a focused positive test; non-literal loader arguments and indirect/aliased loader calls remain explicitly out of scope.
+
+
+### Added — 2026-12-03
+
+- Added a bounded Python cross-file reference index to MAGED for exact
+  in-repository module imports, imported top-level symbols, and direct call
+  sites. Unresolved and star imports remain explicit; file, AST-node, and
+  reference caps expose partial coverage. No runtime reachability or causal
+  path is claimed.
+
+
+### MAGED — 2026-12-03: qualified Python call-site evidence
+
+- Resolve explicit one-level module-qualified calls (module alias plus
+  top-level function) alongside direct calls to imported function symbols.
+- Preserve line/column and resolution form in call-site records and project
+  each call site as a distinct Security Graph node.
+- Keep attribute chains, methods, dynamic dispatch, and runtime execution
+  unresolved; no runtime call-graph claim is made.
+
+
+### MAGED — 2026-12-03: conservative Python call-site resolution
+
+- Added exact one-level module-alias calls and direct imported top-level
+  function calls with source line/column provenance.
+- Added lexical shadowing guards for function parameters/local bindings and
+  module-level reassignments; function-local imports are not promoted to
+  module aliases.
+- Imported constants/classes and attribute chains do not produce call edges.
+- Parse errors and file/AST/reference caps now independently mark coverage
+  partial and expose the specific truncation cause.
+
+
+- Ambiguous `from package import name` cases where both a package attribute
+  and same-named local submodule exist are now left unresolved rather than
+  selecting one interpretation.
+
+- Dotted imports without an explicit alias no longer bind their top-level
+  package name to a submodule target for call-site resolution.
+
+- Recognize conventional `src/` import roots so `src/package/module.py`
+  resolves as `package.module`; duplicate module paths across roots remain
+  unresolved.
+
+- Call-site evidence now identifies caller scope/function and target definition
+  line; Security Graph projects direct static calls as caller-function →
+  call-site → callee-function nodes/edges.
+
+
+### MAGED — 2026-12-03: bounded static call-chain composition
+
+- Compose resolved Python function call sites into ordered candidate chains.
+- Preserve function identities, call-site IDs, line numbers, depth, and cycle markers.
+- Bound composition to depth 8, 1,000 paths, and 100,000 expansion steps; hitting a limit marks the report partial.
+- Chains are static reference compositions, not proof of execution, path feasibility, runtime reachability, or data flow.
+- Added positive, cycle, and path-cap regression tests.
+
+
+### MAGED — 2026-12-03: conservative imported class-method references
+
+- Resolve a direct method call through an exactly imported top-level class alias when the method is declared directly in that class.
+- Preserve target class identity and method definition line in call-site and Security Graph evidence; call-chain composition uses the qualified class/method identity.
+- Inheritance, instance type inference, re-exports, attribute chains, and dynamic dispatch remain unresolved.
+- Added a focused regression test; no runtime call or method dispatch claim is made.
+
+
+### MAGED — 2026-12-03: conservative imported class-method references
+
+- Resolve one-level calls through an exact imported top-level class alias when the method is directly defined in that class.
+- Preserve class identity and target definition line in the call-site evidence and Security Graph.
+- Keep inheritance, instance receiver inference, re-exports, attribute chains, and dynamic dispatch unresolved.
+- Add regression coverage that graph targets are labelled `class-method`, not `top-level`.
+
+
+### MAGED — 2026-12-03: lexical receiver and conservative inheritance references
+
+- Resolve self.method() and cls.method() only in a directly enclosing top-level class method when the receiver is the exact first positional parameter and is not rebound.
+- Resolve inherited methods through one exact local or imported base class; multiple inheritance, deeper inheritance, external bases, and inferred instance types remain unresolved.
+- Preserve caller class/method, receiver kind, target class, and inheritance depth in call-site evidence; compose these references into bounded static call chains and Security Graph.
+- No instance existence, runtime dispatch, execution, exploitability, or runtime reachability claim is made.
+- Added receiver, single-base inheritance, multiple-inheritance rejection, no-type-guessing, and graph provenance regression tests.
+
+
+- Tightened receiver semantics: self is not resolved for staticmethod/classmethod declarations, and cls requires an explicit classmethod decorator; added negative regression tests for both lookalikes.
+
+
+### MAGED — 2026-12-03: conservative inheritance and descriptor semantics
+
+- Resolve one base expressed through an exact local module import alias, in addition to same-module and imported-class aliases.
+- Reject rebound module aliases, unresolved bases, multiple inheritance, and unsupported base expressions.
+- Record method descriptor kind only for undecorated, exact `@classmethod`, and exact `@staticmethod` declarations; unknown decorators remain unresolved.
+- Restrict `cls` receiver targets to known class/static methods.
+- Preserve descriptor metadata in call-site evidence and Security Graph; no runtime dispatch or reachability claim is introduced.

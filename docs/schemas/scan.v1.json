@@ -1,0 +1,363 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/tibatechapp-ship-it/MIZAN/main/docs/schemas/scan.v1.json",
+  "title": "MIZAN scan envelope",
+  "description": "Independent scan-run identity and lifecycle contract. A scan envelope describes what was attempted and measured; it is not a claim that coverage is complete. Started/completed timestamps are captured around scanner orchestration.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "scan_id",
+    "engine",
+    "engine_version",
+    "started_at",
+    "completed_at",
+    "state",
+    "mode",
+    "execution_performed",
+    "target",
+    "coverage",
+    "finding_ids",
+    "evidence_ids",
+    "limitations"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mizan.scan.v1"
+    },
+    "scan_id": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]+$"
+    },
+    "engine": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "engine_version": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 128
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "completed_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "state": {
+      "enum": [
+        "running",
+        "complete-clean",
+        "complete-with-findings",
+        "incomplete",
+        "failed",
+        "cancelled"
+      ]
+    },
+    "mode": {
+      "enum": [
+        "read-only",
+        "remediation",
+        "verification"
+      ]
+    },
+    "execution_performed": {
+      "type": "boolean"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "display_name"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "local-path",
+            "repository",
+            "archive",
+            "artifact",
+            "unknown"
+          ]
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 256
+        }
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "required_sections",
+        "completed_sections",
+        "missing_sections",
+        "failed_sections",
+        "incomplete_sources"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "complete",
+            "partial",
+            "unknown"
+          ]
+        },
+        "required_sections": {
+          "$ref": "#/$defs/stringList"
+        },
+        "completed_sections": {
+          "$ref": "#/$defs/stringList"
+        },
+        "missing_sections": {
+          "$ref": "#/$defs/stringList"
+        },
+        "failed_sections": {
+          "$ref": "#/$defs/stringList"
+        },
+        "incomplete_sources": {
+          "$ref": "#/$defs/stringList"
+        }
+      }
+    },
+    "finding_ids": {
+      "$ref": "#/$defs/idList"
+    },
+    "evidence_ids": {
+      "$ref": "#/$defs/idList"
+    },
+    "limitations": {
+      "$ref": "#/$defs/stringList"
+    }
+  },
+  "$defs": {
+    "stringList": {
+      "type": "array",
+      "maxItems": 10000,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      }
+    },
+    "idList": {
+      "type": "array",
+      "maxItems": 100000,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 128
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "enum": [
+              "complete-clean",
+              "complete-with-findings",
+              "incomplete",
+              "failed",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "completed_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "read-only"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "execution_performed": {
+            "const": false
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-clean"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "state": {
+                "const": "complete"
+              },
+              "missing_sections": {
+                "maxItems": 0
+              },
+              "failed_sections": {
+                "maxItems": 0
+              },
+              "incomplete_sources": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-clean"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finding_ids": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-with-findings"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "state": {
+                "const": "complete"
+              },
+              "missing_sections": {
+                "maxItems": 0
+              },
+              "failed_sections": {
+                "maxItems": 0
+              },
+              "incomplete_sources": {
+                "maxItems": 0
+              }
+            }
+          },
+          "finding_ids": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-clean"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finding_ids": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-with-findings"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "state": {
+                "const": "complete"
+              },
+              "missing_sections": {
+                "maxItems": 0
+              },
+              "failed_sections": {
+                "maxItems": 0
+              },
+              "incomplete_sources": {
+                "maxItems": 0
+              }
+            }
+          },
+          "finding_ids": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

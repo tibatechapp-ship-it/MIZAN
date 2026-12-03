@@ -32,6 +32,8 @@ class MasterEngineTests(unittest.TestCase):
             "scanner",
             "git",
             "ci",
+            "containers",
+            "iac",
             "dependencies",
             "change_risk",
         }
@@ -59,11 +61,40 @@ class MasterEngineTests(unittest.TestCase):
             "scanner",
             "git",
             "ci",
+            "containers",
+            "iac",
             "dependencies",
             "change_risk",
         ):
             with self.subTest(engine=engine):
                 self.assertIsInstance(result[engine], dict)
+
+    def test_iac_engine_is_read_only(self):
+        result = full_scan_repository(self.root)
+        self.assertEqual(result["iac"]["mode"], "read-only")
+        self.assertFalse(result["iac"]["execution_performed"])
+        self.assertEqual(result["iac"]["files_scanned"], 0)
+
+    def test_invalid_iac_marks_full_scan_incomplete(self):
+        template = self.root / "infra" / "template.yaml"
+        template.parent.mkdir(parents=True)
+        template.write_text("Resources: [invalid", encoding="utf-8")
+        result = full_scan_repository(self.root)
+        self.assertIn("iac", result["scanners_failed"])
+        self.assertIn("error", result["iac"])
+
+    def test_invalid_compose_marks_full_scan_incomplete(self):
+        (self.root / "compose.yaml").write_text(
+            "services: [not-valid", encoding="utf-8")
+        result = full_scan_repository(self.root)
+        self.assertIn("containers", result["scanners_failed"])
+        self.assertIn("error", result["containers"])
+
+    def test_container_engine_is_read_only(self):
+        result = full_scan_repository(self.root)
+        self.assertEqual(result["containers"]["mode"], "read-only")
+        self.assertFalse(result["containers"]["execution_performed"])
+        self.assertEqual(result["containers"]["files_scanned"], 0)
 
     def test_invalid_directory(self):
         with self.assertRaises(ValueError):

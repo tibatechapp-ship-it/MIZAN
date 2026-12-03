@@ -6,9 +6,10 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field, asdict
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from mizan.scan import scan_repository
 
@@ -33,6 +34,8 @@ class FixResult:
     skipped: list = field(default_factory=list)
     test_output: str = ""
     tests_passed: bool | None = None
+    rollback_failed: list = field(default_factory=list)
+    apply_error: str = ""
 
 
 # ----- version helpers -----
@@ -205,8 +208,7 @@ def _apply_to_pyproject_toml(path, plan):
 
     # Case 3: Poetry with ^/~ prefix: name = "^old"
     pattern3 = _re.compile(
-        rf'(^\s*{pkg_re}\s*=\s*"[\^~]){old_re}(")',
-        _re.MULTILINE,
+        rf'(^\s*{pkg_re}\s*=\s*"[\^~]){old_re}(")',        _re.MULTILINE,
     )
     new_content, n3 = pattern3.subn(rf'\g<1>{new_v}\g<2>', new_content)
 
@@ -218,10 +220,49 @@ def _apply_to_pyproject_toml(path, plan):
     return True
 
 
+def _safe_manifest_path(root, manifest):
+    """Resolve a manifest only when it is a regular, in-root, non-symlink file.
+
+    Manifest paths are untrusted scan data. Reject absolute paths, traversal,
+    Windows drive/UNC paths, backslash separators, symlinked parents and
+    symlinked files before either backup or mutation.
+    """
+    if not isinstance(manifest, str) or not manifest or "\x00" in manifest:
+        return None
+    relative = Path(manifest)
+    windows = PureWindowsPath(manifest)
+    if (
+        relative.is_absolute()
+        or windows.is_absolute()
+        or windows.drive
+        or "\\" in manifest
+        or ".." in relative.parts
+        or not relative.parts
+    ):
+        return None
+
+    root_path = Path(root).resolve()
+    candidate = root_path
+    for part in relative.parts[:-1]:
+        if part in ("", "."):
+            continue
+        candidate = candidate / part
+        if candidate.is_symlink():
+            return None
+    candidate = candidate / relative.parts[-1]
+    if candidate.is_symlink() or not candidate.is_file():
+        return None
+    try:
+        candidate.resolve(strict=True).relative_to(root_path)
+    except (OSError, ValueError):
+        return None
+    return candidate
+
+
 def _apply_plan(root, plan):
-    """Apply a single plan to the appropriate manifest. Returns bool."""
-    manifest_path = root / plan.manifest
-    if not manifest_path.exists() or plan.target_version is None:
+    """Apply a single plan only to a validated in-repository manifest."""
+    manifest_path = _safe_manifest_path(root, plan.manifest)
+    if manifest_path is None or plan.target_version is None:
         return False
     if manifest_path.name == "requirements.txt":
         return _apply_to_requirements_txt(manifest_path, plan)
@@ -304,7 +345,8 @@ def run_tests(root, timeout=180):
 # ----- orchestrator -----
 
 def apply_fixes(root, plans, validate=True):
-    """Apply plans with backup + validation + rollback."""
+    """Apply plans transactionally with in-root backups and rollback."""
+    root = Path(root).resolve()
     result = FixResult()
     to_apply = [p for p in plans if p.target_version is not None]
     result.skipped = [asdict(p) for p in plans if p.target_version is None]
@@ -312,51 +354,83 @@ def apply_fixes(root, plans, validate=True):
     if not to_apply:
         return result
 
-    # backup directory
-    backup_dir = root / ".mizan" / "backup" / time.strftime("%Y%m%d-%H%M%S")
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    # The backup root is itself security-sensitive: never follow a project
+    # supplied .mizan symlink and never place backups outside the repository.
+    mizan_dir = root / ".mizan"
+    backup_root = mizan_dir / "backup"
+    try:
+        if mizan_dir.is_symlink() or backup_root.is_symlink():
+            raise OSError("MIZAN backup directory must not be a symlink")
+        mizan_dir.mkdir(parents=True, exist_ok=True)
+        backup_root.mkdir(parents=True, exist_ok=True)
+        backup_root.resolve(strict=True).relative_to(root)
+        backup_dir = Path(tempfile.mkdtemp(
+            prefix=time.strftime("%Y%m%d-%H%M%S") + "-", dir=backup_root
+        ))
+    except (OSError, ValueError) as exc:
+        result.apply_error = f"backup directory is unsafe or unavailable: {exc}"
+        return result
 
-    # group plans by manifest
     by_manifest = {}
     for plan in to_apply:
         by_manifest.setdefault(plan.manifest, []).append(plan)
 
-    # backup + apply
     applied_manifests = []
     for manifest, mplans in by_manifest.items():
-        manifest_path = root / manifest
-        if not manifest_path.exists():
+        manifest_path = _safe_manifest_path(root, manifest)
+        if manifest_path is None:
+            for plan in mplans:
+                skipped = asdict(plan)
+                skipped["reason"] = "unsafe_or_unavailable_manifest"
+                result.skipped.append(skipped)
             continue
-        backup_path = backup_dir / manifest_path.name
+
+        backup_path = backup_dir / Path(manifest)
         try:
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
-        except OSError:
-            continue
+        except OSError as exc:
+            result.apply_error = f"backup failed for {manifest}: {exc}"
+            break
+
+        # Register the backup BEFORE applying. A writer may modify bytes and
+        # then raise; that partial mutation must still be eligible for restore.
+        transaction_entry = (manifest_path, backup_path)
+        applied_manifests.append(transaction_entry)
         any_changed = False
-        for plan in mplans:
-            if _apply_plan(root, plan):
-                result.applied.append(asdict(plan))
-                any_changed = True
-        if any_changed:
-            applied_manifests.append((manifest_path, backup_path))
+        try:
+            for plan in mplans:
+                if _apply_plan(root, plan):
+                    result.applied.append(asdict(plan))
+                    any_changed = True
+        except Exception as exc:  # noqa: BLE001 — rollback must cover writer failures
+            result.apply_error = f"apply failed for {manifest}: {type(exc).__name__}: {exc}"
+            break
+        if not any_changed:
+            applied_manifests.pop()
 
-    if not applied_manifests:
-        return result
-
-    # validate
-    if validate:
+    should_rollback = bool(result.apply_error)
+    if validate and not should_rollback and applied_manifests:
         passed, output = run_tests(root)
         result.test_output = output
         result.tests_passed = passed
-        if passed is False:
-            # rollback
-            for manifest_path, backup_path in applied_manifests:
-                try:
-                    shutil.copy2(backup_path, manifest_path)
-                    result.rolled_back.append(str(manifest_path.relative_to(root)))
-                except OSError:
-                    pass
-            result.applied = []
+        should_rollback = passed is not True
+
+    if should_rollback:
+        for manifest_path, backup_path in applied_manifests:
+            relative = str(manifest_path.relative_to(root))
+            # Re-check the path immediately before restoration; do not let a
+            # swapped-in symlink redirect the rollback write outside the root.
+            safe_path = _safe_manifest_path(root, relative)
+            if safe_path is None or safe_path != manifest_path:
+                result.rollback_failed.append(relative)
+                continue
+            try:
+                shutil.copy2(backup_path, safe_path)
+                result.rolled_back.append(relative)
+            except OSError:
+                result.rollback_failed.append(relative)
+        result.applied = []
 
     return result
 
@@ -430,15 +504,26 @@ def main(argv=None):
             print(f"Rolled back {len(result.rolled_back)} manifest(s) due to test failure:")
             for m in result.rolled_back:
                 print(f"  - {m}")
+        if result.apply_error:
+            print(f"Apply error: {result.apply_error}")
+        if result.rollback_failed:
+            print("ROLLBACK FAILED for manifest(s):")
+            for m in result.rollback_failed:
+                print(f"  ! {m} (manual recovery required)")
         if result.tests_passed is True:
             print("Tests: PASSED")
         elif result.tests_passed is False:
-            print("Tests: FAILED (rolled back)")
+            if result.rollback_failed:
+                print("Tests: FAILED (rollback incomplete; manual recovery required)")
+            else:
+                print("Tests: FAILED (rolled back)")
             print("Test output (tail):")
             print(result.test_output)
         elif result.tests_passed is None:
             print("Tests: not run (no test command detected)")
 
+    if result.rollback_failed or result.apply_error:
+        return 2
     if result.rolled_back:
         return 1
     return 0

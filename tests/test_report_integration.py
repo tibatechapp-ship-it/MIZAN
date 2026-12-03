@@ -19,6 +19,7 @@ developer's real ~/.mizan/disclosures.db is never touched.
 import json
 import os
 import sqlite3
+from contextlib import closing
 import subprocess
 import sys
 import tempfile
@@ -193,7 +194,7 @@ class ReportIntegrationTests(unittest.TestCase):
         # simulate 91 days: roll the deadline back
         past = (datetime.now(timezone.utc)
                 - timedelta(days=91)).isoformat()
-        with sqlite3.connect(self.db) as conn:
+        with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("UPDATE disclosures SET deadline = ?", (past,))
 
         late = self._report("overdue")

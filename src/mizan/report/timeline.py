@@ -16,6 +16,7 @@ to the previous one (genesis prev_hash = 64 zeros).
 import json
 import os
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -71,12 +72,27 @@ class Timeline:
     def __init__(self, db_path=None):
         self.db_path = Path(db_path or default_db_path())
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.executescript(_SCHEMA)
+
+    @contextmanager
+    def _connection(self):
+        """Commit/rollback and always close the SQLite connection.
+
+        sqlite3.Connection as a context manager handles transactions but
+        does not close the connection; explicit closure avoids descriptor
+        leaks across repeated report operations.
+        """
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
 
     # -- chain ----------------------------------------------------------
     def last_hash(self) -> str:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             row = conn.execute(
                 "SELECT report_hash FROM chain ORDER BY seq DESC LIMIT 1"
             ).fetchone()
@@ -90,7 +106,7 @@ class Timeline:
         fid = fingerprint(finding)
         now = datetime.now(timezone.utc)
         deadline = now + timedelta(days=DISCLOSURE_DAYS)
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO disclosures VALUES "
                 "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -105,10 +121,14 @@ class Timeline:
                  json.dumps(finding, ensure_ascii=False, sort_keys=True),
                  ""),
             )
+            previous = conn.execute(
+                "SELECT report_hash FROM chain ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            prev_hash = previous[0] if previous else GENESIS_HASH
             conn.execute(
                 "INSERT INTO chain (id, report_hash, prev_hash, created_at) "
                 "VALUES (?,?,?,?)",
-                (fid, report_hash, self.last_hash(), now.isoformat()),
+                (fid, report_hash, prev_hash, now.isoformat()),
             )
         return fid
 
@@ -117,7 +137,7 @@ class Timeline:
         """Disclosures past the 90-day deadline in a non-terminal status."""
         now = (now or datetime.now(timezone.utc)).isoformat()
         placeholders = ",".join("?" * len(TERMINAL))
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             return conn.execute(
                 "SELECT id, repo, rule, deadline, status FROM disclosures "
                 f"WHERE deadline < ? AND status NOT IN ({placeholders}) "
@@ -130,20 +150,20 @@ class Timeline:
             raise ValueError(
                 f"invalid status {status!r}; allowed: {STATUSES}"
             )
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.execute(
                 "UPDATE disclosures SET status = ? WHERE id = ?", (status, fid)
             )
 
     def entry(self, fid: str):
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(
                 "SELECT * FROM disclosures WHERE id = ?", (fid,)
             ).fetchone()
 
     def all_entries(self) -> list:
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connection() as conn:
             conn.row_factory = sqlite3.Row
             return conn.execute(
                 "SELECT * FROM disclosures ORDER BY first_seen"
