@@ -16,6 +16,7 @@ from typing import Any
 
 from .gate import fingerprint, normalize_severity
 from .dependency_reachability import build_dependency_reachability
+from .cross_file_references import build_cross_file_references
 from .report.redact import redact
 
 
@@ -523,6 +524,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
     dependency_reachability = build_dependency_reachability(
         dependency_records, root
     )
+    cross_file_references = build_cross_file_references(root)
     from .security_graph import build_security_graph
     security_graph = build_security_graph(findings, flow_paths)
     state = (
@@ -558,6 +560,9 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "static_flow_paths": len(flow_paths),
             "security_graph_nodes": security_graph["node_count"],
             "security_graph_edges": security_graph["edge_count"],
+            "cross_file_module_imports": len(cross_file_references["module_imports"]),
+            "cross_file_symbol_references": len(cross_file_references["symbol_references"]),
+            "cross_file_call_sites": len(cross_file_references["call_site_references"]),
         },
         "findings": findings,
         "conflicts": _detect_severity_conflicts(findings),
@@ -565,6 +570,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         "flow_paths_truncated": flow_paths_truncated,
         "security_graph": security_graph,
         "dependency_reachability": dependency_reachability,
+        "cross_file_references": cross_file_references,
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
