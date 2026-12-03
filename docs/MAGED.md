@@ -63,6 +63,9 @@ The result schema is `mizan.maged.v1` and contains:
 5. Before printing or writing JSON, the CLI scans the serialized report for
    remaining secret-shaped values. If any pattern remains, it blocks output
    and returns exit code 2; it does not write a partial report.
+6. Incomplete coverage includes bounded, redacted reason details for unresolved
+   dependencies and vulnerability-feed errors. The report does not dump raw
+   scanner payloads or arbitrary exception text.
 6. A missing required scanner, failed scanner, unresolved coverage condition,
    or incomplete source keeps the overall state at `incomplete`.
 
