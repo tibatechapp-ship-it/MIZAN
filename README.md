@@ -14,7 +14,7 @@ pass, explained in plain language, never executed.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Self-scan](https://img.shields.io/badge/self--scan-0%20actionable%20findings-brightgreen)](CHANGELOG.md)
 
-[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-nine-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
+[Quickstart](#quickstart) · [The engine](#the-engine-one-pass-ten-scanners) · [Measured](#measured-not-marketed) · [The gate](#the-gate-honest-exit-codes) · [Policies](#custom-policies) · [GitHub Action](#github-action) · [Docs](#documentation)
 
 </div>
 
@@ -101,7 +101,7 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
-- **Frozen Python AST golden corpus** — 27 security rules × (5 positive + 5
+- **Frozen Python AST golden corpus** — 29 security rules × (5 positive + 5
   negative) = 270 samples, plus 19 edge cases: **145/145 true
   positives, 0 false positives, 0 false negatives** (precision and
   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
