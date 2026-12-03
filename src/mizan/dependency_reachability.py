@@ -261,6 +261,10 @@ def build_dependency_reachability(
         "not_evaluable": sum(
             item["import_status"] == "not-evaluable" for item in output
         ),
+        "dynamic_import_referenced": sum(
+            item["dynamic_import_status"] == "literal-dynamic-import-referenced"
+            for item in output
+        ),
     }
     return {
         "schema": "mizan.dependency-reachability.v1",
