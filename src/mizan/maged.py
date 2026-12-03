@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from .gate import fingerprint, normalize_severity
+from .report.redact import redact
 
 
 REQUIRED_SECTIONS = (
@@ -191,7 +192,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
         "schema": "mizan.maged.v1",
         "engine": "MAGED",
         "version": raw.get("version"),
-        "repository": str(root),
+        "repository": redact(str(root)),
         "mode": "read-only",
         "execution_performed": False,
         "execution": raw.get("execution", {}),
