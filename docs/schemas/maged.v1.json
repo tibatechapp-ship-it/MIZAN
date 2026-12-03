@@ -229,7 +229,7 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "ecosystem", "declaration", "manifest_sources", "lock_status", "lock_sources", "versions", "import_status", "matched_source_files", "matched_source_files_count", "matched_source_files_truncated", "inventory_records"],
+            "required": ["name", "ecosystem", "declaration", "manifest_sources", "lock_status", "lock_sources", "versions", "import_status", "matched_source_files", "matched_source_files_count", "matched_source_files_truncated", "dynamic_import_status", "matched_dynamic_source_files", "matched_dynamic_source_files_count", "matched_dynamic_source_files_truncated", "inventory_records"],
             "properties": {
               "name": {"type": "string"},
               "ecosystem": {"type": "string"},
@@ -242,6 +242,10 @@
               "matched_source_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
               "matched_source_files_count": {"type": "integer", "minimum": 0},
               "matched_source_files_truncated": {"type": "boolean"},
+              "dynamic_import_status": {"enum": ["literal-dynamic-import-referenced", "not-observed", "not-evaluable"]},
+              "matched_dynamic_source_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
+              "matched_dynamic_source_files_count": {"type": "integer", "minimum": 0},
+              "matched_dynamic_source_files_truncated": {"type": "boolean"},
               "inventory_records": {"type": "integer", "minimum": 1}
             }
           }
