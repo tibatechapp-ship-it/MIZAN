@@ -125,6 +125,39 @@ class FlowRequestScopeIsolation(unittest.TestCase):
         self.assertIn("request-to-ssrf", rules(src))
 
 
+class FlowRequestNestedShadowing(unittest.TestCase):
+    def test_nested_function_local_assignment_shadows_outer_request_taint(self):
+        src = (
+            "import requests\\n"
+            "def outer(request):\\n"
+            "    target = request.args.get('url')\\n"
+            "    def inner():\\n"
+            "        target = 'https://example.com/health'\\n"
+            "        return requests.get(target)\\n"
+        )
+        self.assertNotIn("request-to-ssrf", rules(src))
+
+    def test_nested_function_parameter_shadows_outer_request_taint(self):
+        src = (
+            "import requests\\n"
+            "def outer(request):\\n"
+            "    target = request.args.get('url')\\n"
+            "    def inner(target):\\n"
+            "        return requests.get(target)\\n"
+        )
+        self.assertNotIn("request-to-ssrf", rules(src))
+
+    def test_nested_function_closure_keeps_outer_request_taint(self):
+        src = (
+            "import requests\\n"
+            "def outer(request):\\n"
+            "    target = request.args.get('url')\\n"
+            "    def inner():\\n"
+            "        return requests.get(target)\\n"
+        )
+        self.assertIn("request-to-ssrf", rules(src))
+
+
 class Flow2InputToSubprocess(unittest.TestCase):
     """input()/sys.argv reaching process sinks through tainted names."""
 
