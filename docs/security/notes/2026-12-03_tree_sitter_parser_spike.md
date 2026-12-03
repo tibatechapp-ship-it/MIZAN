@@ -164,6 +164,36 @@ checking or project build was run.
 
 
 
+## Latest exact-head measurement and TypeScript 7 adjudication
+
+MIZAN CI #727 reran the same frozen commits after bounded diagnostics were
+added. This is a separate hosted-run measurement, not a controlled benchmark
+against #711:
+
+| Repository | Files | Files with parser errors | Error nodes | Parse time | Peak Python-traced memory |
+|---|---:|---:|---:|---:|---:|
+| Express | 142 | 0 | 0 | 1.023 s | 2.68 MB |
+| Hono | 427 | 8 | 499 | 5.321 s | 11.57 MB |
+| Vitest | 2,526 | 9 | 48 | 9.704 s | 6.63 MB |
+| **Total** | **3,095** | **17** | **547** | **16.048 s** | per-repository |
+
+The difference from earlier 4.861 s / 13.807 s measurements demonstrates
+substantial CI-run variance; these values are not a stable throughput benchmark.
+Memory is Python `tracemalloc`, not native RSS.
+
+The TypeScript 6.0.3 comparison found eight Hono files and six Vitest files
+flagged only by Tree-sitter; TypeScript reported no parse diagnostics in those
+files. The one Vitest file flagged by both parsers is a deliberately malformed
+fixture. However, the Vitest workspace declares TypeScript `^7.0.2`, so a
+version-matched check is required.
+
+A follow-up CI attempt using the TypeScript 7.0.2 package API failed because
+that package no longer exposes the legacy `ScriptTarget` API. The experiment
+now uses the TypeScript 7.0.2 CLI with `--noCheck`, `--noResolve`, and
+`--noLib`, retaining only TS1xxx syntax diagnostics. This avoids type-checking
+and module-resolution noise. The result is pending on the next exact-head CI
+run; no TypeScript 7 conclusion is claimed until it passes.
+
 ## Interpretation and decision
 
 The frozen external corpus gate has now been executed successfully at the
