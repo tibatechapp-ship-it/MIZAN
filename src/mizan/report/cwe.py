@@ -41,6 +41,7 @@ CWE_DB = {
     "CWE-494": "Download of Code Without Integrity Check",
     "CWE-522": "Insufficiently Protected Credentials",
     "CWE-668": "Exposure of Resource to Wrong Sphere",
+    "CWE-732": "Incorrect Permission Assignment for Critical Resource",
     "CWE-829": "Inclusion of Functionality from Untrusted Control Sphere",
     "CWE-926": "Improper Export of Android Application Components",
     "CWE-916": "Use of Password Hash With Insufficient Computational Effort",
