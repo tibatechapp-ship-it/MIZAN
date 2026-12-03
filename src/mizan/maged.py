@@ -9,7 +9,8 @@ a required scanner or coverage source is missing.
 from __future__ import annotations
 
 import hashlib
-from collections import Counter
+import posixpath
+from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +93,71 @@ def _finding_group_id(identity: str, severity: str) -> str:
     payload = f"{identity}|{severity}".encode("utf-8")
     return hashlib.sha256(payload).hexdigest()[:20]
 
+
+
+MAX_CORRELATION_CLUSTERS = 2000
+
+
+def _correlate_findings(findings: list[dict]) -> dict:
+    """Index exact shared artifacts; never infer causality or exploit paths.
+
+    A cluster is only a review hint based on an exact repository-relative
+    file path or exact ecosystem/package identity. It is not an attack path,
+    taint-flow proof, or independent corroboration.
+    """
+    buckets = defaultdict(set)
+    evidence_by_key = {}
+    for group in findings:
+        group_id = group.get("id")
+        if not isinstance(group_id, str) or not group_id:
+            continue
+        for occurrence in group.get("occurrences", []):
+            file_path = occurrence.get("file")
+            if isinstance(file_path, str) and file_path and "[REDACTED" not in file_path:
+                normalized = posixpath.normpath(file_path.replace("\\", "/"))
+                if normalized not in (".", "") and not normalized.startswith("../"):
+                    key = ("same-file", normalized)
+                    buckets[key].add(group_id)
+                    evidence_by_key[key] = {"file": normalized}
+            dependency = occurrence.get("dependency")
+            if isinstance(dependency, dict):
+                name = dependency.get("name")
+                ecosystem = dependency.get("ecosystem")
+                if (isinstance(name, str) and name and isinstance(ecosystem, str)
+                        and ecosystem and "[REDACTED" not in name + ecosystem):
+                    key = ("same-dependency", ecosystem.casefold(), name.casefold())
+                    buckets[key].add(group_id)
+                    evidence_by_key[key] = {"ecosystem": ecosystem, "name": name}
+
+    clusters = []
+    truncated = False
+    for key in sorted(buckets):
+        finding_ids = sorted(buckets[key])
+        if len(finding_ids) < 2:
+            continue
+        if len(clusters) >= MAX_CORRELATION_CLUSTERS:
+            truncated = True
+            break
+        basis = ("exact normalized repository-relative path match"
+                 if key[0] == "same-file"
+                 else "exact ecosystem and package-name match")
+        identity = "|".join((key[0], *key[1:], *finding_ids))
+        clusters.append({
+            "id": hashlib.sha256(identity.encode("utf-8")).hexdigest()[:20],
+            "kind": key[0], "status": "candidate", "finding_ids": finding_ids,
+            "basis": basis, "evidence": evidence_by_key[key],
+        })
+    return {
+        "state": "partial" if truncated else "complete",
+        "clusters": clusters, "clusters_emitted": len(clusters),
+        "cluster_limit": MAX_CORRELATION_CLUSTERS, "truncated": truncated,
+        "attack_paths_claimed": 0,
+        "interpretation": (
+            "Clusters identify exact shared artifacts or dependency identity "
+            "for human review only. They do not establish causality, reachability, "
+            "taint flow, exploitability, or an attack path."
+        ),
+    }
 
 def run_maged_scan(directory=".", jobs=4) -> dict:
     """Run the complete MIZAN scanner suite and synthesize MAGED evidence.
@@ -218,6 +284,7 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "findings_by_severity": dict(sorted(severity_counts.items())),
         },
         "findings": findings,
+        "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
                 "Multiple scanner occurrences preserve provenance; they are "
