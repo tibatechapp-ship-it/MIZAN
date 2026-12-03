@@ -59,6 +59,27 @@ class TaintRequestSourceUnit(unittest.TestCase):
 class Flow1RequestToSql(unittest.TestCase):
     """request.* reaching execute() through tainted query variables."""
 
+    def test_request_to_sql_carries_source_and_sink_lines(self):
+        src = (
+            "from flask import request\n"
+            "query = request.args.get('q')\n"
+            "cursor.execute(query)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "request-to-sql"
+        )
+        self.assertEqual(
+            finding["flow_evidence"],
+            {
+                "source_family": "request",
+                "source_lines": [2],
+                "sink_kind": "sql-execute",
+                "sink_line": 3,
+                "analysis_scope": "single-file-static",
+            },
+        )
+
     def test_tainted_variable_reaches_execute(self):
         src = ("from flask import request\n"
                "sql = request.values.get('q')\n"
@@ -177,6 +198,22 @@ class Flow2InputToSubprocess(unittest.TestCase):
         self.assertIn("input-to-subprocess", found)
         # escalation pairing: structural medium + dataflow high
         self.assertIn("process-execution", found)
+
+    def test_input_to_subprocess_carries_origin_through_assignments(self):
+        src = (
+            "import subprocess\n"
+            "raw = input()\n"
+            "first = raw\n"
+            "command = str(first)\n"
+            "subprocess.run(command)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "input-to-subprocess"
+        )
+        self.assertEqual(finding["flow_evidence"]["source_lines"], [2])
+        self.assertEqual(finding["flow_evidence"]["sink_kind"], "subprocess")
+        self.assertEqual(finding["flow_evidence"]["sink_line"], 5)
 
     def test_taint_chain_three_hops(self):
         src = ("import subprocess\n"
