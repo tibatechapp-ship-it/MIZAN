@@ -62,10 +62,10 @@ your terms.
 
 | Scanner | Command | What it inspects |
 |---|---|---|
-| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns |
+| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns, plus explicit AndroidManifest exported-component checks |
 | Secrets & Patterns | `mizan scan` | curated detection rules for keys, tokens and credentials, plus code-quality checks |
 | Git Hygiene | `mizan git-scan` | repository-level risk in history and configuration — read-only |
-| CI Auditor | `mizan ci-scan` | workflow hardening gaps in your CI/CD configuration |
+| CI Auditor | `mizan ci-scan` | workflow hardening gaps, including untrusted GitHub event expressions interpolated directly into shell `run:` scripts |
 | Dependency Scanner | `mizan dependency-scan` | manifests and lockfiles per ecosystem — npm, crates.io, Go, Packagist, PyPI (including `uv.lock`) |
 | SBOM Export | `mizan sbom` | CycloneDX 1.5 inventory from the same dependency walk — deterministic, version_source provenance, unresolved ranges flagged, zero network (wave 7-D) |
 | Vulnerability Feed | `mizan vuln-scan` | known vulnerabilities via OSV.dev — batched, cached, offline-capable |
@@ -100,13 +100,18 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
-- **Frozen golden corpus** — 27 security rules × (5 positive + 5
+- **Frozen Python AST golden corpus** — 27 security rules × (5 positive + 5
   negative) = 270 samples, plus 19 edge cases: **135/135 true
   positives, 0 false positives, 0 false negatives** (precision and
   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
   counter enforced by CI). This is performance on a fixed, versioned
   sample set — it proves the rules behave as designed on that corpus,
   nothing more.
+- **Separate scanner contracts** — AndroidManifest exported-component review
+  has five positive and five negative samples plus malformed/oversized-file
+  guards; CI workflow-expression injection has inline/block positives and a
+  safe `env:` indirection negative. These are separate from the Python AST
+  27-rule accuracy corpus and are not counted as extra rules in that table.
 - **Field evidence** — 20 real repositories: **−93.6% false positives**
   vs the prior wave (v0.9.0) and 20/20 sampled findings verified true
   positives (v0.12.0); a 100-repo field benchmark (median 1.04 s/repo,
