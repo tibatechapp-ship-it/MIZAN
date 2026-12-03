@@ -170,6 +170,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
     trees: dict[str, ast.AST] = {}
     parse_errors = []
     ast_nodes = 0
+    ast_truncated = False
     source_bytes = 0
     skipped_large_files = []
     for path in candidates:
@@ -193,7 +194,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
             continue
         count = sum(1 for _ in ast.walk(tree))
         if ast_nodes + count > MAX_AST_NODES:
-            files_truncated = True
+            ast_truncated = True
             break
         ast_nodes += count
         modules[module] = path
@@ -378,7 +379,9 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 "status": "resolved-in-repo",
             })
 
-    partial = files_truncated or refs_truncated
+    partial = (
+        files_truncated or ast_truncated or refs_truncated or bool(parse_errors)
+    )
     return {
         "schema": "mizan.cross-file-references.v1",
         "state": "partial" if partial else "complete",
@@ -397,13 +400,17 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
         "call_site_references": call_refs,
         "unresolved_references": unresolved,
         "parse_errors": parse_errors[:100],
+        "file_truncated": files_truncated,
+        "ast_truncated": ast_truncated,
+        "references_truncated": refs_truncated,
         "truncated": partial,
         "runtime_reachability_claimed": False,
         "causal_edges_claimed": 0,
         "interpretation": (
             "Exact static Python import and symbol evidence only. Unresolved "
             "imports, star imports, external modules, dynamic loading, reflection, "
-            "and runtime execution are not resolved. Call-site references apply "
+            "and runtime execution are not resolved. Parse errors and every "
+            "file/AST/reference cap make the report partial. Call-site references apply "
             "only to imported top-level Python functions and one-level module-qualified "
             "function calls. Attribute chains, methods, dynamic dispatch, and "
             "lexically ambiguous bindings remain unresolved."
