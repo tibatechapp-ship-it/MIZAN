@@ -95,6 +95,47 @@ class IaCScannerTests(unittest.TestCase):
             {item["rule"] for item in result["findings"]},
         )
 
+    def test_public_s3_bucket_policy_is_flagged(self):
+        result = self._scan({
+            "cloudformation/bucket-policy.yaml": (
+                "Resources:\n"
+                "  PublicPolicy:\n"
+                "    Type: AWS::S3::BucketPolicy\n"
+                "    Properties:\n"
+                "      PolicyDocument:\n"
+                "        Statement:\n"
+                "          - Effect: Allow\n"
+                "            Principal: '*'\n"
+                "            Action: s3:GetObject\n"
+                "            Resource: 'arn:aws:s3:::public-bucket/*'\n"
+            )
+        })
+        self.assertIn(
+            "iac-s3-public-bucket-policy",
+            {item["rule"] for item in result["findings"]},
+        )
+
+    def test_iam_user_inline_wildcard_policy_is_flagged(self):
+        result = self._scan({
+            "aws/user.yaml": (
+                "Resources:\n"
+                "  User:\n"
+                "    Type: AWS::IAM::User\n"
+                "    Properties:\n"
+                "      Policies:\n"
+                "        - PolicyName: Admin\n"
+                "          PolicyDocument:\n"
+                "            Statement:\n"
+                "              - Effect: Allow\n"
+                "                Action: '*'\n"
+                "                Resource: '*'\n"
+            )
+        })
+        self.assertIn(
+            "iac-iam-full-wildcard-policy",
+            {item["rule"] for item in result["findings"]},
+        )
+
     def test_public_rds_instance_is_flagged(self):
         result = self._scan({
             "cloudformation/database.yaml": (
