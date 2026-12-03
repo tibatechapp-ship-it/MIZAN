@@ -513,7 +513,21 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                     local_names = _function_local_bindings(scope)
                     function_bindings[scope] = local_names
                 if bound in local_names:
-                    continue
+                    if bound not in {"self", "cls"}:
+                        continue
+                    # The receiver parameter itself is a local binding; permit
+                    # it only when it is the exact first method parameter and
+                    # has not been rebound anywhere in this lexical function.
+                    positional = list(scope.args.posonlyargs) + list(scope.args.args)
+                    if not positional or positional[0].arg != bound:
+                        continue
+                    if any(
+                        isinstance(child, ast.Name)
+                        and child.id == bound
+                        and isinstance(child.ctx, (ast.Store, ast.Del))
+                        for child in ast.walk(scope)
+                    ):
+                        continue
             elif scope is None and bound in module_rebound:
                 continue
             elif isinstance(scope, ast.ClassDef):
