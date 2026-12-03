@@ -33,6 +33,22 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(len(result["call_site_references"]), 1)
         self.assertEqual(result["call_site_references"][0]["line"], 2)
 
+    def test_call_site_records_enclosing_caller_function(self):
+        result = self.scan({
+            "app.py": (
+                "from service import run\n"
+                "def handler():\n"
+                "    run()\n"
+            ),
+            "service.py": "def run():\n    return 1\n",
+        })
+        self.assertEqual(len(result["call_site_references"]), 1)
+        call = result["call_site_references"][0]
+        self.assertEqual(call["caller_scope"], "function")
+        self.assertEqual(call["caller_function"], "handler")
+        self.assertEqual(call["caller_definition_line"], 2)
+        self.assertEqual(call["target_definition_line"], 1)
+
     def test_resolves_module_qualified_function_call(self):
         result = self.scan({
             "app.py": "import service as svc\nsvc.run()\n",
