@@ -35,7 +35,7 @@ def _module_path(root: Path, module: str) -> Path | None:
     if not module or any(not p.isidentifier() for p in module.split(".")):
         return None
     base = root.joinpath(*module.split("."))
-    candidates = (base.with_suffix(".py"), base / "__init__.py")
+    candidates = (base.parent / f"{base.name}.py", base / "__init__.py")
     found = []
     for candidate in candidates:
         try:
