@@ -566,3 +566,12 @@ dependency/vulnerability/static-flow/source-location/sink-location،
 `causal_edges_claimed` ثابتة عند صفر. أضيفت اختبارات حدود ومسارات
 سلبية ومخطط MAGED موسع. هذه موجة PoC أولية؛ لا تعتبر Security Graph
 ميزة مكتملة قبل تحقق CI على الرأس الدقيق ومراجعة صحة المخطط/الأدلة.
+
+
+- [x] Add bounded Python cross-file static reference evidence to MAGED:
+  exact local module imports, imported top-level symbols, direct imported-symbol
+  call sites, unresolved/star-import reporting, and explicit file/AST/reference
+  caps. Runtime reachability remains out of scope.
+- [ ] Extend cross-file resolution with separately tested language-specific
+  resolvers and richer package/submodule semantics only where exact evidence
+  and parser support exist.
