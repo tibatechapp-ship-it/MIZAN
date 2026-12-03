@@ -62,12 +62,48 @@ An optional operator-supplied manifest can explicitly group hashed paths into
 ```
 
 The model grouping and all metadata above are supplied claims. Source URI,
-revision, license, and PURL are explicitly marked `not-verified` in the BOM.
-An optional `asset_hashes` map is compared with locally computed SHA-256;
-a match is labelled only as `matched-operator-supplied-digest-only`, not as
-signature or publisher verification. A mismatch blocks BOM generation.
-MIZAN does not contact registries, verify signatures, validate publisher
-identity, or certify license compliance. Every referenced asset must have
+revision, license, and PURL remain marked as claims whose truth is not
+independently verified. An optional `asset_hashes` map is compared with locally
+computed SHA-256; a match is labelled only as
+`matched-operator-supplied-digest-only`, not as publisher verification. A
+mismatch blocks BOM generation.
+
+## Optional Ed25519 manifest verification
+
+The default installation stays lightweight. Install the optional extra only
+when offline signature verification is required:
+
+```bash
+python -m pip install "mizan-engine[ai-provenance]"
+mizan ai-assets . --bom reports/ai-models.cdx.json \
+  --manifest .mizan/ai-models.json \
+  --trusted-key /path/to/operator-trusted-ed25519-public.pem
+```
+
+The manifest may include:
+
+```json
+"signature": {
+  "algorithm": "Ed25519",
+  "value": "BASE64_SIGNATURE"
+}
+```
+
+The signature is over the UTF-8 bytes of the manifest JSON with the
+`signature` member omitted, serialized using sorted keys, compact separators
+(`,` and `:`), and `ensure_ascii=false`. The public key is supplied separately
+by the operator; a public key embedded only in the manifest is never trusted.
+MIZAN records the SHA-256 fingerprint of the operator-pinned public key and
+the signed payload. A verified signature authenticates the manifest claims
+against that key; it does **not** independently prove that a remote URL,
+revision, publisher identity, or license is truthful. Expected asset digests
+that match a verified signed manifest are labelled
+`matched-signed-manifest-digest`.
+
+Without `--trusted-key`, even a present signature is labelled
+`present-not-verified`. A tampered manifest or invalid signature fails BOM
+generation. No registry is contacted and no key discovery or trust-on-first-use
+is performed. Every referenced asset must have
 been hashed successfully by this scan, and a file cannot be assigned to
 multiple models. Assets omitted from the manifest remain visible as file
 components. The manifest is read only; the report/BOM are written only to
