@@ -112,3 +112,23 @@ ecosystem/package identities and keeps these facts separate:
 The output is capped at 5,000 distinct ecosystem/package identities; a cap hit
 sets `state=partial` and `truncated=true`. Import matches are now attributed to exact repository-relative source files. The source scan is capped at 20,000 files and 1,000,000 dependency/file comparisons; either cap makes the report partial, and absence after incomplete coverage is `not-evaluable`. Per-dependency file lists are capped at 50 with an explicit truncation flag. Python literal `importlib.import_module("pkg")` and `__import__("pkg")` calls are reported separately as `literal-dynamic-import-referenced`, with their own source-file list. Non-literal dynamic loading, aliased loader functions, reflection, plugin loading, re-exports, dependency-internal calls, package submodules with nonstandard names, and runtime execution remain outside this evidence. No dependency edges are interpreted as causal or as an
 exploit path, and no severity is changed by this summary.
+
+
+## Cross-file Python reference evidence (2026-12-03)
+
+MAGED now includes `cross_file_references`, a bounded static index for
+Python modules inside the scanned repository. It records exact local module
+imports, imported symbols that exist in the target module's top-level
+definitions, and direct call sites for those imported symbols. Every resolved
+reference carries source/target module and file, line number, and an explicit
+`resolved-in-repo` status. Unresolved imports and star imports are retained
+as unresolved evidence rather than guessed.
+
+The index is limited to 5,000 source files, 500,000 AST nodes, and 50,000
+references. Hitting a file, AST, or reference bound makes the index partial.
+Parse errors are reported separately. It does not resolve external packages,
+dynamic imports, reflection, re-exports, arbitrary attribute chains, or runtime
+dispatch. A local module with the same basename is not used as a fallback for
+an unrelated import path. Cycles are indexed as edges and are not recursively
+executed. This output is static reference evidence only: it does not establish
+runtime reachability, causality, exploitability, or an attack path.
