@@ -516,6 +516,8 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
 
     severity_counts = Counter(item["severity"] for item in findings)
     flow_paths, flow_paths_truncated = _build_flow_paths(findings, root)
+    from .security_graph import build_security_graph
+    security_graph = build_security_graph(findings, flow_paths)
     state = (
         "incomplete" if incomplete_sources
         else "complete-with-findings" if findings
@@ -547,11 +549,14 @@ def run_maged_scan(directory=".", jobs=4) -> dict:
             "findings_by_severity": dict(sorted(severity_counts.items())),
             "severity_conflicts": len(_detect_severity_conflicts(findings)),
             "static_flow_paths": len(flow_paths),
+            "security_graph_nodes": security_graph["node_count"],
+            "security_graph_edges": security_graph["edge_count"],
         },
         "findings": findings,
         "conflicts": _detect_severity_conflicts(findings),
         "flow_paths": flow_paths,
         "flow_paths_truncated": flow_paths_truncated,
+        "security_graph": security_graph,
         "correlation": _correlate_findings(findings),
         "interpretation": {
             "corroboration_policy": (
