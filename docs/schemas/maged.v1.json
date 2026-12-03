@@ -546,7 +546,12 @@
         "skipped_large_files",
         "file_truncated",
         "ast_truncated",
-        "references_truncated"
+        "references_truncated",
+        "call_chains",
+        "call_chain_depth_limit",
+        "call_chain_path_limit",
+        "call_chain_expansion_limit",
+        "call_chains_truncated"
       ],
       "properties": {
         "schema": {
@@ -650,6 +655,27 @@
           "type": "boolean"
         },
         "references_truncated": {
+          "type": "boolean"
+        },
+        "call_chains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/callChain"
+          }
+        },
+        "call_chain_depth_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chain_path_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chain_expansion_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "call_chains_truncated": {
           "type": "boolean"
         }
       }
@@ -1321,6 +1347,82 @@
           "minimum": 0
         },
         "target_definition_line": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "callChain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "status",
+        "functions",
+        "call_site_ids",
+        "call_lines",
+        "depth",
+        "cycle_detected"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "const": "static-candidate"
+        },
+        "functions": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/callChainFunction"
+          }
+        },
+        "call_site_ids": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "call_lines": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 8
+        },
+        "cycle_detected": {
+          "type": "boolean"
+        }
+      }
+    },
+    "callChainFunction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "module",
+        "symbol",
+        "definition_line"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "module": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "definition_line": {
           "type": "integer",
           "minimum": 1
         }
