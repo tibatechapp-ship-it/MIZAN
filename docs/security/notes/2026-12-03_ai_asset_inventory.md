@@ -110,6 +110,12 @@ multiple models. Assets omitted from the manifest remain visible as file
 components. The manifest is read only; the report/BOM are written only to
 explicit output paths.
 
+The BOM metadata records the source inventory scan state, candidate count,
+hashed count, bytes hashed, and partial reasons. A partial scan is therefore
+not presented as a complete inventory. The BOM serial identity also includes
+the scan state and each candidate path/status so complete and partial scans
+cannot silently share the same serial number.
+
 ## Explicit non-claims
 
 - A filename extension is only an asset candidate, not proof of model semantics.
