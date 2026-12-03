@@ -575,3 +575,12 @@ dependency/vulnerability/static-flow/source-location/sink-location،
 - [ ] Extend cross-file resolution with separately tested language-specific
   resolvers and richer package/submodule semantics only where exact evidence
   and parser support exist.
+
+
+- [x] Extend Python cross-file evidence to direct imported-function calls and
+  one-level module-qualified calls, preserving call-site line/column in the
+  Security Graph.
+- [ ] Add lexical-scope-aware binding resolution and explicit ambiguity
+  reporting before broadening call graph coverage.
+- [ ] Evaluate additional language-specific call resolvers only with exact
+  parser and module-resolution evidence.
