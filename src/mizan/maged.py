@@ -841,6 +841,10 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
             schema, format_checker=checker
         )
 
+    if bundle.get("schema") != "mizan.scan-evidence-bundle.v1":
+        raise ValueError("unsupported scan/evidence bundle schema")
+    if not isinstance(bundle.get("scan"), dict):
+        raise ValueError("scan/evidence bundle is missing its scan envelope")
     scan_errors = list(validators["scan.v1.json"].iter_errors(bundle["scan"]))
     if scan_errors:
         raise ValueError(
@@ -855,6 +859,14 @@ def validate_scan_evidence_contracts(bundle: dict) -> None:
                 + "; ".join(error.message for error in errors[:5])
             )
     for index, record in enumerate(bundle["evidence"]):
+        locator = record.get("locator", {}) if isinstance(record, dict) else {}
+        start = locator.get("line_start")
+        end = locator.get("line_end")
+        if start is not None and end is not None and end < start:
+            raise ValueError(
+                f"evidence contract validation failed at item {index}: "
+                "line_end must be greater than or equal to line_start"
+            )
         errors = list(validators["evidence.v1.json"].iter_errors(record))
         if errors:
             raise ValueError(
