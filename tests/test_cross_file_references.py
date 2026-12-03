@@ -442,6 +442,19 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(call["inheritance_depth"], 1)
         self.assertEqual(call["resolution_kind"], "inherited-method")
 
+    def test_rebound_module_alias_is_not_used_as_inheritance_evidence(self):
+        result = self.scan({
+            "base.py": "class Base:\n    def run(self):\n        return 1\n",
+            "child.py": (
+                "import base as models\n"
+                "models = object()\n"
+                "class Child(models.Base):\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_cls_receiver_does_not_resolve_instance_method(self):
         result = self.scan({
             "service.py": (
