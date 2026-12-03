@@ -17,8 +17,13 @@ from .report.redact import redact
 
 MAX_DEPENDENCIES = 5000
 _SUPPORTED_ECOSYSTEMS = {"pypi", "npm", "go", "crates.io", "packagist"}
-_CANONICAL_ECOSYSTEMS = {"pypi": "PyPI", "npm": "npm", "go": "Go", "crates.io": "crates.io", "packagist": "Packagist"}
-_LOCKFILES = {"package-lock.json", "poetry.lock", "uv.lock", "Pipfile.lock", "Cargo.lock"}
+_CANONICAL_ECOSYSTEMS = {
+    "pypi": "PyPI", "npm": "npm", "go": "Go",
+    "crates.io": "crates.io", "packagist": "Packagist",
+}
+_LOCKFILES = {
+    "package-lock.json", "poetry.lock", "uv.lock", "Pipfile.lock", "Cargo.lock",
+}
 
 
 def _key_name(value: Any) -> str:
@@ -33,7 +38,11 @@ def build_dependency_reachability(
     records: list[dict], root: str | Path, *, max_dependencies: int = MAX_DEPENDENCIES
 ) -> dict:
     """Summarize explicit inventory/import evidence without runtime claims."""
-    if not isinstance(max_dependencies, int) or isinstance(max_dependencies, bool) or max_dependencies < 1:
+    if (
+        not isinstance(max_dependencies, int)
+        or isinstance(max_dependencies, bool)
+        or max_dependencies < 1
+    ):
         raise ValueError("max_dependencies must be a positive integer")
     root_path = Path(root).resolve()
     if not root_path.is_dir():
@@ -54,13 +63,17 @@ def build_dependency_reachability(
             continue
         name = record.get("name")
         ecosystem = record.get("ecosystem")
-        if not isinstance(name, str) or not name.strip() or not isinstance(ecosystem, str) or not ecosystem.strip():
+        if (
+            not isinstance(name, str) or not name.strip()
+            or not isinstance(ecosystem, str) or not ecosystem.strip()
+        ):
             continue
         grouped[(ecosystem.strip().casefold(), _key_name(name))].append(record)
 
     output = []
     truncated = len(grouped) > max_dependencies
-    for (ecosystem_key, normalized_name), entries in sorted(grouped.items())[:max_dependencies]:
+    selected = sorted(grouped.items())[:max_dependencies]
+    for (ecosystem_key, normalized_name), entries in selected:
         first = entries[0]
         name = str(first.get("name", "")).strip()
         ecosystem = str(first.get("ecosystem", "")).strip()
@@ -104,9 +117,15 @@ def build_dependency_reachability(
         "dependencies": len(grouped),
         "declared": sum(item["declaration"] == "declared" for item in output),
         "locked": sum(item["lock_status"] == "locked" for item in output),
-        "import_referenced": sum(item["import_status"] == "import-referenced" for item in output),
-        "not_import_referenced": sum(item["import_status"] == "not-import-referenced" for item in output),
-        "not_evaluable": sum(item["import_status"] == "not-evaluable" for item in output),
+        "import_referenced": sum(
+            item["import_status"] == "import-referenced" for item in output
+        ),
+        "not_import_referenced": sum(
+            item["import_status"] == "not-import-referenced" for item in output
+        ),
+        "not_evaluable": sum(
+            item["import_status"] == "not-evaluable" for item in output
+        ),
     }
     return {
         "schema": "mizan.dependency-reachability.v1",
