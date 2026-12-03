@@ -32,6 +32,7 @@ CWE_DB = {
     "CWE-778": "Insufficient Logging",
     "CWE-798": "Use of Hard-coded Credentials",
     "CWE-918": "Server-Side Request Forgery (SSRF)",
+    "CWE-926": "Improper Export of Android Application Components",
     "CWE-916": "Use of Password Hash With Insufficient Computational Effort",
 }
 
