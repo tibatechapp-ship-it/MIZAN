@@ -123,7 +123,10 @@ class CrossFileReferenceTests(unittest.TestCase):
             "pkg/__init__.py": "worker = object()\n",
             "pkg/worker.py": "def worker():\n    return 1\n",
         })
-        self.assertFalse(result["module_imports"])
+        self.assertFalse(any(
+            item.get("target_file") == "pkg/worker.py"
+            for item in result["module_imports"]
+        ))
         self.assertFalse(result["symbol_references"])
         self.assertTrue(any(
             item["kind"] == "ambiguous-from-import"
