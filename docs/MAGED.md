@@ -92,3 +92,27 @@ is `partial` and `correlation.truncated` is true.
 MAGED's strength is orchestration, provenance, deduplication, cautious
 evidence indexing, and honest coverage accounting—not an unsupported claim
 that the union of static scanners can prove a system secure.
+
+
+## Dependency reachability evidence (2026-12-03)
+
+MAGED now emits `dependency_reachability` from the existing offline dependency
+inventory and the existing static import collector. It groups exact
+ecosystem/package identities and keeps these facts separate:
+
+- `declaration=declared`: at least one manifest record exists.
+- `lock_status=locked`: at least one exact lockfile-provenance record exists.
+- `import_status=import-referenced`: the supported static import collector
+  matched the package name or a documented alias.
+- `import_status=not-import-referenced`: no match appeared in the scanned
+  supported source set. This is not proof of runtime absence or safety.
+- `import_status=not-evaluable`: unsupported ecosystem or no supported
+  source files were available.
+
+The output is capped at 5,000 distinct ecosystem/package identities; a cap hit
+sets `state=partial` and `truncated=true`. Source paths are not attributed to
+packages because the current collector aggregates imports at repository level.
+Dynamic imports, reflection, plugin loading, re-exports, dependency-internal
+calls, package submodules with nonstandard names, and runtime execution remain
+outside this evidence. No dependency edges are interpreted as causal or as an
+exploit path, and no severity is changed by this summary.
