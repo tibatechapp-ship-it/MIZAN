@@ -960,7 +960,11 @@ def main(argv=None):
                 rendered = json.dumps(
                     result, indent=2, ensure_ascii=False
                 )
+            # Both the legacy MAGED report and companion contracts have
+            # been validated/redacted before either output is written.
             save_or_print(rendered, args.output)
+            if bundle_text is not None:
+                save_or_print(bundle_text, args.contracts_output)
             if "gate" in result:
                 decision = result["gate"]["decision"]
                 if decision == "fail":
@@ -1059,17 +1063,22 @@ def main(argv=None):
                 timespec="seconds"
             ).replace("+00:00", "Z")
             result = run_maged_scan(args.path, jobs=args.jobs)
+            bundle_text = None
             if args.contracts_output:
                 if args.output and Path(args.output).resolve() == Path(
                     args.contracts_output
                 ).resolve():
                     parser.error("--output and --contracts-output must be different files")
-                bundle = build_scan_evidence_contracts(
-                    result,
-                    target=str(Path(args.path).expanduser()),
-                    started_at=started_at,
-                )
-                validate_scan_evidence_contracts(bundle)
+                try:
+                    bundle = build_scan_evidence_contracts(
+                        result,
+                        target=str(Path(args.path).expanduser()),
+                        started_at=started_at,
+                    )
+                    validate_scan_evidence_contracts(bundle)
+                except ValueError as exc:
+                    print(f"MAGED contracts blocked: {exc}", file=sys.stderr)
+                    return 2
                 bundle_text = json.dumps(
                     bundle, indent=2, ensure_ascii=False
                 )
@@ -1080,7 +1089,6 @@ def main(argv=None):
                         file=sys.stderr,
                     )
                     return 2
-                save_or_print(bundle_text, args.contracts_output)
             if args.gate is not None:
                 from .gate import apply_gate, validate_blocking
                 severities = [
