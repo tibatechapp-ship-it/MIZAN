@@ -251,9 +251,18 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None,
             "properties": props,
         })
 
+    scan_state = inventory.get("scan_state", "unspecified")
+    asset_inventory_identity = [
+        {
+            "path": item.get("path"),
+            "status": item.get("status"),
+            "sha256": item.get("sha256") if item.get("status") == "hashed" else None,
+        }
+        for item in sorted(assets, key=lambda value: str(value.get("path", "")))
+    ]
     identity = json.dumps({
-        "assets": [(item["path"], item["sha256"])
-                   for item in sorted(hashed.values(), key=lambda x: x["path"])],
+        "scan_state": scan_state,
+        "assets": asset_inventory_identity,
         "models": manifest["models"],
     }, sort_keys=True, ensure_ascii=False)
     serial = uuid.uuid5(uuid.NAMESPACE_URL, "mizan-ai-bom:" + hashlib.sha256(identity.encode()).hexdigest())
@@ -267,6 +276,12 @@ def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None,
             "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
             "properties": [
                 {"name": "mizan:classification", "value": "AI/ML asset inventory"},
+                {"name": "mizan:inventory:scan-state", "value": str(scan_state)},
+                {"name": "mizan:inventory:candidate-assets", "value": str(len(assets))},
+                {"name": "mizan:inventory:hashed-assets", "value": str(len(hashed))},
+                {"name": "mizan:inventory:bytes-hashed", "value": str(inventory.get("bytes_hashed", 0))},
+                {"name": "mizan:inventory:partial-reasons",
+                 "value": ",".join(inventory.get("partial_reasons", [])) or "none"},
                 {"name": "mizan:model-groups", "value": str(model_count)},
                 {"name": "mizan:provenance-policy",
                  "value": "Ed25519 manifest signature checked against operator-pinned key; source claims remain independently unverified"
