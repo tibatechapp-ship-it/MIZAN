@@ -1389,6 +1389,19 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 1
+        },
+        "target_method_kind": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "instance",
+            "class",
+            "static",
+            "unknown",
+            null
+          ]
         }
       }
     },
