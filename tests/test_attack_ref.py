@@ -106,8 +106,7 @@ class TestMappingSurface(unittest.TestCase):
         self.assertTrue(surface["every_mapping_has_provenance"])
         self.assertTrue(surface["every_technique_resolves"])
         self.assertTrue(surface["mapped_rule_ids_covered"])
-        self.assertEqual(surface["registry_gap"],
-                         list(ANALYZER_EMITTED_EXTRA))
+        self.assertEqual(surface["registry_gap"], [])
         self.assertEqual(surface["mapping_count"], 34)
         self.assertEqual(surface["mapped"], 31)
         self.assertEqual(surface["recorded_without_technique"], 3)

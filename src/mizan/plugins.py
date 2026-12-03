@@ -35,6 +35,7 @@ PLUGINS = (
             "request-without-timeout",
             "torch-unsafe-load",
             "hf-trust-remote-code",
+            "ai-dangerous-deserialization",
             "jinja2-autoescape-false",
             "django-mark-safe",
             "tarfile-extractall",
@@ -59,6 +60,7 @@ PLUGINS = (
             # dataflow rules — fire only on a confirmed source->sink path.
             "request-to-sql",
             "input-to-subprocess",
+            "unauthorized-object-access-candidate",
         ),
     ),
     Plugin(
