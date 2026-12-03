@@ -11,10 +11,14 @@ SPEC.loader.exec_module(SPIKE)
 
 
 class _Node:
-    def __init__(self, node_type="module", children=(), is_missing=False):
+    def __init__(self, node_type="module", children=(), is_missing=False,
+                 start_point=(0, 0)):
         self.type = node_type
         self.children = list(children)
         self.is_missing = is_missing
+        self.start_point = type("Point", (), {
+            "row": start_point[0], "column": start_point[1]
+        })()
 
 
 class DiscoveryTests(unittest.TestCase):
@@ -46,6 +50,21 @@ class DiscoveryTests(unittest.TestCase):
             _Node("call", children=[_Node("identifier", is_missing=True)]),
         ])
         self.assertEqual(SPIKE.count_parse_errors(tree), 2)
+
+    def test_parse_error_diagnostics_include_bounded_source_locations(self):
+        tree = _Node(children=[
+            _Node("ERROR", start_point=(1, 4)),
+            _Node("call", children=[_Node("identifier", is_missing=True,
+                                           start_point=(0, 2))]),
+        ])
+        count, details, truncated = SPIKE.collect_parse_error_diagnostics(
+            tree, b"let x = 1\\nconst bad = nope"
+        )
+        self.assertEqual(count, 2)
+        self.assertEqual(len(details), 2)
+        self.assertEqual(details[0]["start_line"], 1)
+        self.assertEqual(details[1]["start_line"], 2)
+        self.assertFalse(truncated)
 
 
 if __name__ == "__main__":
