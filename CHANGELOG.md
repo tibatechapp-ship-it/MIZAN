@@ -1247,3 +1247,12 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Preserve class identity and target definition line in the call-site evidence and Security Graph.
 - Keep inheritance, instance receiver inference, re-exports, attribute chains, and dynamic dispatch unresolved.
 - Add regression coverage that graph targets are labelled `class-method`, not `top-level`.
+
+
+### MAGED — 2026-12-03: lexical receiver and conservative inheritance references
+
+- Resolve self.method() and cls.method() only in a directly enclosing top-level class method when the receiver is the exact first positional parameter and is not rebound.
+- Resolve inherited methods through one exact local or imported base class; multiple inheritance, deeper inheritance, external bases, and inferred instance types remain unresolved.
+- Preserve caller class/method, receiver kind, target class, and inheritance depth in call-site evidence; compose these references into bounded static call chains and Security Graph.
+- No instance existence, runtime dispatch, execution, exploitability, or runtime reachability claim is made.
+- Added receiver, single-base inheritance, multiple-inheritance rejection, no-type-guessing, and graph provenance regression tests.
