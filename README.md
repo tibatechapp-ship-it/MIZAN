@@ -62,7 +62,7 @@ your terms.
 
 | Scanner | Command | What it inspects |
 |---|---|---|
-| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns, plus explicit AndroidManifest exported-component checks |
+| Static Analyzer | `mizan analyze` | AST-based source analysis — injection vectors, unsafe calls, dangerous patterns, plus explicit AndroidManifest debug, cleartext, backup, and exported-component checks |
 | Secrets & Patterns | `mizan scan` | curated detection rules for keys, tokens and credentials, plus code-quality checks |
 | Git Hygiene | `mizan git-scan` | repository-level risk in history and configuration — read-only |
 | CI Auditor | `mizan ci-scan` | workflow hardening gaps, including untrusted GitHub event expressions interpolated directly into shell `run:` scripts |
@@ -91,7 +91,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1249 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1258 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
