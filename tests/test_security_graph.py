@@ -110,6 +110,7 @@ class SecurityGraphTests(unittest.TestCase):
                 "resolution_kind": "imported-class-method",
                 "caller_scope": "function", "caller_function": "handler",
                 "caller_definition_line": 2, "target_definition_line": 7,
+                "target_method_kind": "instance",
             }],
         }
         graph = build_security_graph([], cross_file_references=references)
