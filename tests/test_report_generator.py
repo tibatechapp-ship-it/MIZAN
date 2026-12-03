@@ -126,6 +126,21 @@ class CweMappingTests(unittest.TestCase):
         result = payload["sarif"]["runs"][0]["results"][0]
         self.assertEqual(result["properties"]["cwe"], "CWE-918")
 
+    def test_android_exported_component_reports_cwe_926(self):
+        finding = {
+            "rule": "android-exported-component",
+            "file": "app/src/main/AndroidManifest.xml",
+            "line": 0,
+            "severity": "medium",
+            "message": "Exported Android component has no manifest permission",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-926")
+        self.assertIn("/926.html", payload["cwe"]["url"])
+        result = payload["sarif"]["runs"][0]["results"][0]
+        self.assertEqual(result["properties"]["cwe"], "CWE-926")
+
+
     def test_insecure_tempfile_reports_cwe_377(self):
         finding = {
             "rule": "insecure-tempfile",
