@@ -66,16 +66,16 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_composes_two_hop_static_call_chain(self):
         result = self.scan({
             "app.py": (
-                "from middle import second\\n"
-                "def first():\\n"
-                "    second()\\n"
+                "from middle import second\n"
+                "def first():\n"
+                "    second()\n"
             ),
             "middle.py": (
-                "from target import third\\n"
-                "def second():\\n"
-                "    third()\\n"
+                "from target import third\n"
+                "def second():\n"
+                "    third()\n"
             ),
-            "target.py": "def third():\\n    return 1\\n",
+            "target.py": "def third():\n    return 1\n",
         })
         self.assertEqual(len(result["call_site_references"]), 2)
         self.assertTrue(any(
@@ -91,14 +91,14 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_static_call_chain_cycle_is_reported_without_recursion(self):
         result = self.scan({
             "a.py": (
-                "from b import second\\n"
-                "def first():\\n"
-                "    second()\\n"
+                "from b import second\n"
+                "def first():\n"
+                "    second()\n"
             ),
             "b.py": (
-                "from a import first\\n"
-                "def second():\\n"
-                "    first()\\n"
+                "from a import first\n"
+                "def second():\n"
+                "    first()\n"
             ),
         })
         self.assertTrue(any(
@@ -110,9 +110,9 @@ class CrossFileReferenceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             files = {
-                "a.py": "from b import second\\ndef first():\\n    second()\\n",
-                "b.py": "from c import third\\ndef second():\\n    third()\\n",
-                "c.py": "def third():\\n    return 1\\n",
+                "a.py": "from b import second\ndef first():\n    second()\n",
+                "b.py": "from c import third\ndef second():\n    third()\n",
+                "c.py": "def third():\n    return 1\n",
             }
             for name, source in files.items():
                 (root / name).write_text(source, encoding="utf-8")
