@@ -1256,3 +1256,6 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Preserve caller class/method, receiver kind, target class, and inheritance depth in call-site evidence; compose these references into bounded static call chains and Security Graph.
 - No instance existence, runtime dispatch, execution, exploitability, or runtime reachability claim is made.
 - Added receiver, single-base inheritance, multiple-inheritance rejection, no-type-guessing, and graph provenance regression tests.
+
+
+- Tightened receiver semantics: self is not resolved for staticmethod/classmethod declarations, and cls requires an explicit classmethod decorator; added negative regression tests for both lookalikes.
