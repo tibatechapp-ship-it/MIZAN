@@ -85,7 +85,7 @@ def _safe_occurrence(section: str, engine: str, finding: dict) -> dict:
             occurrence["dependency"] = safe_dependency
     vuln = finding.get("vuln")
     if isinstance(vuln, dict) and isinstance(vuln.get("id"), str):
-        occurrence["vulnerability_id"] = vuln["id"]
+        occurrence["vulnerability_id"] = redact(vuln["id"])
     return occurrence
 
 
@@ -111,9 +111,16 @@ def _correlate_findings(findings: list[dict]) -> dict:
         group_id = group.get("id")
         if not isinstance(group_id, str) or not group_id:
             continue
-        for occurrence in group.get("occurrences", []):
+        occurrences = group.get("occurrences", [])
+        if not isinstance(occurrences, list):
+            continue
+        for occurrence in occurrences:
+            if not isinstance(occurrence, dict):
+                continue
             file_path = occurrence.get("file")
-            if isinstance(file_path, str) and file_path and "[REDACTED" not in file_path:
+            if (isinstance(file_path, str) and file_path
+                    and len(file_path) <= 4096
+                    and "[REDACTED" not in file_path):
                 normalized = posixpath.normpath(file_path.replace("\\", "/"))
                 is_windows_absolute = (
                     len(normalized) >= 2 and normalized[1] == ":"
@@ -127,7 +134,8 @@ def _correlate_findings(findings: list[dict]) -> dict:
                     buckets[key].add(group_id)
                     evidence_by_key[key] = {"file": normalized}
             vulnerability_id = occurrence.get("vulnerability_id")
-            if isinstance(vulnerability_id, str) and vulnerability_id:
+            if (isinstance(vulnerability_id, str) and vulnerability_id
+                    and len(vulnerability_id) <= 256):
                 normalized_vulnerability_id = vulnerability_id.casefold()
                 if "[redacted" not in normalized_vulnerability_id:
                     key = ("same-vulnerability", normalized_vulnerability_id)
