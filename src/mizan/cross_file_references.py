@@ -1,0 +1,271 @@
+"""Bounded Python cross-file import and symbol reference evidence.
+
+This is a static index only. It does not execute project code, infer runtime
+reachability, or construct causal/attack paths. Only exact in-repository
+module paths are resolved; ambiguous and unsupported references stay unresolved.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+from pathlib import Path
+from typing import Any
+
+MAX_FILES = 5000
+MAX_AST_NODES = 500000
+MAX_REFERENCES = 50000
+
+
+def _module_name(root: Path, path: Path) -> str | None:
+    try:
+        rel = path.relative_to(root).with_suffix("")
+    except ValueError:
+        return None
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    if not parts or any(not p.isidentifier() for p in parts):
+        return None
+    return ".".join(parts)
+
+
+def _module_path(root: Path, module: str) -> Path | None:
+    if not module or any(not p.isidentifier() for p in module.split(".")):
+        return None
+    base = root.joinpath(*module.split("."))
+    candidates = (base.with_suffix(".py"), base / "__init__.py")
+    found = []
+    for candidate in candidates:
+        try:
+            resolved = candidate.resolve()
+            resolved.relative_to(root)
+        except (OSError, ValueError):
+            continue
+        if resolved.is_file():
+            found.append(resolved)
+    return found[0] if len(found) == 1 else None
+
+
+def _package_context(path: Path, root: Path) -> tuple[str, ...]:
+    module = _module_name(root, path)
+    if module is None:
+        return ()
+    parts = module.split(".")
+    if path.name == "__init__.py":
+        return tuple(parts)
+    return tuple(parts[:-1])
+
+
+def _resolve_from(current: Path, root: Path, node: ast.ImportFrom) -> str | None:
+    if node.level == 0:
+        return node.module or None
+    package = _package_context(current, root)
+    # level=1 means current package; level=2 means its parent.
+    keep = len(package) - node.level + 1
+    if keep < 0:
+        return None
+    prefix = list(package[:keep])
+    if node.module:
+        prefix.extend(node.module.split("."))
+    return ".".join(prefix) if prefix else None
+
+
+def _defined_symbols(tree: ast.AST) -> set[str]:
+    names = set()
+    for node in getattr(tree, "body", []):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+    return names
+
+
+def _id(kind: str, *parts: str) -> str:
+    return hashlib.sha256((kind + "|" + "|".join(parts)).encode()).hexdigest()[:20]
+
+
+def build_cross_file_references(root: str | Path) -> dict[str, Any]:
+    """Index resolvable local Python imports, imported symbols, and call sites."""
+    root_path = Path(root).resolve()
+    if not root_path.is_dir():
+        raise ValueError("cross-file reference root must be a directory")
+
+    candidates = []
+    for path in root_path.rglob("*.py"):
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(root_path)
+        except (OSError, ValueError):
+            continue
+        if resolved.is_file() and not any(
+            part in {".git", ".venv", "venv", "__pycache__", "site-packages"}
+            for part in path.parts
+        ):
+            candidates.append(resolved)
+    candidates = sorted(set(candidates))
+    files_truncated = len(candidates) > MAX_FILES
+    candidates = candidates[:MAX_FILES]
+
+    modules: dict[str, Path] = {}
+    trees: dict[str, ast.AST] = {}
+    parse_errors = []
+    ast_nodes = 0
+    for path in candidates:
+        module = _module_name(root_path, path)
+        if not module or module in modules:
+            continue
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, SyntaxError, ValueError):
+            parse_errors.append(path.relative_to(root_path).as_posix())
+            continue
+        count = sum(1 for _ in ast.walk(tree))
+        if ast_nodes + count > MAX_AST_NODES:
+            files_truncated = True
+            break
+        ast_nodes += count
+        modules[module] = path
+        trees[module] = tree
+
+    module_refs = []
+    symbol_refs = []
+    call_refs = []
+    unresolved = []
+    refs_truncated = False
+
+    def emit(target: list, row: dict) -> None:
+        nonlocal refs_truncated
+        if len(module_refs) + len(symbol_refs) + len(call_refs) + len(unresolved) >= MAX_REFERENCES:
+            refs_truncated = True
+            return
+        target.append(row)
+
+    for module in sorted(trees):
+        tree = trees[module]
+        source_path = modules[module]
+        source_file = source_path.relative_to(root_path).as_posix()
+        definitions = {name: _defined_symbols(t) for name, t in trees.items()}
+        aliases: dict[str, tuple[str, str | None]] = {}
+
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    target_module = alias.name
+                    target_path = _module_path(root_path, target_module)
+                    resolved_target = _module_name(root_path, target_path) if target_path else None
+                    if resolved_target in trees:
+                        emit(module_refs, {
+                            "id": _id("module", module, str(node.lineno), target_module),
+                            "kind": "module-import-reference",
+                            "source_module": module, "source_file": source_file,
+                            "target_module": resolved_target,
+                            "target_file": target_path.relative_to(root_path).as_posix(),
+                            "line": node.lineno, "status": "resolved-in-repo",
+                        })
+                        bound = alias.asname or alias.name.split(".")[0]
+                        aliases[bound] = (resolved_target, None)
+                    else:
+                        emit(unresolved, {
+                            "kind": "module-import-reference", "source_module": module,
+                            "source_file": source_file, "target": target_module,
+                            "line": node.lineno, "status": "unresolved",
+                        })
+            elif isinstance(node, ast.ImportFrom):
+                base = _resolve_from(source_path, root_path, node)
+                base_path = _module_path(root_path, base) if base else None
+                base_module = _module_name(root_path, base_path) if base_path else None
+                if base_module not in trees:
+                    emit(unresolved, {
+                        "kind": "module-import-reference", "source_module": module,
+                        "source_file": source_file, "target": base or "",
+                        "line": node.lineno, "status": "unresolved",
+                    })
+                    continue
+                emit(module_refs, {
+                    "id": _id("module", module, str(node.lineno), base_module),
+                    "kind": "module-import-reference", "source_module": module,
+                    "source_file": source_file, "target_module": base_module,
+                    "target_file": base_path.relative_to(root_path).as_posix(),
+                    "line": node.lineno, "status": "resolved-in-repo",
+                })
+                for alias in node.names:
+                    if alias.name == "*":
+                        emit(unresolved, {
+                            "kind": "star-import", "source_module": module,
+                            "source_file": source_file, "target_module": base_module,
+                            "line": node.lineno, "status": "unresolved",
+                        })
+                        continue
+                    submodule = f"{base_module}.{alias.name}"
+                    subpath = _module_path(root_path, submodule)
+                    subresolved = _module_name(root_path, subpath) if subpath else None
+                    if subresolved in trees:
+                        aliases[alias.asname or alias.name] = (subresolved, None)
+                    elif alias.name in definitions.get(base_module, set()):
+                        aliases[alias.asname or alias.name] = (base_module, alias.name)
+                        emit(symbol_refs, {
+                            "id": _id("symbol", module, str(node.lineno), base_module, alias.name),
+                            "kind": "symbol-reference", "source_module": module,
+                            "source_file": source_file, "target_module": base_module,
+                            "target_file": base_path.relative_to(root_path).as_posix(),
+                            "symbol": alias.name, "alias": alias.asname or alias.name,
+                            "line": node.lineno, "status": "resolved-in-repo",
+                        })
+                    else:
+                        emit(unresolved, {
+                            "kind": "symbol-reference", "source_module": module,
+                            "source_file": source_file, "target_module": base_module,
+                            "symbol": alias.name, "line": node.lineno,
+                            "status": "unresolved",
+                        })
+
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            bound = func.id if isinstance(func, ast.Name) else (
+                func.value.id if isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name) else None
+            )
+            if not bound or bound not in aliases:
+                continue
+            target_module, symbol = aliases[bound]
+            if not symbol:
+                continue
+            emit(call_refs, {
+                "id": _id("call", module, str(node.lineno), target_module, symbol),
+                "kind": "call-site-reference", "source_module": module,
+                "source_file": source_file, "target_module": target_module,
+                "target_file": modules[target_module].relative_to(root_path).as_posix(),
+                "symbol": symbol, "line": node.lineno,
+                "status": "resolved-in-repo",
+            })
+
+    partial = files_truncated or refs_truncated
+    return {
+        "schema": "mizan.cross-file-references.v1",
+        "state": "partial" if partial else "complete",
+        "modules_indexed": len(trees),
+        "source_files_considered": len(candidates),
+        "file_limit": MAX_FILES,
+        "ast_nodes": ast_nodes,
+        "ast_node_limit": MAX_AST_NODES,
+        "references_limit": MAX_REFERENCES,
+        "module_imports": module_refs,
+        "symbol_references": symbol_refs,
+        "call_site_references": call_refs,
+        "unresolved_references": unresolved,
+        "parse_errors": parse_errors[:100],
+        "truncated": partial,
+        "runtime_reachability_claimed": False,
+        "causal_edges_claimed": 0,
+        "interpretation": (
+            "Exact static Python import and symbol evidence only. Unresolved "
+            "imports, star imports, external modules, dynamic loading, reflection, "
+            "and runtime execution are not resolved. Call-site references apply "
+            "only to directly imported local symbols."
+        ),
+    }
