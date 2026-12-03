@@ -389,6 +389,22 @@ def main(argv=None):
     container_cmd.add_argument("path", nargs="?", default=".")
     container_cmd.add_argument("--output", default=None)
 
+    maged_cmd = commands.add_parser(
+        "maged",
+        help="Run MAGED: unified evidence-preserving scan across all MIZAN engines"
+    )
+    maged_cmd.add_argument("path", nargs="?", default=".")
+    maged_cmd.add_argument("--output", default=None)
+    maged_cmd.add_argument(
+        "--jobs", type=int, default=4, metavar="N",
+        help="Parallel scanner workers (default 4)"
+    )
+    maged_cmd.add_argument(
+        "--gate", nargs="?", const="critical,high", default=None,
+        metavar="SEVERITIES",
+        help="Fail on these severities; bare --gate defaults to critical,high"
+    )
+
     full_cmd = commands.add_parser(
         "full-scan",
         help="Run all MIZAN repository scanners"
@@ -1027,6 +1043,38 @@ def main(argv=None):
             if portfolio.get("scanned_ok", 0) == 0:
                 return 2
             return 0
+
+        elif args.command == "maged":
+            from .maged import run_maged_scan
+            result = run_maged_scan(args.path, jobs=args.jobs)
+            if args.gate is not None:
+                from .gate import apply_gate, validate_blocking
+                severities = [
+                    item.strip().lower()
+                    for item in args.gate.split(",") if item.strip()
+                ]
+                try:
+                    severities = list(validate_blocking(severities))
+                except ValueError as exc:
+                    parser.error(str(exc))
+                result["gate"] = apply_gate(
+                    result["findings"],
+                    blocking=severities,
+                    incomplete_sources=result["coverage"]["incomplete_sources"],
+                    root=args.path,
+                )
+            rendered = json.dumps(result, indent=2, ensure_ascii=False)
+            save_or_print(rendered, args.output)
+            if "gate" in result:
+                decision = result["gate"]["decision"]
+                if decision == "fail":
+                    return 1
+                if decision == "incomplete":
+                    return 2
+                return 0
+            if result["scan_state"] == "incomplete":
+                return 2
+            return 1 if result["scan_state"] == "complete-with-findings" else 0
 
         elif args.command == "full-scan":
             from .gate import apply_gate, collect_findings, validate_blocking
