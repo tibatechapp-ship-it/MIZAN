@@ -33,10 +33,10 @@ def find_ci_files(root):
 
 
 _UNTRUSTED_GITHUB_CONTEXT = re.compile(
-    r"\\$\\{\\{\\s*github\\.(?:head_ref|event\\.(?:"
-    r"pull_request\\.(?:title|body|head\\.(?:ref|label))|"
-    r"issue\\.(?:title|body)|comment\\.body|review\\.body|"
-    r"discussion\\.(?:title|body)))\\s*\\}\\}",
+    r"\$\{\{\s*github\.(?:head_ref|event\.(?:"
+    r"pull_request\.(?:title|body|head\.(?:ref|label))|"
+    r"issue\.(?:title|body)|comment\.body|review\.body|"
+    r"discussion\.(?:title|body)))\s*\}\}",
     re.IGNORECASE,
 )
 
@@ -45,7 +45,7 @@ def _run_script_lines(content):
     """Yield (1-based line, script text) for inline and block run: values."""
     lines = content.splitlines()
     for index, line in enumerate(lines):
-        match = re.match(r"^(?P<indent>\\s*)(?:-\\s*)?run\\s*:\\s*(?P<value>.*)$", line)
+        match = re.match(r"^(?P<indent>\s*)(?:-\s*)?run\s*:\s*(?P<value>.*)$", line)
         if not match:
             continue
         value = match.group("value").strip()
@@ -61,7 +61,6 @@ def _run_script_lines(content):
                 yield offset + 1, candidate
         else:
             yield index + 1, match.group("value")
-
 
 def inspect_ci_file(path, root):
     """Inspect one CI configuration file and return its findings."""
