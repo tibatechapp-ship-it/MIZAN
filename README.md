@@ -248,6 +248,8 @@ display layer for governance visibility, explicitly not a GRC platform.
 | Document | Purpose |
 |---|---|
 | [`docs/MAGED.md`](docs/MAGED.md) | MAGED unified meta-scanner: evidence, provenance, coverage and limits |
+| [`docs/ARCHITECTURE_MIZAN.md`](docs/ARCHITECTURE_MIZAN.md) | target architecture for the unified MIZAN security platform — specification, not a claim of implementation |
+| [`docs/ARCHITECTURE_GAP_ANALYSIS.md`](docs/ARCHITECTURE_GAP_ANALYSIS.md) | source-based status matrix: implemented, partial, and not yet evidenced |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the engine is built |
 | [`docs/features.md`](docs/features.md) | full capability reference (عربي) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | honest gap analysis and the P2 plan |
