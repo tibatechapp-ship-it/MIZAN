@@ -1064,6 +1064,13 @@ def main(argv=None):
                     root=args.path,
                 )
             rendered = json.dumps(result, indent=2, ensure_ascii=False)
+            from .report.redact import scan_text_for_secrets
+            if scan_text_for_secrets(rendered):
+                print(
+                    "MAGED report blocked: secret-shaped content remains after redaction.",
+                    file=sys.stderr,
+                )
+                return 2
             save_or_print(rendered, args.output)
             if "gate" in result:
                 decision = result["gate"]["decision"]
