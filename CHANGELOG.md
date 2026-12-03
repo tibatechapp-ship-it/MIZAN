@@ -1175,3 +1175,12 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Added AST recognition for literal Python `importlib.import_module("pkg")` and `__import__("pkg")` calls, separately from ordinary static imports.
 - Added `dynamic_import_status` and bounded `matched_dynamic_source_files` provenance so literal dynamic loading is visible without being conflated with static imports or runtime reachability.
 - Added a focused positive test; non-literal loader arguments and indirect/aliased loader calls remain explicitly out of scope.
+
+
+### Added — 2026-12-03
+
+- Added a bounded Python cross-file reference index to MAGED for exact
+  in-repository module imports, imported top-level symbols, and direct call
+  sites. Unresolved and star imports remain explicit; file, AST-node, and
+  reference caps expose partial coverage. No runtime reachability or causal
+  path is claimed.
