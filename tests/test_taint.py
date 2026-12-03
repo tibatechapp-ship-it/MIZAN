@@ -105,22 +105,22 @@ class FlowRequestScopeIsolation(unittest.TestCase):
 
     def test_sibling_function_local_name_does_not_leak(self):
         src = (
-            "import requests\\n"
-            "def read_user_url(request):\\n"
-            "    target = request.args.get('url')\\n"
-            "    return target\\n"
-            "def fetch_health(request):\\n"
-            "    target = 'https://example.com/health'\\n"
-            "    return requests.get(target)\\n"
+            "import requests\n"
+            "def read_user_url(request):\n"
+            "    target = request.args.get('url')\n"
+            "    return target\n"
+            "def fetch_health(request):\n"
+            "    target = 'https://example.com/health'\n"
+            "    return requests.get(target)\n"
         )
         self.assertNotIn("request-to-ssrf", rules(src))
 
     def test_request_source_still_flows_inside_same_function(self):
         src = (
-            "import requests\\n"
-            "def proxy(request):\\n"
-            "    target = request.args.get('url')\\n"
-            "    return requests.get(target)\\n"
+            "import requests\n"
+            "def proxy(request):\n"
+            "    target = request.args.get('url')\n"
+            "    return requests.get(target)\n"
         )
         self.assertIn("request-to-ssrf", rules(src))
 
