@@ -102,8 +102,9 @@ that match a verified signed manifest are labelled
 
 Without `--trusted-key`, even a present signature is labelled
 `present-not-verified`. A tampered manifest or invalid signature fails BOM
-generation. No registry is contacted and no key discovery or trust-on-first-use
-is performed. Every referenced asset must have
+generation. Duplicate JSON object keys are rejected before signature
+verification to prevent ambiguous manifest interpretation. No registry is
+contacted and no key discovery or trust-on-first-use is performed. Every referenced asset must have
 been hashed successfully by this scan, and a file cannot be assigned to
 multiple models. Assets omitted from the manifest remain visible as file
 components. The manifest is read only; the report/BOM are written only to
