@@ -93,6 +93,53 @@ def _defined_functions(tree: ast.AST) -> set[str]:
     }
 
 
+def _function_local_bindings(function: ast.FunctionDef | ast.AsyncFunctionDef) -> set[str]:
+    """Conservatively collect names that may shadow imported module bindings."""
+    names = {
+        arg.arg for arg in (
+            list(function.args.posonlyargs) + list(function.args.args)
+            + list(function.args.kwonlyargs)
+            + ([function.args.vararg] if function.args.vararg else [])
+            + ([function.args.kwarg] if function.args.kwarg else [])
+        )
+    }
+    for node in ast.walk(function):
+        if node is function:
+            continue
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(node.name)
+        elif isinstance(node, ast.Import):
+            names.update(alias.asname or alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            names.update(
+                alias.asname or alias.name
+                for alias in node.names if alias.name != "*"
+            )
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names.add(node.name)
+    return names
+
+
+def _module_rebound_names(tree: ast.AST) -> set[str]:
+    """Find top-level bindings that can overwrite imported aliases."""
+    names = set()
+    for statement in getattr(tree, "body", []):
+        if isinstance(statement, (ast.Import, ast.ImportFrom)):
+            continue
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.add(statement.name)
+            continue
+        for node in ast.walk(statement):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.add(node.name)
+                continue
+            if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                names.add(node.id)
+    return names
+
+
 def _id(kind: str, *parts: str) -> str:
     return hashlib.sha256((kind + "|" + "|".join(parts)).encode()).hexdigest()[:20]
 
@@ -260,6 +307,13 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                             "status": "unresolved",
                         })
 
+        parent_nodes = {
+            child: parent
+            for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)
+        }
+        module_rebound = _module_rebound_names(tree)
+        function_bindings = {}
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
@@ -281,6 +335,24 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 call_form = "module-qualified-symbol"
                 resolution_kind = "module-qualified-symbol"
             if not bound or bound not in aliases:
+                continue
+            scope = parent_nodes.get(node)
+            while scope is not None and not isinstance(
+                scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)
+            ):
+                scope = parent_nodes.get(scope)
+            if isinstance(scope, ast.Lambda):
+                continue
+            if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                local_names = function_bindings.get(scope)
+                if local_names is None:
+                    local_names = _function_local_bindings(scope)
+                    function_bindings[scope] = local_names
+                if bound in local_names:
+                    continue
+            elif scope is None and bound in module_rebound:
+                continue
+            elif isinstance(scope, ast.ClassDef):
                 continue
             target_module, imported_symbol = aliases[bound]
             if imported_symbol:
