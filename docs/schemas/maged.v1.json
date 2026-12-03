@@ -23,7 +23,8 @@
     "flow_paths",
     "flow_paths_truncated",
     "security_graph",
-    "dependency_reachability"
+    "dependency_reachability",
+    "cross_file_references"
   ],
   "properties": {
     "schema": {
@@ -220,60 +221,222 @@
     "dependency_reachability": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema", "state", "items", "counts", "source_files_considered", "source_file_limit", "source_files_truncated", "reference_checks", "reference_check_limit", "reference_checks_truncated", "dependency_limit", "truncated", "runtime_reachability_claimed", "interpretation"],
+      "required": [
+        "schema",
+        "state",
+        "items",
+        "counts",
+        "source_files_considered",
+        "source_file_limit",
+        "source_files_truncated",
+        "reference_checks",
+        "reference_check_limit",
+        "reference_checks_truncated",
+        "dependency_limit",
+        "truncated",
+        "runtime_reachability_claimed",
+        "interpretation"
+      ],
       "properties": {
-        "schema": {"const": "mizan.dependency-reachability.v1"},
-        "state": {"enum": ["complete", "partial"]},
+        "schema": {
+          "const": "mizan.dependency-reachability.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
         "items": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["name", "ecosystem", "declaration", "manifest_sources", "lock_status", "lock_sources", "versions", "import_status", "matched_source_files", "matched_source_files_count", "matched_source_files_truncated", "dynamic_import_status", "matched_dynamic_source_files", "matched_dynamic_source_files_count", "matched_dynamic_source_files_truncated", "inventory_records"],
+            "required": [
+              "name",
+              "ecosystem",
+              "declaration",
+              "manifest_sources",
+              "lock_status",
+              "lock_sources",
+              "versions",
+              "import_status",
+              "matched_source_files",
+              "matched_source_files_count",
+              "matched_source_files_truncated",
+              "dynamic_import_status",
+              "matched_dynamic_source_files",
+              "matched_dynamic_source_files_count",
+              "matched_dynamic_source_files_truncated",
+              "inventory_records"
+            ],
             "properties": {
-              "name": {"type": "string"},
-              "ecosystem": {"type": "string"},
-              "declaration": {"enum": ["declared", "inventory-only"]},
-              "manifest_sources": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
-              "lock_status": {"enum": ["locked", "not-confirmed-locked"]},
-              "lock_sources": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
-              "versions": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
-              "import_status": {"enum": ["import-referenced", "not-import-referenced", "not-evaluable"]},
-              "matched_source_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
-              "matched_source_files_count": {"type": "integer", "minimum": 0},
-              "matched_source_files_truncated": {"type": "boolean"},
-              "dynamic_import_status": {"enum": ["literal-dynamic-import-referenced", "not-observed", "not-evaluable"]},
-              "matched_dynamic_source_files": {"type": "array", "items": {"type": "string"}, "maxItems": 50},
-              "matched_dynamic_source_files_count": {"type": "integer", "minimum": 0},
-              "matched_dynamic_source_files_truncated": {"type": "boolean"},
-              "inventory_records": {"type": "integer", "minimum": 1}
+              "name": {
+                "type": "string"
+              },
+              "ecosystem": {
+                "type": "string"
+              },
+              "declaration": {
+                "enum": [
+                  "declared",
+                  "inventory-only"
+                ]
+              },
+              "manifest_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "lock_status": {
+                "enum": [
+                  "locked",
+                  "not-confirmed-locked"
+                ]
+              },
+              "lock_sources": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 20
+              },
+              "import_status": {
+                "enum": [
+                  "import-referenced",
+                  "not-import-referenced",
+                  "not-evaluable"
+                ]
+              },
+              "matched_source_files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              "matched_source_files_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "matched_source_files_truncated": {
+                "type": "boolean"
+              },
+              "dynamic_import_status": {
+                "enum": [
+                  "literal-dynamic-import-referenced",
+                  "not-observed",
+                  "not-evaluable"
+                ]
+              },
+              "matched_dynamic_source_files": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 50
+              },
+              "matched_dynamic_source_files_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "matched_dynamic_source_files_truncated": {
+                "type": "boolean"
+              },
+              "inventory_records": {
+                "type": "integer",
+                "minimum": 1
+              }
             }
           }
         },
         "counts": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["dependencies", "declared", "locked", "import_referenced", "not_import_referenced", "not_evaluable", "dynamic_import_referenced"],
+          "required": [
+            "dependencies",
+            "declared",
+            "locked",
+            "import_referenced",
+            "not_import_referenced",
+            "not_evaluable",
+            "dynamic_import_referenced"
+          ],
           "properties": {
-            "dependencies": {"type": "integer", "minimum": 0},
-            "declared": {"type": "integer", "minimum": 0},
-            "locked": {"type": "integer", "minimum": 0},
-            "import_referenced": {"type": "integer", "minimum": 0},
-            "not_import_referenced": {"type": "integer", "minimum": 0},
-            "not_evaluable": {"type": "integer", "minimum": 0},
-            "dynamic_import_referenced": {"type": "integer", "minimum": 0}
+            "dependencies": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "declared": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "locked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "not_evaluable": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "dynamic_import_referenced": {
+              "type": "integer",
+              "minimum": 0
+            }
           }
         },
-        "source_files_considered": {"type": "integer", "minimum": 0},
-        "source_file_limit": {"type": "integer", "minimum": 1},
-        "source_files_truncated": {"type": "boolean"},
-        "reference_checks": {"type": "integer", "minimum": 0},
-        "reference_check_limit": {"type": "integer", "minimum": 1},
-        "reference_checks_truncated": {"type": "boolean"},
-        "dependency_limit": {"type": "integer", "minimum": 1},
-        "truncated": {"type": "boolean"},
-        "runtime_reachability_claimed": {"const": false},
-        "interpretation": {"type": "string"}
+        "source_files_considered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_file_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "source_files_truncated": {
+          "type": "boolean"
+        },
+        "reference_checks": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reference_check_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "reference_checks_truncated": {
+          "type": "boolean"
+        },
+        "dependency_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "runtime_reachability_claimed": {
+          "const": false
+        },
+        "interpretation": {
+          "type": "string"
+        }
       }
     },
     "security_graph": {
@@ -332,6 +495,106 @@
         },
         "truncated": {
           "type": "boolean"
+        },
+        "causal_edges_claimed": {
+          "const": 0
+        },
+        "interpretation": {
+          "type": "string"
+        }
+      }
+    },
+    "cross_file_references": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "state",
+        "modules_indexed",
+        "source_files_considered",
+        "file_limit",
+        "ast_nodes",
+        "ast_node_limit",
+        "references_limit",
+        "module_imports",
+        "symbol_references",
+        "call_site_references",
+        "unresolved_references",
+        "parse_errors",
+        "truncated",
+        "runtime_reachability_claimed",
+        "causal_edges_claimed",
+        "interpretation"
+      ],
+      "properties": {
+        "schema": {
+          "const": "mizan.cross-file-references.v1"
+        },
+        "state": {
+          "enum": [
+            "complete",
+            "partial"
+          ]
+        },
+        "modules_indexed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_files_considered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "file_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "ast_nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "ast_node_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "references_limit": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "module_imports": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/moduleReference"
+          }
+        },
+        "symbol_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/symbolReference"
+          }
+        },
+        "call_site_references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/callReference"
+          }
+        },
+        "unresolved_references": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "parse_errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "runtime_reachability_claimed": {
+          "const": false
         },
         "causal_edges_claimed": {
           "const": 0
@@ -826,6 +1089,141 @@
             "has-source-location",
             "has-sink-location"
           ]
+        }
+      }
+    },
+    "moduleReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "line",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "module-import-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
+        }
+      }
+    },
+    "symbolReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "symbol",
+        "alias",
+        "line",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "symbol-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "alias": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
+        }
+      }
+    },
+    "callReference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "source_module",
+        "source_file",
+        "target_module",
+        "target_file",
+        "symbol",
+        "line",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "call-site-reference"
+        },
+        "source_module": {
+          "type": "string"
+        },
+        "source_file": {
+          "type": "string"
+        },
+        "target_module": {
+          "type": "string"
+        },
+        "target_file": {
+          "type": "string"
+        },
+        "symbol": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "status": {
+          "const": "resolved-in-repo"
         }
       }
     }
