@@ -22,6 +22,7 @@ MARKERS = {
     "Rust": ["Cargo.toml"],
     "Go": ["go.mod"],
     "Java": ["pom.xml", "build.gradle", "build.gradle.kts"],
+    "Android": ["AndroidManifest.xml"],
     "PHP": ["composer.json"],
     "Ruby": ["Gemfile"],
     "Dart": ["pubspec.yaml"],
