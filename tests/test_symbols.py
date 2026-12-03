@@ -242,8 +242,19 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
         references = [item for item in result.references if item.name == "error"]
         self.assertEqual(references[-1].resolution, "ambiguous-rebound")
         self.assertIsNone(references[-1].symbol_id)
-        self.assertEqual(references[-1].scope_id, module_scope)
-        self.assertIn("exception", error_symbol.binding_kinds)
+        handle_scope = next(
+            item for item in result.scopes
+            if item.kind == "function" and item.name == "handle"
+        )
+        self.assertEqual(references[-1].scope_id, handle_scope.scope_id)
+        self.assertEqual(error_symbol.scope_id, module_scope)
+        self.assertNotIn(
+            "error",
+            {
+                item.name for item in result.symbols
+                if item.scope_id == handle_scope.scope_id
+            },
+        )
 
     def test_nonlocal_exception_target_cleanup_updates_enclosing_binding(self):
         result = analyze_python_symbols(
@@ -265,7 +276,24 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
         references = [item for item in result.references if item.name == "error"]
         self.assertEqual(references[-1].resolution, "ambiguous-rebound")
         self.assertIsNone(references[-1].symbol_id)
-        self.assertEqual(references[-1].scope_id, outer_scope.scope_id)
+        handle_scope = next(
+            item for item in result.scopes
+            if item.kind == "function" and item.name == "handle"
+        )
+        self.assertEqual(references[-1].scope_id, handle_scope.scope_id)
+        self.assertTrue(
+            any(
+                item.name == "error" and item.scope_id == outer_scope.scope_id
+                for item in result.symbols
+            )
+        )
+        self.assertNotIn(
+            "error",
+            {
+                item.name for item in result.symbols
+                if item.scope_id == handle_scope.scope_id
+            },
+        )
 
 
 
