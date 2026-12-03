@@ -10,8 +10,7 @@ conservative Python-only lexical symbol inventory.
   exception bindings.
 - Name-reference records with source spans and resolution outcomes:
   local, enclosing, module, builtin, or unresolved.
-- Explicit handling for global and nonlocal declarations, including searching
-  past intermediate function scopes that do not bind a nonlocal name.
+- Explicit handling for global and nonlocal declarations.
 - Class namespace is not treated as an enclosing closure for methods.
 - Comprehension iteration variables receive a separate scope.
 - Star imports and dynamic name-resolution operations produce partial-analysis

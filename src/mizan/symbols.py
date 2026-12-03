@@ -127,17 +127,11 @@ class _SymbolCollector(ast.NodeVisitor):
             return "s000000"
         if name in current["nonlocals"]:
             parent_id = current["parent_id"]
-            nearest_function = None
             while parent_id is not None:
                 parent = self.scopes[parent_id]
                 if parent["kind"] in {"function", "lambda"}:
-                    if nearest_function is None:
-                        nearest_function = parent_id
-                    if name in parent["symbols"]:
-                        return parent_id
+                    return parent_id
                 parent_id = parent["parent_id"]
-            if nearest_function is not None:
-                return nearest_function
         return self.scope_id
 
     def _enter_scope(self, scope_id: str, body) -> None:

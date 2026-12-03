@@ -1,0 +1,116 @@
+"""Tests for conservative Python call and inheritance analysis."""
+import unittest
+
+from mizan.call_graph import analyze_python_call_graph
+
+
+class PythonCallGraphTests(unittest.TestCase):
+    def test_direct_module_and_nested_function_calls(self):
+        result = analyze_python_call_graph(
+            "def leaf():\n"
+            "    return 1\n"
+            "def outer():\n"
+            "    def inner():\n"
+            "        return leaf()\n"
+            "    return inner()\n"
+            "outer()\n"
+        )
+        self.assertEqual(result.status, "complete")
+        direct = [edge for edge in result.calls if edge.resolution == "direct"]
+        self.assertEqual(len(direct), 3)
+        self.assertEqual(
+            {edge.callee_name for edge in direct},
+            {"leaf", "inner", "outer"},
+        )
+        self.assertTrue(
+            all(edge.callee_symbol_id for edge in direct)
+        )
+        self.assertEqual(
+            sum(edge.caller_symbol_id is None for edge in direct),
+            1,
+        )
+
+    def test_attribute_dispatch_is_not_guessed(self):
+        result = analyze_python_call_graph(
+            "class Worker:\n"
+            "    def run(self):\n"
+            "        return self.execute()\n"
+            "worker.execute()\n"
+        )
+        attribute_calls = [
+            edge for edge in result.calls
+            if edge.callee_name.endswith("execute")
+        ]
+        self.assertEqual(len(attribute_calls), 2)
+        self.assertTrue(
+            all(edge.resolution == "unresolved" for edge in attribute_calls)
+        )
+        self.assertTrue(
+            all(edge.callee_symbol_id is None for edge in attribute_calls)
+        )
+
+    def test_builtin_calls_are_classified_separately(self):
+        result = analyze_python_call_graph("value = len(items)\n")
+        self.assertEqual(len(result.calls), 1)
+        self.assertEqual(result.calls[0].resolution, "builtin")
+        self.assertIsNone(result.calls[0].callee_symbol_id)
+
+    def test_same_name_in_another_scope_does_not_create_false_edge(self):
+        result = analyze_python_call_graph(
+            "def target():\n"
+            "    return 1\n"
+            "def caller():\n"
+            "    target = 3\n"
+            "    return target()\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "target")
+        self.assertEqual(edge.resolution, "unresolved")
+        self.assertIsNone(edge.callee_symbol_id)
+
+    def test_direct_class_inheritance_is_linked(self):
+        result = analyze_python_call_graph(
+            "class Base:\n"
+            "    pass\n"
+            "class Child(Base):\n"
+            "    pass\n"
+        )
+        self.assertEqual(len(result.inheritance), 1)
+        edge = result.inheritance[0]
+        self.assertEqual(edge.resolution, "direct")
+        self.assertIsNotNone(edge.base_symbol_id)
+        self.assertEqual(edge.base_name, "Base")
+
+    def test_external_and_attribute_bases_remain_unresolved(self):
+        result = analyze_python_call_graph(
+            "class Local:\n"
+            "    pass\n"
+            "class External(RemoteBase):\n"
+            "    pass\n"
+            "class Qualified(package.Base):\n"
+            "    pass\n"
+        )
+        self.assertEqual(len(result.inheritance), 2)
+        self.assertTrue(
+            all(edge.resolution == "unresolved" for edge in result.inheritance)
+        )
+        self.assertTrue(
+            all(edge.base_symbol_id is None for edge in result.inheritance)
+        )
+
+    def test_resolved_non_class_base_is_not_mislabeled_as_inheritance(self):
+        result = analyze_python_call_graph(
+            "Base = 3\n"
+            "class Child(Base):\n"
+            "    pass\n"
+        )
+        self.assertEqual(result.inheritance[0].resolution, "resolved-non-class")
+
+    def test_syntax_error_fails_closed(self):
+        result = analyze_python_call_graph("class Broken(:\n pass\n")
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.calls, ())
+        self.assertEqual(result.inheritance, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

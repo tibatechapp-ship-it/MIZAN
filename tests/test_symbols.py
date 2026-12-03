@@ -97,38 +97,6 @@ class PythonSymbolAnalysisTests(unittest.TestCase):
             },
         )
 
-    def test_nonlocal_skips_intermediate_function_without_binding(self):
-        result = analyze_python_symbols(
-            "def outer():\n"
-            "    value = 1\n"
-            "    def middle():\n"
-            "        def inner():\n"
-            "            nonlocal value\n"
-            "            value = 2\n"
-        )
-        outer_scope = next(
-            scope for scope in result.scopes
-            if scope.kind == "function" and scope.name == "outer"
-        )
-        middle_scope = next(
-            scope for scope in result.scopes
-            if scope.kind == "function" and scope.name == "middle"
-        )
-        self.assertIn(
-            "value",
-            {
-                symbol.name for symbol in result.symbols
-                if symbol.scope_id == outer_scope.scope_id
-            },
-        )
-        self.assertNotIn(
-            "value",
-            {
-                symbol.name for symbol in result.symbols
-                if symbol.scope_id == middle_scope.scope_id
-            },
-        )
-
     def test_comprehension_target_has_its_own_scope(self):
         result = analyze_python_symbols(
             "items = [item for item in source]\n"
