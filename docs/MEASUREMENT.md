@@ -4,7 +4,7 @@
 > وبوابة القياس (`tests/benchmark/test_measurement_gate.py`) تُسقط CI
 > إذا خالَفت الأرقام المنشورة العدّاد المقاس. لا رقم تسويقي هنا.
 
-**التاريخ**: 2026-11-14 · **المنهج**: مجموعة قياس ثابتة (مجمدة في
+**التاريخ**: 2026-12-03 · **المنهج**: مجموعة قياس ثابتة (مجمدة في
 `tests/rules/fixtures/`) · **الأوامر كلها** في §2 و§4.
 
 ---
@@ -13,13 +13,13 @@
 
 ### العينة الثابتة
 
-- **27 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
-  270 عينة + **19 حالة حدية** في `tests/rules/fixtures/edge/`
+- **28 قاعدة أمنية** × (5 إيجابيات معروفة + 5 سلبيات مشابهة شكليًا) =
+  280 عينة + **19 حالة حدية** في `tests/rules/fixtures/edge/`
   (تعليقات `# nosec`، طيّ ثوابت، أسماء مستعارة للاستيراد، أسرار موزعة
   على أسطر متعددة، حدود المسارات، حدود بوابة التفويض 7.5).
 - السلبيات **مشابهة شكليًا** للإيجابيات عن قصد: نفس التراكيب اللغوية
   بقيم آمنة — هذا هو الاختبار الحقيقي للدقة، لا عينات بريئة بعيدة.
-- معيار السلبيات الصارم (مطابق لـ `tests/rules/`): القواعد الـ24
+- معيار السلبيات الصارم (مطابق لـ `tests/rules/`): القواعد الـ25
   غير-التدفقية **لا تطلق أي شيء** على سلبياتها؛ قواعد التدفق الثلاث
   (`request-to-sql`, `request-to-ssrf`, `input-to-subprocess`) يُقاسان بمعيار «الهدف غائب»
   لأنهما يصعّدان قاعدة أساسية عند مواضع تلوث مشروعة — موثق في
@@ -45,9 +45,9 @@ python3 -m unittest tests.benchmark.test_measurement_gate -v
 
 ## 2) الأرقام المقاسة (يفرض البوابة مطابقة هذا الجدول)
 
-<!-- measured-json begin -->{"corpus":{"security_rules":27,"positive_samples":135,"negative_samples":135,"edge_samples":19},"totals":{"true_positives":135,"false_positives":0,"false_negatives":0,"precision":1,"recall":1},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"unauthorized-object-access-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"untrusted-proxy-header-trust":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"xml-external-entity-parser":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"xml-parser-dangerous-settings":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"insecure-tempfile":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-to-ssrf":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]},{"sample":"17_authz_boundaries.py","rules_fired":["unauthorized-object-access-candidate"]},{"sample":"18_xee_alias_boundary.py","rules_fired":["xml-external-entity-parser"]},{"sample":"19_proxy_header_boundary.py","rules_fired":["untrusted-proxy-header-trust"]}],"informational_firings":[]}<!-- measured-json end -->
+<!-- measured-json begin -->{"corpus":{"security_rules":28,"positive_samples":140,"negative_samples":140,"edge_samples":19},"totals":{"true_positives":140,"false_positives":0,"false_negatives":0,"precision":1,"recall":1},"rules":{"ai-dangerous-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"django-mark-safe":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"dynamic-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hardcoded-secret-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hardcoded-tmp-path":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"hf-trust-remote-code":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"input-to-subprocess":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"jinja2-autoescape-false":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"path-traversal":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"process-execution":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-to-sql":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-without-timeout":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"shell-true":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"sql-injection":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"ssl-unverified-context":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"tarfile-extractall":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"tls-verification-disabled":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"torch-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"unauthorized-object-access-candidate":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"untrusted-proxy-header-trust":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"unsafe-deserialization":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"weak-crypto":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"xml-external-entity-parser":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"xml-parser-dangerous-settings":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"yaml-unsafe-load":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"insecure-tempfile":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"request-to-ssrf":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1},"cors-wildcard-with-credentials":{"positives":5,"negatives":5,"true_positives":5,"false_negatives":0,"false_positives":0,"precision":1,"recall":1}},"edge_outcomes":[{"sample":"01_secret_split_concat.py","rules_fired":[]},{"sample":"02_env_password.py","rules_fired":[]},{"sample":"03_sql_helper_fn.py","rules_fired":[]},{"sample":"04_nosec_comment.py","rules_fired":["dynamic-execution"]},{"sample":"05_literal_eval_safe.py","rules_fired":[]},{"sample":"06_shell_true_constant.py","rules_fired":["shell-true"]},{"sample":"07_fstring_sql_identifier.py","rules_fired":[]},{"sample":"08_pickle_constant_bytes.py","rules_fired":["unsafe-deserialization"]},{"sample":"09_import_alias_pickle.py","rules_fired":[]},{"sample":"10_zipfile_direct_extractall.py","rules_fired":[]},{"sample":"11_eval_constant_string.py","rules_fired":["dynamic-execution"]},{"sample":"12_torch_alias.py","rules_fired":[]},{"sample":"13_full_load_not_flagged.py","rules_fired":[]},{"sample":"14_tmp_segment_boundary.py","rules_fired":[]},{"sample":"15_import_constant_lazy.py","rules_fired":[]},{"sample":"16_shell_true_single_report.py","rules_fired":["shell-true"]},{"sample":"17_authz_boundaries.py","rules_fired":["unauthorized-object-access-candidate"]},{"sample":"18_xee_alias_boundary.py","rules_fired":["xml-external-entity-parser"]},{"sample":"19_proxy_header_boundary.py","rules_fired":["untrusted-proxy-header-trust"]}],"informational_firings":[]}<!-- measured-json end -->
 
-- **القواعد الأمنية**: precision 135/135 وrecall 135/135 — صفر إيجابية
+- **القواعد الأمنية**: precision 140/140 وrecall 140/140 — صفر إيجابية
   كاذبة على السلبيات الذهبية، وصفر صمت على الإيجابيات، والـ19 حالة
   حدية مثبتة سلوكها في `tests/rules/test_rule_edge.py`.
 - **الضجيج المعلوماتي المقاس**: صفر إطلاق للقواعد المعلوماتية على
@@ -104,7 +104,7 @@ python3 scripts/run_semgrep_reference.py
 
 1. القياس **ساكن** على مجموعة مجمدة؛ لا ادعاء وقت تشغيل ولا ادعاء
    مخاطر نماذج/أوامر مطالِبة — نطاق صادق موثق في خطة التطوير.
-2. المجموعة تغطي 27 قاعدة أمنية فقط؛ **لا** عينات لكود مولَّد آليًا
+2. المجموعة تغطي 28 قاعدة أمنية فقط؛ **لا** عينات لكود مولَّد آليًا
    ضمن المجمد — فجوة موثقة تُذكر في أي تبني لاحق للمجموعة.
 3. موصل Semgrep اختياري: غياب الأداة = `incomplete` وليس نظيف؛ ولا
    تبعية إلزامية ولا تنفيذ لأداة غائبة (قاعدة الخطة رقم 4).
@@ -875,3 +875,23 @@ JSON فقط، وملاحظة النسخة على بيانات التجميد) س
 - أُضيفت القاعدة إلى عقد القياس الذهبي 5+5 وإلى ربط التقارير CWE-918.
   أرقام JSON أعلاه هي العقد المتوقع الذي يجب أن تقيسه بوابة CI على
   الرأس الجديد؛ ليست نتيجة تشغيل ميداني أو تعميماً على مشاريع أخرى.
+
+
+## 18) قاعدة CORS — cors-wildcard-with-credentials (CWE-942)
+
+أُضيف كشف AST محدود لإعدادات middleware المعروفة عندما يجتمع أصل
+wildcard حرفي (`"*"` أو مجموعة حرفية تحتويه) مع تفعيل credentials:
+`CORSMiddleware(... allow_origins=..., allow_credentials=True)`,
+`app.add_middleware(CORSMiddleware, ...)`، و
+`CORS(... origins=..., supports_credentials=True)`.
+
+- الإيجابيات: خمسة أشكال Starlette/Flask-CORS، بما فيها list وtuple وset
+  وأصل wildcard ضمن قائمة مختلطة.
+- السلبيات: allowlist صريحة، wildcard بلا credentials، credentials محذوفة
+  أو false، ونداء CORS غير متعلق بالمكتبات المعروفة.
+- النطاق محدود بالقيم الحرفية داخل الاستدعاء نفسه؛ لا يكتشف aliases
+  للاستيراد أو قيمًا محسوبة أو إعدادات موزعة بين ملفات.
+- finding مرشح لمراجعة سياسة الأصل والاعتمادات؛ لا يدّعي أن كل مكتبة
+  ستعكس الأصل بالطريقة نفسها أو أن الاستغلال مثبت في كل إعداد.
+- أُضيفت القاعدة إلى كوربوس Python AST 5+5 وربط CWE-942/CVSS. أرقام
+  JSON أعلاه عقد متوقع يجب أن تطابقه بوابة CI، وليست قياسًا ميدانيًا.
