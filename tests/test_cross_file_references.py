@@ -484,6 +484,21 @@ class CrossFileReferenceTests(unittest.TestCase):
         self.assertEqual(call["target_method_kind"], "static")
         self.assertEqual(call["receiver_kind"], "cls")
 
+    def test_attribute_spelled_classmethod_is_not_assumed_builtin(self):
+        result = self.scan({
+            "service.py": (
+                "class decorators:\n"
+                "    classmethod = object()\n"
+                "class Worker:\n"
+                "    @decorators.classmethod\n"
+                "    def build(cls):\n"
+                "        return cls.run()\n"
+                "    def run(self):\n"
+                "        return 1\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
     def test_decorated_method_with_unknown_descriptor_stays_unresolved(self):
         result = self.scan({
             "service.py": (
