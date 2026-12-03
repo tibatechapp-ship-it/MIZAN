@@ -1205,6 +1205,7 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         # identifier-binding + 1 constant-binding sites on the frozen
         # P1 sample. Value-position tails, tainted operands and unknown
         # operand shapes keep firing unchanged.
+        injectable = False
         if (
             name in {"execute", "executemany", "executescript"}
             and isinstance(node.func, ast.Attribute)
