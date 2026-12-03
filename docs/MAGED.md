@@ -167,3 +167,12 @@ assignment, and import bindings conservatively suppress a candidate call. A call
 when the target is a top-level function definition; imported constants and
 classes are not treated as function calls. These edges remain static evidence,
 not proof that a call executes at runtime.
+
+
+### Python src-layout resolution
+
+The module resolver recognizes the conventional `src/` import root. For
+example, `src/mizan/service.py` is indexed as `mizan.service`, and imports
+such as `from mizan.service import run` resolve to that exact file. If the
+same module path exists under multiple recognized roots, resolution remains
+unresolved rather than choosing one.
