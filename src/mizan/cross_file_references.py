@@ -124,9 +124,7 @@ def _class_method_kinds(tree: ast.AST) -> dict[str, dict[str, str]]:
             if not isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             decorators = {
-                decorator.id if isinstance(decorator, ast.Name)
-                else decorator.attr if isinstance(decorator, ast.Attribute)
-                else ""
+                decorator.id if isinstance(decorator, ast.Name) else ""
                 for decorator in child.decorator_list
             }
             if not decorators:
@@ -596,9 +594,7 @@ def build_cross_file_references(root: str | Path) -> dict[str, Any]:
                 if not positional or positional[0].arg != bound:
                     continue
                 decorator_names = {
-                    decorator.id if isinstance(decorator, ast.Name)
-                    else decorator.attr if isinstance(decorator, ast.Attribute)
-                    else ""
+                    decorator.id if isinstance(decorator, ast.Name) else ""
                     for decorator in scope.decorator_list
                 }
                 if (
