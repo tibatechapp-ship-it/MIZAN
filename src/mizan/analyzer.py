@@ -153,6 +153,7 @@ from ._version import __version__
 from . import taint as _taint
 from . import authz as _authz
 from .custom_rules import apply_custom_rules, load_custom_rules
+from .rule_catalog import AI_DANGEROUS_DESERIALIZATION_RULE_ID
 
 IGNORED_DIRS = {
     ".git", ".venv", "venv", "__pycache__",
@@ -1338,7 +1339,7 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         if isinstance(dangerous_deser, ast.Constant) and \
                 dangerous_deser.value is True:
             self.add(
-                node, "ai-dangerous-deserialization", "high",
+                node, AI_DANGEROUS_DESERIALIZATION_RULE_ID, "high",
                 "allow_dangerous_deserialization=True unpickles saved "
                 "artifacts — arbitrary code execution from untrusted "
                 "AI-chain files."
