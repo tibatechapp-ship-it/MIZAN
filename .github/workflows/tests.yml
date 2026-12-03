@@ -94,6 +94,13 @@ jobs:
           fetch_repo express https://github.com/expressjs/express.git 43fca52d28a422c8be48fd489cbd4f2d6152bab6
           fetch_repo hono https://github.com/honojs/hono.git 717dc17cb80bff270ddc557614fe3c3e1b916a1f
           fetch_repo vitest https://github.com/vitest-dev/vitest.git fe3a7b275625b7eac1916274726d0a8f3ca98095
+      - name: Install TypeScript compiler parsers pinned by each corpus lockfile
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/typescript-hono" --ignore-scripts --no-audit --no-fund --package-lock=false typescript@6.0.3
+          npm install --prefix "$RUNNER_TEMP/typescript-vitest" --ignore-scripts --no-audit --no-fund --package-lock=false typescript@7.0.2
+          "$RUNNER_TEMP/typescript-hono/node_modules/.bin/tsc" --version
+          "$RUNNER_TEMP/typescript-vitest/node_modules/.bin/tsc" --version
       - name: Parse each frozen corpus and publish raw measurements
         run: |
           set -euo pipefail
@@ -101,6 +108,15 @@ jobs:
             python scripts/tree_sitter_spike.py "external-corpus/$repo" --max-files 10000 --output "$repo-tree-sitter.json"
             cat "$repo-tree-sitter.json"
           done
+      - name: Adjudicate TypeScript parser warnings against pinned TypeScript parsers
+        run: |
+          set -euo pipefail
+          node scripts/typescript_parse_adjudication.mjs \
+            external-corpus/hono hono-tree-sitter.json \
+            "$RUNNER_TEMP/typescript-hono/node_modules/typescript/lib/typescript.js"
+          node scripts/typescript_parse_adjudication.mjs \
+            external-corpus/vitest vitest-tree-sitter.json \
+            "$RUNNER_TEMP/typescript-vitest/node_modules/typescript/lib/typescript.js"
 
   package:
     name: Wheel build & installed-CLI smoke
