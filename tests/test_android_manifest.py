@@ -46,6 +46,30 @@ class AndroidManifestRuleTests(unittest.TestCase):
         xml = _manifest('<activity-alias android:name=".Alias" android:targetActivity=".Main" android:exported="true"/>')
         self.assertEqual("android-exported-component", self._scan(xml)[0]["rule"])
 
+    def test_positive_debuggable_enabled(self):
+        findings = self._scan(_manifest("", 'android:debuggable="true"'))
+        self.assertIn("android-debuggable-enabled", {f["rule"] for f in findings})
+
+    def test_positive_cleartext_traffic_enabled(self):
+        findings = self._scan(_manifest("", 'android:usesCleartextTraffic="true"'))
+        self.assertIn("android-cleartext-traffic-enabled", {f["rule"] for f in findings})
+
+    def test_positive_backup_enabled(self):
+        findings = self._scan(_manifest("", 'android:allowBackup="true"'))
+        self.assertIn("android-backup-enabled", {f["rule"] for f in findings})
+
+    def test_negative_debuggable_false(self):
+        findings = self._scan(_manifest("", 'android:debuggable="false"'))
+        self.assertNotIn("android-debuggable-enabled", {f["rule"] for f in findings})
+
+    def test_negative_cleartext_traffic_false(self):
+        findings = self._scan(_manifest("", 'android:usesCleartextTraffic="false"'))
+        self.assertNotIn("android-cleartext-traffic-enabled", {f["rule"] for f in findings})
+
+    def test_negative_backup_false(self):
+        findings = self._scan(_manifest("", 'android:allowBackup="false"'))
+        self.assertNotIn("android-backup-enabled", {f["rule"] for f in findings})
+
     def test_negative_exported_false(self):
         xml = _manifest('<activity android:name=".Main" android:exported="false"/>')
         self.assertEqual([], self._scan(xml))
