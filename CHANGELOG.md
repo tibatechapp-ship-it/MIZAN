@@ -1194,3 +1194,15 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
   each call site as a distinct Security Graph node.
 - Keep attribute chains, methods, dynamic dispatch, and runtime execution
   unresolved; no runtime call-graph claim is made.
+
+
+### MAGED — 2026-12-03: conservative Python call-site resolution
+
+- Added exact one-level module-alias calls and direct imported top-level
+  function calls with source line/column provenance.
+- Added lexical shadowing guards for function parameters/local bindings and
+  module-level reassignments; function-local imports are not promoted to
+  module aliases.
+- Imported constants/classes and attribute chains do not produce call edges.
+- Parse errors and file/AST/reference caps now independently mark coverage
+  partial and expose the specific truncation cause.
