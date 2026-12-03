@@ -63,6 +63,32 @@ def collect_findings(content: str) -> list[dict]:
 
     app_permission = application.get(ANDROID_NS + "permission")
     findings = []
+
+    app_flags = (
+        (
+            "debuggable",
+            "android-debuggable-enabled",
+            "Application is explicitly debuggable; disable android:debuggable in release builds.",
+        ),
+        (
+            "usesCleartextTraffic",
+            "android-cleartext-traffic-enabled",
+            "Application explicitly permits cleartext network traffic; require TLS unless a reviewed exception exists.",
+        ),
+        (
+            "allowBackup",
+            "android-backup-enabled",
+            "Application explicitly allows backup; review backup rules and exclude sensitive application data.",
+        ),
+    )
+    for attribute, rule, message in app_flags:
+        if application.get(ANDROID_NS + attribute, "").lower() == "true":
+            findings.append({
+                "line": 0,
+                "rule": rule,
+                "severity": "medium",
+                "message": message,
+            })
     for component in application:
         component_type = component.tag.rsplit("}", 1)[-1]
         if component_type not in COMPONENTS:
