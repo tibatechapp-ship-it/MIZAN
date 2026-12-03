@@ -215,3 +215,27 @@ Security Graph labels an exactly resolved imported class method as
 `scope=class-method` and retains its class name; it is not mislabeled as a
 top-level function. This remains a syntactic target reference, not evidence
 of an instantiated receiver or successful runtime dispatch.
+
+
+### Lexical Python receiver and bounded inheritance evidence
+
+The cross-file index now recognizes self.method() and cls.method() only
+inside a method directly nested in a top-level class, and only when the
+receiver is the exact first positional parameter (self or cls) and is
+not rebound in that method. The caller class/method, receiver form, and
+target definition are retained in each call-site record.
+
+For inherited methods, resolution is limited to one explicit, statically
+named base class. The base must resolve either to a class defined in the same
+indexed module or to an exactly imported local class symbol. The target is
+the method definition on that base class. Multiple inheritance, unresolved
+or external bases, deeper inheritance chains, metaclasses, descriptors,
+mixins, overrides requiring runtime MRO, and arbitrary instance-variable type
+inference remain unresolved. Direct methods on the current class are resolved
+without consulting bases.
+
+Resolved receiver calls join the existing bounded call-chain composer and are
+projected into Security Graph with caller class/method, receiver kind, and
+inheritance depth. These records remain static syntax evidence: they do not
+prove an object was instantiated, a method was dispatched, or a call executed
+at runtime.
