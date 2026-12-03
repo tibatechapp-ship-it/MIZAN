@@ -323,6 +323,9 @@ class MagedTests(unittest.TestCase):
                 encoding="utf-8"
             )
         )
+        from jsonschema import Draft202012Validator
+
+        Draft202012Validator.check_schema(schema)
         report_data = _complete_report()
         report_data["analysis"]["findings"] = [{
             "rule": "schema-sample", "severity": "medium",
@@ -349,6 +352,8 @@ class MagedTests(unittest.TestCase):
             ))
         self.assertEqual(report["findings"][0]["occurrences"][0]["vulnerability_id"],
                          "CVE-2026-12345")
+
+        Draft202012Validator(schema).validate(report)
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
