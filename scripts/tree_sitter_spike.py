@@ -121,6 +121,9 @@ def collect_parse_error_diagnostics(root_node, source: bytes, max_items: int = 5
                 })
         children = getattr(node, "children", ()) or ()
         stack.extend(reversed(children))
+    diagnostics.sort(
+        key=lambda item: (item["start_line"], item["start_column"], item["node_type"])
+    )
     return count, diagnostics, count > len(diagnostics)
 
 
