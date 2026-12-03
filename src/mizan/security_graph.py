@@ -33,9 +33,11 @@ def _safe_repo_path(value: Any) -> str | None:
 
 
 def build_security_graph(
-    findings: list[dict], flow_paths: list[dict] | None = None
+    findings: list[dict],
+    flow_paths: list[dict] | None = None,
+    cross_file_references: dict | None = None,
 ) -> dict:
-    """Build a bounded graph from validated MAGED findings and static flows."""
+    """Build a bounded graph from validated findings, flows, and local references."""
     nodes: dict[str, dict] = {}
     edges: dict[str, dict] = {}
     truncated = False
@@ -155,6 +157,52 @@ def build_security_graph(
             file=path, line=sink_line, sink_kind=flow.get("sink_kind", ""),
         )
         add_edge(flow_node, sink_node, "has-sink-location")
+
+    references = cross_file_references if isinstance(cross_file_references, dict) else {}
+    for row in references.get("module_imports", []):
+        if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
+            continue
+        source_module = row.get("source_module")
+        target_module = row.get("target_module")
+        source_path = _safe_repo_path(row.get("source_file"))
+        target_path = _safe_repo_path(row.get("target_file"))
+        if not all(isinstance(value, str) and value for value in (
+            source_module, target_module, source_path, target_path
+        )):
+            continue
+        source_node = add_node(
+            "module", source_module, module_name=source_module, file=source_path
+        )
+        target_node = add_node(
+            "module", target_module, module_name=target_module, file=target_path
+        )
+        add_edge(source_node, target_node, "imports-module")
+
+    for collection, edge_kind in (
+        ("symbol_references", "references-symbol"),
+        ("call_site_references", "calls-symbol"),
+    ):
+        for row in references.get(collection, []):
+            if not isinstance(row, dict) or row.get("status") != "resolved-in-repo":
+                continue
+            source_module = row.get("source_module")
+            target_module = row.get("target_module")
+            symbol = row.get("symbol")
+            source_path = _safe_repo_path(row.get("source_file"))
+            target_path = _safe_repo_path(row.get("target_file"))
+            if not all(isinstance(value, str) and value for value in (
+                source_module, target_module, symbol, source_path, target_path
+            )):
+                continue
+            source_node = add_node(
+                "module", source_module, module_name=source_module, file=source_path
+            )
+            symbol_identity = f"{target_module}|{symbol}"
+            symbol_node = add_node(
+                "symbol", symbol_identity, module_name=target_module,
+                symbol=symbol, file=target_path,
+            )
+            add_edge(source_node, symbol_node, edge_kind)
 
     return {
         "schema": "mizan.security-graph.v1",
