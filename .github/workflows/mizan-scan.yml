@@ -85,6 +85,8 @@ jobs:
 
       - name: Run MIZAN Scan (SAST)
         id: mizan_scan
+        env:
+          MIZAN_GH_TOKEN: ${{ github.token }}
         run: python run_mizan.py
         # NOTE: no continue-on-error here — failures must be visible.
         # run_mizan.py writes mizan_report.md BEFORE exiting non-zero,
@@ -92,6 +94,8 @@ jobs:
 
       - name: Run MAGED unified evidence scan
         if: always()
+        env:
+          MIZAN_GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set +e
