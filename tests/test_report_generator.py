@@ -98,6 +98,21 @@ class FingerprintAndChainTests(unittest.TestCase):
 
 
 class CweMappingTests(unittest.TestCase):
+    def test_request_to_ssrf_reports_cwe_918(self):
+        finding = {
+            "rule": "request-to-ssrf",
+            "file": "web/proxy.py",
+            "line": 19,
+            "severity": "high",
+            "message": "Client-controlled URL reaches outbound HTTP client",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-918")
+        self.assertIn("/918.html", payload["cwe"]["url"])
+        self.assertEqual(payload["cvss"]["severity"], "High")
+        result = payload["sarif"]["runs"][0]["results"][0]
+        self.assertEqual(result["properties"]["cwe"], "CWE-918")
+
     def test_insecure_tempfile_reports_cwe_377(self):
         finding = {
             "rule": "insecure-tempfile",
