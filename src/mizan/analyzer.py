@@ -780,6 +780,8 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self._starlette_cors_symbols = set()
         self._flask_cors_symbols = set()
         self._cors_module_aliases = {}
+        self._jwt_decode_symbols = set()
+        self._jwt_module_aliases = {}
         # v0.17.0-dev wave 1: per-scope fragment-binding tracking for the
         # measured sql-injection negatives (_sql_fragments_all_safe). The
         # base dict is module scope; each FunctionDef pushes a child scope.
@@ -964,6 +966,33 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         return None
 
     @staticmethod
+    def _dict_boolean(node, key, expected):
+        if not isinstance(node, ast.Dict):
+            return False
+        for key_node, value_node in zip(node.keys, node.values):
+            if (
+                isinstance(key_node, ast.Constant)
+                and key_node.value == key
+                and isinstance(value_node, ast.Constant)
+                and value_node.value is expected
+            ):
+                return True
+        return False
+
+    @staticmethod
+    def _literal_contains(node, expected):
+        if isinstance(node, ast.Constant):
+            return isinstance(node.value, str) and node.value.lower() == expected.lower()
+        if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            return any(
+                isinstance(item, ast.Constant)
+                and isinstance(item.value, str)
+                and item.value.lower() == expected.lower()
+                for item in node.elts
+            )
+        return False
+
+    @staticmethod
     def _is_literal_wildcard(node):
         """True only when an origin value is a literal '*' or literal collection containing it."""
         if isinstance(node, ast.Constant):
@@ -1053,6 +1082,31 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             and isinstance(node.args[0], ast.Name)
             and node.args[0].id in self._starlette_cors_symbols
         )
+        jwt_module = self._jwt_module_aliases.get(module_alias)
+        qualified_jwt_decode = (
+            dotted in {"jwt.decode", "jose.jwt.decode"}
+            or (
+                jwt_module in {"jwt", "jose.jwt"}
+                and dotted.endswith(".decode")
+            )
+        )
+        jwt_decode = (
+            name in self._jwt_decode_symbols or qualified_jwt_decode
+        )
+        if jwt_decode:
+            options = self._kwarg(node, "options")
+            algorithms = self._kwarg(node, "algorithms")
+            if (
+                self._dict_boolean(options, "verify_signature", False)
+                or self._literal_contains(algorithms, "none")
+            ):
+                self.add(
+                    node, "jwt-verification-disabled", "high",
+                    "JWT decoding disables signature verification or permits "
+                    "the none algorithm; require an explicit, trusted "
+                    "algorithm allowlist and verify signatures."
+                )
+
         cors_call = (
             name in self._starlette_cors_symbols
             or name in self._flask_cors_symbols
@@ -1728,6 +1782,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 self._cors_module_aliases[
                     alias.asname or alias.name.split(".", 1)[0]
                 ] = alias.name
+            if alias.name in {"jwt", "jose.jwt"}:
+                self._jwt_module_aliases[
+                    alias.asname or alias.name.split(".", 1)[0]
+                ] = alias.name
         # telnetlib-import (B401-equiv) / ftplib-import (B402-equiv):
         # plaintext-protocol stdlib modules, import level (Bandit
         # blacklist semantics: severity high).
@@ -1743,6 +1801,18 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_ImportFrom(self, node):
+        if node.module in {"jwt", "jose.jwt"}:
+            self._jwt_decode_symbols.update(
+                alias.asname or alias.name
+                for alias in node.names
+                if alias.name == "decode"
+            )
+        elif node.module == "jose":
+            self._jwt_module_aliases.update({
+                alias.asname or alias.name: "jose.jwt"
+                for alias in node.names
+                if alias.name == "jwt"
+            })
         if node.module == "starlette.middleware.cors":
             self._starlette_cors_symbols.update(
                 alias.asname or alias.name
