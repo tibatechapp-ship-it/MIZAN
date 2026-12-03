@@ -44,7 +44,7 @@ The result schema is `mizan.maged.v1` and contains:
 - `findings`: stable groups with the canonical fingerprint, normalized
   severity, and the originating scanner sections/engines.
 - `summary`: unique finding count and counts by severity.
-- `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths or exact dependency ecosystem/package identity.
+- `correlation`: bounded candidate clusters based only on exact shared repository-relative file paths, exact dependency ecosystem/package identity, or exact vulnerability identifiers.
 - `interpretation`: explicit evidence and scope limitations.
 
 ## Evidence rules
@@ -79,7 +79,7 @@ comprehensive coverage beyond the documented scope of each underlying
 scanner. Findings remain candidates for human verification.
 
 MAGED also indexes exact shared-file and shared-dependency evidence into
-review candidates. These clusters are not causal links or attack paths; no
+review candidates (shared files, dependencies, and vulnerability IDs). These clusters are not causal links or attack paths; no
 reachability, taint flow, exploitability, or confidence increase is inferred.
 The cluster count is bounded; if the limit is reached, `correlation.state`
 is `partial` and `correlation.truncated` is true.
