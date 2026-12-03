@@ -90,6 +90,10 @@ jobs:
         # run_mizan.py writes mizan_report.md BEFORE exiting non-zero,
         # so the artifact upload below still works on failure.
 
+      - name: Run MAGED unified evidence scan
+        if: always()
+        run: mizan maged . --jobs 4 --gate critical,high --output maged_report.json
+
       - name: Upload report artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -97,6 +101,7 @@ jobs:
           name: mizan-report
           path: |
             mizan_report.md
+            maged_report.json
             bandit.sarif
             semgrep.sarif
           retention-days: 7
