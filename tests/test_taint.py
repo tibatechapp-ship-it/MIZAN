@@ -59,6 +59,22 @@ class TaintRequestSourceUnit(unittest.TestCase):
 class Flow1RequestToSql(unittest.TestCase):
     """request.* reaching execute() through tainted query variables."""
 
+    def test_request_to_ssrf_carries_source_and_sink_lines(self):
+        src = (
+            "import requests\n"
+            "def proxy(request):\n"
+            "    target = request.args.get('url')\n"
+            "    requests.get(target)\n"
+        )
+        finding = next(
+            item for item in scan_code(src)
+            if item["rule"] == "request-to-ssrf"
+        )
+        self.assertEqual(finding["flow_evidence"]["source_family"], "request")
+        self.assertEqual(finding["flow_evidence"]["source_lines"], [3])
+        self.assertEqual(finding["flow_evidence"]["sink_kind"], "outbound-http")
+        self.assertEqual(finding["flow_evidence"]["sink_line"], 4)
+
     def test_request_to_sql_carries_source_and_sink_lines(self):
         src = (
             "from flask import request\n"
