@@ -187,12 +187,16 @@ files. The one Vitest file flagged by both parsers is a deliberately malformed
 fixture. However, the Vitest workspace declares TypeScript `^7.0.2`, so a
 version-matched check is required.
 
-A follow-up CI attempt using the TypeScript 7.0.2 package API failed because
-that package no longer exposes the legacy `ScriptTarget` API. The experiment
-now uses the TypeScript 7.0.2 CLI with `--noCheck`, `--noResolve`, and
-`--noLib`, retaining only TS1xxx syntax diagnostics. This avoids type-checking
-and module-resolution noise. The result is pending on the next exact-head CI
-run; no TypeScript 7 conclusion is claimed until it passes.
+The TypeScript 7.0.2 package API attempt failed because that package no
+longer exposes the legacy `ScriptTarget` API. The replacement CLI-only
+adjudicator passed on MIZAN CI #728 using TypeScript 7.0.2 with `--noCheck`,
+`--noResolve`, and `--noLib`, retaining only TS1xxx syntax diagnostics:
+7 Tree-sitter-flagged Vitest files, 1 TypeScript CLI syntax-error file, and
+the sole intersection is the intentionally malformed
+`test/e2e/fixtures/list-parse-error/broken.test.ts`. The other six files
+flagged by Tree-sitter had no TypeScript 7.0.2 syntax diagnostics. This
+confirms the mismatch against Vitest's declared compiler line; it does not
+prove type correctness or security.
 
 ## Interpretation and decision
 
