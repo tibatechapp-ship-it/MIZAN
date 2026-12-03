@@ -124,8 +124,8 @@ reference carries source/target module and file, line number, and an explicit
 `resolved-in-repo` status. Unresolved imports and star imports are retained
 as unresolved evidence rather than guessed.
 
-The index is limited to 5,000 source files, 500,000 AST nodes, and 50,000
-references. Hitting a file, AST, or reference bound makes the index partial.
+The index is limited to 5,000 source files, 2 MB per file, 50 MB total source bytes, 500,000 AST nodes, and 50,000
+references. Oversized files are skipped and make the index partial. Hitting a file, AST, or reference bound makes the index partial.
 Parse errors are reported separately. It does not resolve external packages,
 dynamic imports, reflection, re-exports, arbitrary attribute chains, or runtime
 dispatch. A local module with the same basename is not used as a fallback for
