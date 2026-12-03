@@ -76,6 +76,28 @@ class ScannerTests(unittest.TestCase):
             self.assertEqual(result["mode"], "read-only")
             self.assertFalse(result["execution_performed"])
 
+
+    def test_security_scan_preserves_ast_rules_from_all_analyzer_passes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "app.py").write_text(
+                "from flask import Flask\\n"
+                "from models import Invoice\\n"
+                "from langchain_community.load import load\\n"
+                "app = Flask(__name__)\\n"
+                "@app.route('/invoices/<int:invoice_id>')\\n"
+                "def get_invoice(invoice_id):\\n"
+                "    invoice = Invoice.query.get(invoice_id)\\n"
+                "    chain = load('chain.pkl', "
+                "allow_dangerous_deserialization=True)\\n"
+                "    return {'invoice': invoice.number}\\n",
+                encoding="utf-8",
+            )
+            result = scan_repository(root, "security")
+            rule_ids = {item["rule"] for item in result["findings"]}
+            self.assertIn("unauthorized-object-access-candidate", rule_ids)
+            self.assertIn("ai-dangerous-deserialization", rule_ids)
+
     def test_invalid_category(self):
         with self.assertRaises(ValueError):
             scan_repository(".", "unknown")
