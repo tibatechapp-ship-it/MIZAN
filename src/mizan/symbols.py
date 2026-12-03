@@ -128,16 +128,10 @@ class _SymbolCollector(ast.NodeVisitor):
                 (span, kind, self.control_depth > 0)
             )
             existing.setdefault("binding_kinds", {existing["kind"]}).add(kind)
-            binding_kinds = existing["binding_kinds"]
-            callable_kinds = {"function", "class"}
-            if (
-                len(binding_kinds) > 1
-                and any(item in callable_kinds | {"import"} for item in binding_kinds)
-            ):
-                # A callable/import name also assigned another value in this
-                # lexical scope cannot safely retain its earlier target.
-                existing["kind"] = "ambiguous"
-            elif existing["kind"] == "variable" and kind != "variable":
+            # Keep the representative declaration kind stable. Temporal
+            # resolution below decides which declaration is visible at each
+            # reference; a later reassignment must not erase earlier bindings.
+            if existing["kind"] == "variable" and kind != "variable":
                 existing["kind"] = kind
 
     def _binding_scope(self, name: str) -> str:
