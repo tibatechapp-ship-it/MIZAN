@@ -140,3 +140,25 @@ as `module` and `symbol` nodes with explicit `imports-module`,
 kept in the separate `cross_file_references.unresolved_references` list and
 are not drawn as resolved graph edges. These typed static-reference edges
 remain non-causal and do not imply runtime execution or attack paths.
+
+
+### Interprocedural Python call-site evidence
+
+The cross-file index now resolves two narrowly defined call forms when the
+target is an exact in-repository top-level Python function:
+- direct calls through an imported symbol (including an import alias), e.g.
+  `from service import run as execute; execute()`;
+- one-level module-qualified calls through an imported module alias, e.g.
+  `import service as svc; svc.run()`.
+
+Each call-site record carries its source line and column, target module/file,
+symbol, call form, and resolution kind. The Security Graph preserves a
+`call-site` node between the source module and target symbol so the source
+location is not collapsed into a generic module edge.
+
+This is deliberately not a general call graph. Attribute chains, instance
+methods, inherited methods, re-exports, dynamic dispatch, reflection, and
+lexically ambiguous name bindings are not resolved. A call is emitted only
+when the target is a top-level function definition; imported constants and
+classes are not treated as function calls. These edges remain static evidence,
+not proof that a call executes at runtime.
