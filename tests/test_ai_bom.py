@@ -200,6 +200,8 @@ class AiBomTests(unittest.TestCase):
                      if c["type"] == "machine-learning-model")
         props = {p["name"]: p["value"] for p in model["properties"]}
         self.assertEqual(props["mizan:provenance:signature-status"], "verified-ed25519")
+        self.assertEqual(props["mizan:provenance:asset-content-binding"],
+                         "all-assets-bound-to-signed-sha256")
         self.assertEqual(props["mizan:provenance:source-uri:claim-authentication"],
                          "signed-by-operator-trusted-key")
         self.assertEqual(len(props["mizan:provenance:trusted-key-sha256"]), 64)
@@ -209,6 +211,40 @@ class AiBomTests(unittest.TestCase):
         file_props = {p["name"]: p["value"] for p in file_component["properties"]}
         self.assertEqual(file_props["mizan:provenance:expected-sha256-verification"],
                          "matched-signed-manifest-digest")
+
+    @unittest.skipUnless(importlib.util.find_spec("cryptography"),
+                         "cryptography is an optional ai-provenance extra")
+    def test_signed_manifest_without_asset_hashes_does_not_claim_content_binding(self):
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+        manifest = {"schema": SCHEMA, "models": [{
+            "id": "signed-path-only", "name": "Signed path only",
+            "asset_paths": ["models/weights.safetensors"],
+        }]}
+        payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=False).encode("utf-8")
+        private_key = Ed25519PrivateKey.generate()
+        manifest["signature"] = {
+            "algorithm": "Ed25519",
+            "value": base64.b64encode(private_key.sign(payload)).decode("ascii"),
+        }
+        manifest_path = self.root / "signed-path-only.json"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        key_path = self.root / "trusted-ed25519.pem"
+        key_path.write_bytes(private_key.public_key().public_bytes(
+            serialization.Encoding.PEM,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        ))
+        bom = build_ai_bom(self.inventory, manifest_path, key_path)
+        model = next(c for c in bom["components"]
+                     if c["type"] == "machine-learning-model")
+        props = {p["name"]: p["value"] for p in model["properties"]}
+        self.assertEqual(props["mizan:provenance:signature-status"], "verified-ed25519")
+        self.assertEqual(
+            props["mizan:provenance:asset-content-binding"],
+            "signed-paths-only-content-digests-not-signed",
+        )
 
     @unittest.skipUnless(importlib.util.find_spec("cryptography"),
                          "cryptography is an optional ai-provenance extra")
