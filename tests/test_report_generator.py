@@ -111,6 +111,19 @@ class CweMappingTests(unittest.TestCase):
         self.assertIn("/78.html", payload["cwe"]["url"])
         self.assertEqual(payload["cvss"]["severity"], "High")
 
+    def test_cors_wildcard_credentials_reports_cwe_942(self):
+        finding = {
+            "rule": "cors-wildcard-with-credentials",
+            "file": "web/cors.py",
+            "line": 21,
+            "severity": "medium",
+            "message": "CORS accepts all origins with credentials enabled",
+        }
+        payload = generate(finding, "repo-x", CONTACT)
+        self.assertEqual(payload["cwe"]["id"], "CWE-942")
+        self.assertIn("/942.html", payload["cwe"]["url"])
+        self.assertEqual(payload["cvss"]["severity"], "Medium")
+
     def test_request_to_ssrf_reports_cwe_918(self):
         finding = {
             "rule": "request-to-ssrf",
