@@ -262,6 +262,7 @@ def build_security_graph(
             caller_method=row.get("caller_method") or "",
             receiver_kind=row.get("receiver_kind") or "",
             inheritance_depth=row.get("inheritance_depth", 0),
+            target_method_kind=row.get("target_method_kind") or "",
         )
         target_node = add_node(
             "function", f"{target_module}|{target_symbol}", module_name=target_module,
@@ -269,6 +270,7 @@ def build_security_graph(
             definition_line=target_definition_line,
             scope="class-method" if isinstance(target_class, str) else "top-level",
             class_name=target_class if isinstance(target_class, str) else "",
+            method_kind=row.get("target_method_kind") or "",
         )
         add_edge(source_node, call_node, "contains-call-site")
         add_edge(call_node, target_node, "calls-function")
