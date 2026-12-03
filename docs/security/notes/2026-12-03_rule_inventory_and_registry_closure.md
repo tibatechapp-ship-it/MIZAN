@@ -62,6 +62,9 @@ rule has identical coverage across every language.
 
 The candidate authorization rule is medium severity and asks for manual
 verification; it does not assert that an authorization bypass is proven.
+The ATT&CK and ATLAS reference surfaces also retain these two IDs as
+historical analyzer-emitted extras for mapping coverage, but now report
+an empty live plugin-registry gap.
 
 ## Quality plugin — 3 registered rule IDs
 
