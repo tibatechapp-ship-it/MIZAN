@@ -48,9 +48,11 @@ const compilerErrors = new Map();
 for (const filename of walk(root)) {
   const relative = path.relative(root, filename).split(path.sep).join("/");
   const source = fs.readFileSync(filename, "utf8");
+  // TypeScript 7's package surface no longer exposes ScriptKind in the
+  // same way as 5.x/6.x; the enum values remain TS=3 and TSX=4.
   const kind = filename.toLowerCase().endsWith(".tsx")
-    ? ts.ScriptKind.TSX
-    : ts.ScriptKind.TS;
+    ? (ts.ScriptKind?.TSX ?? 4)
+    : (ts.ScriptKind?.TS ?? 3);
   const parsed = ts.createSourceFile(
     filename,
     source,
