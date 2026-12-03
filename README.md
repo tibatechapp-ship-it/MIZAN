@@ -93,7 +93,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1303 tests discovered** (Python 3.11–3.15) | CI, every push |
+| Test suite | **1304 tests discovered** (Python 3.11–3.15) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -252,6 +252,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/features.md`](docs/features.md) | full capability reference (عربي) |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | honest gap analysis and the P2 plan |
 | [`docs/SECURITY_COVERAGE.md`](docs/SECURITY_COVERAGE.md) | evidence-backed coverage matrix and remaining security gaps |
+| [`docs/MAGED.md`](docs/MAGED.md) | unified evidence-preserving scan, provenance, deduplication, and coverage contract |
 | [`docs/AI_COLLABORATION.md`](docs/AI_COLLABORATION.md) | how AI agents contribute to this repo |
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
