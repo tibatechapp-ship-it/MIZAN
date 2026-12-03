@@ -216,7 +216,8 @@ def build_security_graph(
         "truncated": truncated,
         "causal_edges_claimed": 0,
         "interpretation": (
-            "Typed edges encode explicit scanner associations only. They do not "
-            "establish causality, exploitability, runtime reachability, or attack paths."
+            "Typed edges encode explicit scanner associations and resolved static "
+            "Python references only. They do not establish causality, exploitability, "
+            "runtime reachability, or attack paths."
         ),
     }
