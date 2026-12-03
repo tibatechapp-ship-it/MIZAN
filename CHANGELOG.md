@@ -6,6 +6,13 @@
 
 بدء دورة التطوير التالية على رأس v0.16.0.
 
+### MAGED evidence engine and static-flow provenance — 2026-12-03
+
+- Added the evidence-preserving `mizan maged` synthesis layer over the ten required scanner sections: canonical fingerprint/severity grouping, scanner provenance, fail-closed coverage, redacted output, and a versioned `mizan.maged.v1` JSON Schema with a Draft 2020-12 report-validation test.
+- Added bounded exact-identity review clusters for repository-relative file paths, dependency ecosystem/package pairs, and vulnerability identifiers. Added same-fingerprint severity-disagreement records; conflicting severities remain visible and require human review.
+- Extended the existing Python taint PoC to preserve source-line provenance through assignment fixpoints. The analyzer emits structured source/sink evidence for request-to-SQL, request-to-SSRF, input-to-subprocess, and input-to-open paths. MAGED accepts only AST-analyzer evidence whose repository-relative Python file and source/sink line bounds validate; path output is bounded and explicitly non-runtime.
+- Limits remain explicit: no cross-module call graph, no dependency reachability proof, no causal inference from shared artifacts, no automatic severity arbitration, and no exploitability claim.
+
 ### الموجة W-1 — إغلاق فئات الدقة الأربع المقاسة في المحرك (2026-12-01): 1089 → 1111 أخضر
 
 - **الفئات الأربع المقاسة في بوابة P1 (§16) نُفِّذت كاستبعادات نية القاعدة الموثقة في المحرك** (`src/mizan/analyzer.py`) لا كتجاوزات يدوية: أسرار — رموز قوالب المُرمِّزات بأقواس الزاوية، والنصوص المساعدة، واسم متغير البيئة (ALL_CAPS)، والنثر التعليقي في الجزء التعليقي بعد `#` فقط؛ sql-injection — ربط المعرفات/الثوابت (`_binop_is_constant_bound_sql`: كل معامِل ديناميكي Name/Attribute بلا ذيل قيمة)، ومولدات فتحات الربط في `join`، وهيكل PRAGMA الذي لا يقبل معاملات ربط؛ bidi — شكل ثابت الكشف (صنف محرف regex يعدّد المدى أو اسم ثابت يعلن النية)؛ dynamic-execution — أصول الـJS المدمجة تحت `static/assets/`؛ وسطحان: `*.d.ts` (ملفات إعلان نوع بلا قيم تشغيلية) وأشجار/ملفات الاختبار (`e2e`، `conftest.py`).
