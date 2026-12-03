@@ -1222,3 +1222,12 @@ CI نفسه (`python -m unittest discover -s tests`)، وأُعيد تشغيله
 - Call-site evidence now identifies caller scope/function and target definition
   line; Security Graph projects direct static calls as caller-function →
   call-site → callee-function nodes/edges.
+
+
+### MAGED — 2026-12-03: bounded static call-chain composition
+
+- Compose resolved Python function call sites into ordered candidate chains.
+- Preserve function identities, call-site IDs, line numbers, depth, and cycle markers.
+- Bound composition to depth 8, 1,000 paths, and 100,000 expansion steps; hitting a limit marks the report partial.
+- Chains are static reference compositions, not proof of execution, path feasibility, runtime reachability, or data flow.
+- Added positive, cycle, and path-cap regression tests.
