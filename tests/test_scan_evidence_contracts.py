@@ -5,6 +5,11 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator, FormatChecker
 
+from mizan.maged import (
+    build_scan_evidence_contracts,
+    validate_scan_evidence_contracts,
+)
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMAS = ROOT / "docs" / "schemas"
@@ -130,6 +135,85 @@ class ScanEvidenceContractTests(unittest.TestCase):
         value = _evidence()
         value["secret_value"] = "must-not-be-serialized"
         self.assertTrue(list(self.evidence_validator.iter_errors(value)))
+
+    def test_maged_adapter_emits_valid_scan_and_evidence_contracts(self):
+        report = {
+            "schema": "mizan.maged.v1",
+            "engine": "MAGED",
+            "version": "0.17.0-dev",
+            "scan_state": "complete-with-findings",
+            "coverage": {
+                "complete": True,
+                "required_sections": ["analysis"],
+                "sections": [{"name": "analysis", "status": "completed"}],
+                "incomplete_sources": [],
+            },
+            "findings": [{
+                "id": "group-12345678",
+                "occurrences": [{
+                    "section": "analysis",
+                    "engine": "MIZAN AST Analyzer",
+                    "rule": "request-to-sql",
+                    "file": "src/app.py",
+                    "line": 7,
+                    "message": "Input reaches a SQL execution candidate.",
+                    "severity": "high",
+                    "flow_evidence": {"source_family": "request"},
+                }],
+            }],
+        }
+        bundle = build_scan_evidence_contracts(report, target="test-repo")
+        validate_scan_evidence_contracts(bundle)
+        self.assertEqual(bundle["scan"]["schema"], "mizan.scan.v1")
+        self.assertEqual(bundle["scan"]["finding_ids"], ["group-12345678"])
+        self.assertEqual(len(bundle["evidence"]), 1)
+        self.assertEqual(
+            bundle["scan"]["evidence_ids"],
+            [bundle["evidence"][0]["evidence_id"]],
+        )
+        self.assertEqual(bundle["evidence"][0]["validation"]["state"], "partially-validated")
+
+    def test_maged_adapter_marks_bad_clean_claim_incomplete(self):
+        report = {
+            "schema": "mizan.maged.v1", "engine": "MAGED",
+            "version": None, "scan_state": "complete-clean",
+            "coverage": {
+                "complete": False, "required_sections": ["analysis"],
+                "sections": [{"name": "analysis", "status": "incomplete"}],
+                "incomplete_sources": ["analysis"],
+            },
+            "findings": [],
+        }
+        bundle = build_scan_evidence_contracts(report)
+        self.assertEqual(bundle["scan"]["state"], "incomplete")
+        self.assertEqual(bundle["scan"]["coverage"]["state"], "partial")
+        validate_scan_evidence_contracts(bundle)
+
+    def test_maged_adapter_rejects_non_maged_input(self):
+        with self.assertRaises(ValueError):
+            build_scan_evidence_contracts({"schema": "unknown"})
+
+    def test_maged_adapter_does_not_emit_unsafe_locator(self):
+        report = {
+            "schema": "mizan.maged.v1", "engine": "MAGED",
+            "version": None, "scan_state": "complete-with-findings",
+            "coverage": {
+                "complete": True, "required_sections": ["analysis"],
+                "sections": [{"name": "analysis", "status": "completed"}],
+                "incomplete_sources": [],
+            },
+            "findings": [{
+                "id": "group-12345678",
+                "occurrences": [{
+                    "section": "analysis", "engine": "AST", "rule": "unsafe-path",
+                    "file": "../../outside.py", "line": 4,
+                    "message": "Unsafe path is never exported.",
+                }],
+            }],
+        }
+        bundle = build_scan_evidence_contracts(report)
+        self.assertIsNone(bundle["evidence"][0]["locator"]["path"])
+        validate_scan_evidence_contracts(bundle)
 
     def test_evidence_schema_contains_no_unbounded_free_form_payload(self):
         schema = json.loads((SCHEMAS / "evidence.v1.json").read_text(encoding="utf-8"))
