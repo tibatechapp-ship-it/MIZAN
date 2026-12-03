@@ -75,6 +75,8 @@ class SecurityGraphTests(unittest.TestCase):
                 "symbol": "run", "line": 9, "column": 4,
                 "call_form": "direct-imported-symbol",
                 "resolution_kind": "imported-symbol",
+                "caller_scope": "function", "caller_function": "dispatch",
+                "caller_definition_line": 3, "target_definition_line": 1,
                 "status": "resolved-in-repo",
             }],
             "unresolved_references": [{
@@ -87,12 +89,12 @@ class SecurityGraphTests(unittest.TestCase):
             {edge["kind"] for edge in graph["edges"]},
             {
                 "imports-module", "references-symbol",
-                "contains-call-site", "calls-symbol",
+                "contains-call-site", "calls-function",
             },
         )
         self.assertEqual(
             {node["kind"] for node in graph["nodes"]},
-            {"module", "symbol", "call-site"},
+            {"module", "symbol", "call-site", "function"},
         )
         self.assertEqual(graph["causal_edges_claimed"], 0)
 
