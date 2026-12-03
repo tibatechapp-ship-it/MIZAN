@@ -123,6 +123,19 @@ class KubernetesScannerTests(unittest.TestCase):
                       {item["rule"] for item in result["findings"]})
         self.assertIn("error", result)
 
+    def test_workload_without_pod_spec_marks_scan_incomplete(self):
+        result = self._scan({
+            "k8s/deployment.yaml": (
+                "apiVersion: apps/v1\n"
+                "kind: Deployment\n"
+                "metadata: {name: broken}\n"
+                "spec: {}\n"
+            )
+        })
+        self.assertIn("k8s-manifest-invalid-shape",
+                      {item["rule"] for item in result["findings"]})
+        self.assertIn("error", result)
+
     def test_unhinted_generic_yaml_is_not_misclassified_as_kubernetes(self):
         result = self._scan({
             "config/app.yaml": (
