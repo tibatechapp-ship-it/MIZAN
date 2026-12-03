@@ -50,35 +50,35 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_function_parameter_shadowing_blocks_call_resolution(self):
         result = self.scan({
             "app.py": (
-                "from service import run as execute\\n"
-                "def wrapper(execute):\\n"
-                "    execute()\\n"
+                "from service import run as execute\n"
+                "def wrapper(execute):\n"
+                "    execute()\n"
             ),
-            "service.py": "def run():\\n    return 1\\n",
+            "service.py": "def run():\n    return 1\n",
         })
         self.assertFalse(result["call_site_references"])
 
     def test_module_reassignment_blocks_call_resolution(self):
         result = self.scan({
             "app.py": (
-                "from service import run as execute\\n"
-                "execute = lambda: None\\n"
-                "execute()\\n"
+                "from service import run as execute\n"
+                "execute = lambda: None\n"
+                "execute()\n"
             ),
-            "service.py": "def run():\\n    return 1\\n",
+            "service.py": "def run():\n    return 1\n",
         })
         self.assertFalse(result["call_site_references"])
 
     def test_function_local_import_is_not_promoted_to_module_alias(self):
         result = self.scan({
             "app.py": (
-                "def first():\\n"
-                "    from service import run as execute\\n"
-                "    execute()\\n"
-                "def second():\\n"
-                "    execute()\\n"
+                "def first():\n"
+                "    from service import run as execute\n"
+                "    execute()\n"
+                "def second():\n"
+                "    execute()\n"
             ),
-            "service.py": "def run():\\n    return 1\\n",
+            "service.py": "def run():\n    return 1\n",
         })
         self.assertFalse(result["call_site_references"])
 
