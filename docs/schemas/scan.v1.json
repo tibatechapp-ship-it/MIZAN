@@ -250,6 +250,60 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-clean"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "finding_ids": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "state": {
+            "const": "complete-with-findings"
+          }
+        },
+        "required": [
+          "state"
+        ]
+      },
+      "then": {
+        "properties": {
+          "coverage": {
+            "properties": {
+              "state": {
+                "const": "complete"
+              },
+              "missing_sections": {
+                "maxItems": 0
+              },
+              "failed_sections": {
+                "maxItems": 0
+              },
+              "incomplete_sources": {
+                "maxItems": 0
+              }
+            }
+          },
+          "finding_ids": {
+            "minItems": 1
+          }
+        }
+      }
     }
   ]
 }
