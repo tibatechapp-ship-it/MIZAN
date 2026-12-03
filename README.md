@@ -148,6 +148,11 @@ mizan ai-assets . --output reports/ai-assets.json
 
 # Export CycloneDX 1.6 AI/ML BOM
 mizan ai-assets . --bom reports/ai-models.cdx.json
+
+# Optional: verify an Ed25519-signed manifest against your pinned public key
+# (install mizan-engine[ai-provenance] first)
+mizan ai-assets . --bom reports/ai-models.cdx.json \
+  --manifest .mizan/ai-models.json --trusted-key /path/to/trusted-key.pem
 ```
 
 ## The gate: honest exit codes
