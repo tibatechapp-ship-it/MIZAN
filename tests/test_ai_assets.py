@@ -74,6 +74,21 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         self.assertEqual([x["path"] for x in first["assets"]], ["a.gguf", "b.pt"])
 
+    def test_file_count_limit_also_bounds_symlink_records(self):
+        target = self.root / "target"
+        target.write_bytes(b"target")
+        first = self.root / "a.safetensors"
+        second = self.root / "b.gguf"
+        try:
+            first.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on this platform")
+        second.write_bytes(b"weights")
+        report = inventory_ai_assets(self.root, max_files=1)
+        self.assertEqual(report["assets_count"], 1)
+        self.assertEqual(report["assets"][0]["status"], "skipped_symlink")
+        self.assertIn("file_count_limit", report["partial_reasons"])
+
     def test_invalid_directory_refused(self):
         with self.assertRaises(ValueError):
             inventory_ai_assets(self.root / "missing")
