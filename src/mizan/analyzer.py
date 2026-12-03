@@ -763,12 +763,15 @@ class PythonSecurityVisitor(ast.NodeVisitor):
     """Detect security-sensitive Python constructs."""
 
     def __init__(self, tainted_names=None, zipfile_vars=None,
-                 request_tainted=None, placeholder_vars=None):
+                 request_tainted=None, placeholder_vars=None,
+                 input_origins=None, request_origins=None):
         self.findings = []
         self.tainted_names = tainted_names or set()
         # v0.14.0-dev PoC: plain names tainted by ``request.*`` data
         # (Flask/Django request attributes), used by ``request-to-sql``.
         self.request_tainted = request_tainted or set()
+        self.input_origins = input_origins or {}
+        self.request_origins = request_origins or {}
         # v0.14.0: names bound to dynamic-IN placeholder builders (e.g.
         # placeholders = ",".join("?" * len(STATUSES))) — exempted from the
         # f-string sql-injection shape; pre-pass collected per file.
@@ -923,13 +926,37 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 return True
         return False
 
-    def add(self, node, rule, severity, message):
-        self.findings.append({
+    def add(self, node, rule, severity, message, evidence=None):
+        finding = {
             "line": getattr(node, "lineno", 0),
             "rule": rule,
             "severity": severity,
             "message": message,
-        })
+        }
+        if isinstance(evidence, dict):
+            finding["flow_evidence"] = evidence
+        self.findings.append(finding)
+
+    def _flow_evidence(self, expression, source_family, sink_kind):
+        if source_family == "request":
+            origins = self.request_origins
+            source_pred = _taint.is_request_source
+        else:
+            origins = self.input_origins
+            source_pred = _taint.is_input_source
+        source_lines = _taint.source_lines_for_expr(
+            expression, origins, source_pred
+        )
+        sink_line = getattr(expression, "lineno", 0)
+        if not source_lines or not isinstance(sink_line, int) or sink_line < 1:
+            return None
+        return {
+            "source_family": source_family,
+            "source_lines": list(source_lines[:100]),
+            "sink_kind": sink_kind,
+            "sink_line": sink_line,
+            "analysis_scope": "single-file-static",
+        }
 
     # -- helpers ----------------------------------------------------------
 
@@ -1029,31 +1056,47 @@ class PythonSecurityVisitor(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node):
         previous_request_taint = self.request_tainted
+        previous_origins = self.request_origins
         local_bindings = _taint.bound_names(node)
         inherited_taint = previous_request_taint - local_bindings
-        self.request_tainted = inherited_taint | _taint.propagate_scope(
+        local_origins = _taint.propagate_scope_with_origins(
             node, _taint.is_request_source
         )
+        inherited_origins = {
+            name: lines for name, lines in previous_origins.items()
+            if name not in local_bindings
+        }
+        self.request_origins = {**inherited_origins, **local_origins}
+        self.request_tainted = inherited_taint | set(local_origins)
         self._fn_stack.append({})
         try:
             self.generic_visit(node)
         finally:
             self._fn_stack.pop()
             self.request_tainted = previous_request_taint
+            self.request_origins = previous_origins
 
     def visit_AsyncFunctionDef(self, node):
         previous_request_taint = self.request_tainted
+        previous_origins = self.request_origins
         local_bindings = _taint.bound_names(node)
         inherited_taint = previous_request_taint - local_bindings
-        self.request_tainted = inherited_taint | _taint.propagate_scope(
+        local_origins = _taint.propagate_scope_with_origins(
             node, _taint.is_request_source
         )
+        inherited_origins = {
+            name: lines for name, lines in previous_origins.items()
+            if name not in local_bindings
+        }
+        self.request_origins = {**inherited_origins, **local_origins}
+        self.request_tainted = inherited_taint | set(local_origins)
         self._fn_stack.append({})
         try:
             self.generic_visit(node)
         finally:
             self._fn_stack.pop()
             self.request_tainted = previous_request_taint
+            self.request_origins = previous_origins
 
     def visit_Call(self, node):
         name = None
@@ -1251,7 +1294,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                         node, "input-to-subprocess", "high",
                         "Command string reaches a process sink from "
                         "input()/sys.argv — injection path confirmed by "
-                        "dataflow."
+                        "dataflow.",
+                        evidence=self._flow_evidence(
+                            arg, "input", "subprocess"
+                        ),
                     )
                     break
 
@@ -1380,7 +1426,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                     node, "request-to-ssrf", "high",
                     "Client-controlled request data reaches an outbound HTTP "
                     "URL — validate and allowlist destinations, and block "
-                    "loopback, private, link-local, and cloud-metadata ranges."
+                    "loopback, private, link-local, and cloud-metadata ranges.",
+                    evidence=self._flow_evidence(
+                        url_expr, "request", "outbound-http"
+                    ),
                 )
 
         # v0.14.0-dev PoC — flow 1 (request.* -> SQL): fires ONLY when the
@@ -1398,7 +1447,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
             self.add(
                 node, "request-to-sql", "high",
                 "Query text reaches execute() from request.* data — "
-                "injection path confirmed by dataflow; parameterize."
+                "injection path confirmed by dataflow; parameterize.",
+                evidence=self._flow_evidence(
+                    node.args[0], "request", "sql-execute"
+                ),
             )
 
         # path-traversal: open(<user-controlled path>).
@@ -1408,7 +1460,10 @@ class PythonSecurityVisitor(ast.NodeVisitor):
                 self.add(
                     node, "path-traversal", "medium",
                     "File path derived from user input — validate/normalize "
-                    "against traversal."
+                    "against traversal.",
+                    evidence=self._flow_evidence(
+                        node.args[0], "input", "file-open"
+                    ),
                 )
 
         # insecure-tempfile (CWE-377): mktemp() returns a pathname
@@ -2117,6 +2172,12 @@ def analyze_file(path, root, custom_rules=()):
                 zipfile_vars=_collect_zipfile_vars(tree),
                 request_tainted=_collect_request_taints(tree),
                 placeholder_vars=_collect_placeholder_vars(tree),
+                input_origins=_taint.propagate_with_origins(
+                    tree, _taint.is_input_source
+                ),
+                request_origins=_taint.propagate_scope_with_origins(
+                    tree, _taint.is_request_source
+                ),
             )
             visitor.visit(tree)
 
