@@ -173,6 +173,26 @@ class CweMappingTests(unittest.TestCase):
         self.assertEqual(payload["cwe"]["id"], "CWE-921")
         self.assertEqual(payload["cvss"]["severity"], "Medium")
 
+    def test_kubernetes_rules_have_cwe_and_cvss_mappings(self):
+        expected = {
+            "k8s-root-container": ("CWE-250", "Medium"),
+            "k8s-host-network": ("CWE-668", "Medium"),
+            "k8s-service-account-token-auto-mounted": ("CWE-522", "Medium"),
+            "k8s-privileged-container": ("CWE-250", "High"),
+            "k8s-allow-privilege-escalation": ("CWE-250", "High"),
+            "k8s-host-namespace": ("CWE-668", "High"),
+            "k8s-hostpath-volume": ("CWE-668", "High"),
+            "k8s-dangerous-capability": ("CWE-250", "High"),
+        }
+        for rule, (cwe_id, band) in expected.items():
+            with self.subTest(rule=rule):
+                finding = {"rule": rule, "file": "k8s/deployment.yaml",
+                           "line": 0, "severity": band.lower(),
+                           "message": "Kubernetes security candidate"}
+                payload = generate(finding, "repo-x", CONTACT)
+                self.assertEqual(payload["cwe"]["id"], cwe_id)
+                self.assertEqual(payload["cvss"]["severity"], band)
+
     def test_container_rules_have_cwe_and_cvss_mappings(self):
         expected = {
             "container-root-user": ("CWE-250", "Medium"),
