@@ -102,7 +102,7 @@ Numbers mean different things at different scopes. What MIZAN publishes
 is separated below so a corpus result is never mistaken for a blanket
 field guarantee:
 
-- **Frozen Python AST golden corpus** — 29 security rules × (5 positive + 5
+- **Frozen static-analysis golden corpus** — 29 security rules × (5 positive + 5
   negative) = 270 samples, plus 19 edge cases: **145/145 true
   positives, 0 false positives, 0 false negatives** (precision and
   recall 100% on this fixed corpus; `docs/MEASUREMENT.md`, deterministic
