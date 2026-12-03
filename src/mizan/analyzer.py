@@ -549,10 +549,10 @@ def _line_carries_placeholder_marker(
     not a credential. Scope is deliberately the comment portion only
     (text after the first ``#``): marker words inside the KEY or value
     keep firing — the documented FP10 self-referential contract
-    (tests/rules/test_documented_fp_status.py,
-    FAKE_SAMPLE = "api_key = 'sk-abc123deadbeef'") must not be
-    suppressed, and a real credential whose key or comment-free line
-    carries a marker word is a false negative this engine refuses.
+    (tests/rules/test_documented_fp_status.py) must not be suppressed,
+    and a real high-entropy value whose key or comment-free line carries
+    a marker word is a false negative this engine refuses. The concrete
+    fake sample remains in the test fixture, not production source text.
     Vocabulary is the frozen PLACEHOLDER_MARKERS (the same 8 words the
     value-level check uses); value-level matches are already handled by
     _is_placeholder. Both directions are name-tested: a
