@@ -165,7 +165,7 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
     }
 
 
-def run_cli(path=".", out=None, bom_out=None, manifest=None) -> int:
+def run_cli(path=".", out=None, bom_out=None, manifest=None, trusted_key=None) -> int:
     if manifest and not bom_out:
         print("--manifest requires --bom", file=__import__("sys").stderr)
         return 2
@@ -173,7 +173,8 @@ def run_cli(path=".", out=None, bom_out=None, manifest=None) -> int:
         report = inventory_ai_assets(path)
         if bom_out:
             from .ai_bom import write_ai_bom
-            write_ai_bom(report, bom_out, manifest_path=manifest)
+            write_ai_bom(report, bom_out, manifest_path=manifest,
+                         trusted_key_path=trusted_key)
     except (OSError, ValueError) as exc:
         print(json.dumps({"schema": SCHEMA, "scan_state": "incomplete",
                           "error": str(exc)}, ensure_ascii=False))
@@ -193,8 +194,11 @@ def main(argv=None) -> int:
     parser.add_argument("--bom", default=None, help="write a CycloneDX 1.6 AI/ML BOM")
     parser.add_argument("--manifest", default=None,
                         help="operator-supplied model grouping/provenance claims JSON")
+    parser.add_argument("--trusted-key", default=None,
+                        help="operator-pinned PEM Ed25519 public key for offline manifest verification")
     args = parser.parse_args(argv)
-    return run_cli(args.path, out=args.output, bom_out=args.bom, manifest=args.manifest)
+    return run_cli(args.path, out=args.output, bom_out=args.bom,
+                   manifest=args.manifest, trusted_key=args.trusted_key)
 
 
 if __name__ == "__main__":
