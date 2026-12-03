@@ -410,13 +410,13 @@ class CrossFileReferenceTests(unittest.TestCase):
     def test_reassigned_local_base_name_stays_unresolved(self):
         result = self.scan({
             "service.py": (
-                "class Base:\\n"
-                "    def run(self):\\n"
-                "        return 1\\n"
-                "Base = object\\n"
-                "class Child(Base):\\n"
-                "    def handle(self):\\n"
-                "        return self.run()\\n"
+                "class Base:\n"
+                "    def run(self):\n"
+                "        return 1\n"
+                "Base = object\n"
+                "class Child(Base):\n"
+                "    def handle(self):\n"
+                "        return self.run()\n"
             ),
         })
         self.assertFalse(result["call_site_references"])
