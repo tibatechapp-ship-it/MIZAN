@@ -96,7 +96,22 @@ class CrossFileReferenceTests(unittest.TestCase):
         })
         self.assertFalse(result["call_site_references"])
 
-    def test_resolves_relative_import(self):
+    def test_resolves_conventional_src_layout_modules(self):
+        result = self.scan({
+            "tests/test_app.py": "from mizan.service import run\nrun()\n",
+            "src/mizan/__init__.py": "",
+            "src/mizan/service.py": "def run():\n    return 1\n",
+        })
+        self.assertTrue(any(
+            item.get("target_module") == "mizan.service"
+            and item.get("target_file") == "src/mizan/service.py"
+            for item in result["module_imports"]
+        ))
+        self.assertEqual(len(result["call_site_references"]), 1)
+        self.assertEqual(
+            result["call_site_references"][0]["target_module"], "mizan.service"
+        )
+
         result = self.scan({
             "pkg/__init__.py": "",
             "pkg/api.py": "from . import core\n",
