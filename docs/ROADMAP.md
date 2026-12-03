@@ -584,3 +584,9 @@ dependency/vulnerability/static-flow/source-location/sink-location،
   reporting before broadening call graph coverage.
 - [ ] Evaluate additional language-specific call resolvers only with exact
   parser and module-resolution evidence.
+
+
+- [x] Add conservative lexical shadowing guards for imported call targets;
+  local imports and ambiguous bindings are not promoted to resolved edges.
+- [x] Make parse errors and AST-node truncation fail visibly as partial
+  cross-file coverage, with separate cause flags.
