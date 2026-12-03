@@ -103,16 +103,12 @@ ecosystem/package identities and keeps these facts separate:
 - `declaration=declared`: at least one manifest record exists.
 - `lock_status=locked`: at least one exact lockfile-provenance record exists.
 - `import_status=import-referenced`: the supported static import collector
-  matched the package name or a documented alias.
+  matched the package name or a documented alias, with the exact repository-relative source files listed in `matched_source_files` (up to 50 per dependency).
 - `import_status=not-import-referenced`: no match appeared in the scanned
   supported source set. This is not proof of runtime absence or safety.
 - `import_status=not-evaluable`: unsupported ecosystem or no supported
   source files were available.
 
 The output is capped at 5,000 distinct ecosystem/package identities; a cap hit
-sets `state=partial` and `truncated=true`. Source paths are not attributed to
-packages because the current collector aggregates imports at repository level.
-Dynamic imports, reflection, plugin loading, re-exports, dependency-internal
-calls, package submodules with nonstandard names, and runtime execution remain
-outside this evidence. No dependency edges are interpreted as causal or as an
+sets `state=partial` and `truncated=true`. Import matches are now attributed to exact repository-relative source files. The source scan is capped at 20,000 files and 1,000,000 dependency/file comparisons; either cap makes the report partial, and absence after incomplete coverage is `not-evaluable`. Per-dependency file lists are capped at 50 with an explicit truncation flag. Dynamic loading, reflection, plugin loading, re-exports, dependency-internal calls, package submodules with nonstandard names, and runtime execution remain outside this evidence. No dependency edges are interpreted as causal or as an
 exploit path, and no severity is changed by this summary.
