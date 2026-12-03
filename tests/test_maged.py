@@ -8,7 +8,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mizan.cli import main
-from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
+from mizan.maged import (
+    MAX_CORRELATION_CLUSTERS,
+    REQUIRED_SECTIONS,
+    _correlate_findings,
+    run_maged_scan,
+)
 
 
 def _complete_report():
@@ -219,6 +224,47 @@ class MagedTests(unittest.TestCase):
         self.assertNotIn("../outside.py", str(correlation))
         self.assertNotIn("/tmp/external.py", str(correlation))
         self.assertNotIn("C:/external/outside.py", str(correlation))
+
+    def test_relative_windows_path_separators_are_normalized(self):
+        report = _complete_report()
+        report["analysis"]["findings"] = [
+            {"rule": "win-path", "severity": "medium",
+             "file": "src\\nested\\shared.py", "line": 3,
+             "message": "windows separator"},
+        ]
+        report["scanner"]["findings"] = [
+            {"rule": "posix-path", "severity": "low",
+             "file": "src/nested/shared.py", "line": 9,
+             "message": "posix separator"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+        clusters = result["correlation"]["clusters"]
+        self.assertEqual(len(clusters), 1)
+        self.assertEqual(clusters[0]["kind"], "same-file")
+        self.assertEqual(
+            clusters[0]["evidence"]["file"], "src/nested/shared.py"
+        )
+
+    def test_correlation_cluster_limit_is_fail_visible(self):
+        findings = []
+        for index in range(MAX_CORRELATION_CLUSTERS + 1):
+            for suffix in ("a", "b"):
+                findings.append({
+                    "id": f"{index}-{suffix}",
+                    "occurrences": [{
+                        "file": f"src/{index}.py",
+                        "dependency": {},
+                    }],
+                })
+        result = _correlate_findings(findings)
+        self.assertEqual(result["state"], "partial")
+        self.assertTrue(result["truncated"])
+        self.assertEqual(
+            result["clusters_emitted"], MAX_CORRELATION_CLUSTERS
+        )
+        self.assertEqual(result["attack_paths_claimed"], 0)
 
     def test_output_does_not_copy_arbitrary_finding_fields(self):
         report = _complete_report()
