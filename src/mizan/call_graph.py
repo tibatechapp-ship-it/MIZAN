@@ -168,7 +168,10 @@ class _RelationshipCollector(ast.NodeVisitor):
                     self.symbol_by_id.get(reference.symbol_id)
                     if reference and reference.symbol_id else None
                 )
-                if target is not None and target.kind == "class":
+                if reference is not None and reference.resolution == "ambiguous-rebound":
+                    resolution = "ambiguous-rebound"
+                    base_id = None
+                elif target is not None and target.kind == "class":
                     resolution = "direct"
                     base_id = target.symbol_id
                 elif reference is not None and reference.resolution == "builtin":
@@ -222,7 +225,11 @@ class _RelationshipCollector(ast.NodeVisitor):
                 self.symbol_by_id.get(reference.symbol_id)
                 if reference and reference.symbol_id else None
             )
-            if target is not None and target.kind in {"function", "class"}:
+            if reference is not None and reference.resolution == "ambiguous-rebound":
+                resolution = "ambiguous-rebound"
+                target_id = None
+                target_kind = None
+            elif target is not None and target.kind in {"function", "class"}:
                 resolution = "direct"
                 target_id = target.symbol_id
                 target_kind = target.kind

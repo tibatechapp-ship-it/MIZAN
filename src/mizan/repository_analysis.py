@@ -268,7 +268,12 @@ def analyze_python_repository(sources: Mapping[str, str]) -> RepositoryAnalysisR
                 ref = refs.get(_key(_span(node.func)))
                 if ref and ref.symbol_id:
                     record = import_by_symbol.get((path, ref.symbol_id))
-            if edge.resolution == "direct":
+            if edge.resolution == "ambiguous-rebound":
+                calls.append(RepositoryCall(
+                    path, edge.caller_symbol_id, None, None,
+                    edge.callee_name, "ambiguous-rebound", edge.span,
+                ))
+            elif edge.resolution == "direct":
                 calls.append(RepositoryCall(
                     path, edge.caller_symbol_id, path, edge.callee_symbol_id,
                     edge.callee_name, "direct", edge.span,
@@ -297,7 +302,12 @@ def analyze_python_repository(sources: Mapping[str, str]) -> RepositoryAnalysisR
                 ref = refs.get(_key(_span(base)))
                 if ref and ref.symbol_id:
                     record = import_by_symbol.get((path, ref.symbol_id))
-            if edge.resolution == "direct":
+            if edge.resolution == "ambiguous-rebound":
+                inheritance.append(RepositoryInheritance(
+                    path, edge.child_symbol_id, None, None, edge.base_name,
+                    "ambiguous-rebound", edge.span,
+                ))
+            elif edge.resolution == "direct":
                 inheritance.append(RepositoryInheritance(
                     path, edge.child_symbol_id, path, edge.base_symbol_id,
                     edge.base_name, "direct", edge.span,

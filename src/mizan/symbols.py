@@ -114,11 +114,25 @@ class _SymbolCollector(ast.NodeVisitor):
             return
         existing = table.get(name)
         if existing is None:
-            table[name] = {"kind": kind, "declarations": [span]}
+            table[name] = {
+                "kind": kind,
+                "binding_kinds": {kind},
+                "declarations": [span],
+            }
             self.symbol_order.append((target_scope, name))
         else:
             existing["declarations"].append(span)
-            if existing["kind"] == "variable" and kind != "variable":
+            existing.setdefault("binding_kinds", {existing["kind"]}).add(kind)
+            binding_kinds = existing["binding_kinds"]
+            callable_kinds = {"function", "class"}
+            if (
+                len(binding_kinds) > 1
+                and any(item in callable_kinds | {"import"} for item in binding_kinds)
+            ):
+                # A callable/import name also assigned another value in this
+                # lexical scope cannot safely retain its earlier target.
+                existing["kind"] = "ambiguous"
+            elif existing["kind"] == "variable" and kind != "variable":
                 existing["kind"] = kind
 
     def _binding_scope(self, name: str) -> str:
@@ -317,11 +331,19 @@ class _SymbolCollector(ast.NodeVisitor):
         if node.name:
             self._add_symbol(node.name, "variable", node)
 
+    @staticmethod
+    def _resolved_binding(
+        symbol: dict, resolution: str
+    ) -> tuple[str, str | None]:
+        if symbol["kind"] == "ambiguous":
+            return "ambiguous-rebound", symbol["symbol_id"]
+        return resolution, symbol["symbol_id"]
+
     def _resolve(self, name: str, scope_id: str) -> tuple[str, str | None]:
         current = self.scopes[scope_id]
         if name in current["globals"]:
             symbol = self.scopes["s000000"]["symbols"].get(name)
-            return ("module", symbol["symbol_id"]) if symbol else ("unresolved", None)
+            return self._resolved_binding(symbol, "module") if symbol else ("unresolved", None)
         if name in current["nonlocals"]:
             parent_id = current["parent_id"]
             while parent_id is not None:
@@ -329,7 +351,7 @@ class _SymbolCollector(ast.NodeVisitor):
                 if parent["kind"] in {"function", "lambda"}:
                     symbol = parent["symbols"].get(name)
                     if symbol:
-                        return "enclosing", symbol["symbol_id"]
+                        return self._resolved_binding(symbol, "enclosing")
                 parent_id = parent["parent_id"]
             return "unresolved", None
 
@@ -341,10 +363,10 @@ class _SymbolCollector(ast.NodeVisitor):
                 symbol = scope["symbols"].get(name)
                 if symbol:
                     if cursor == scope_id:
-                        return "local", symbol["symbol_id"]
+                        return self._resolved_binding(symbol, "local")
                     if scope["kind"] == "module":
-                        return "module", symbol["symbol_id"]
-                    return "enclosing", symbol["symbol_id"]
+                        return self._resolved_binding(symbol, "module")
+                    return self._resolved_binding(symbol, "enclosing")
             cursor = scope["parent_id"]
             first = False
 

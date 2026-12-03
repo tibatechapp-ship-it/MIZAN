@@ -14,6 +14,9 @@ Python Symbols/Scopes prototype.
   symbol in the same file.
 - External, qualified, dynamic, and non-class bases retain explicit unresolved
   or resolved-non-class states.
+- If a function/class/import binding is also assigned another value in the
+  same lexical scope, references are marked `ambiguous-rebound`; call and
+  inheritance edges to the earlier declaration are suppressed.
 - Call and inheritance records carry source spans and stable per-result IDs.
 Lambda-body calls remain caller-unattributed because this slice does not yet
 create callable symbols for lambdas.

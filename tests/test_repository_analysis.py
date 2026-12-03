@@ -81,6 +81,16 @@ class PythonRepositoryAnalysisTests(unittest.TestCase):
         self.assertNotEqual(edge.resolution, "cross-file-direct")
         self.assertIsNone(edge.target_symbol_id)
 
+    def test_rebound_import_is_not_promoted_to_cross_file_direct(self):
+        result = analyze_python_repository({
+            "lib.py": "def run():\\n    pass\\n",
+            "app.py": "from lib import run\\nrun = 7\\nrun()\\n",
+        })
+        edge = next(item for item in result.calls if item.callee_name == "run")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.target_path)
+        self.assertIsNone(edge.target_symbol_id)
+
     def test_star_import_is_not_expanded(self):
         result = analyze_python_repository({
             "lib.py": "def run():\n    pass\n",

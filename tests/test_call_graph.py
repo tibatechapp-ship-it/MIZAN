@@ -78,6 +78,17 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertEqual(edge.resolution, "unresolved")
         self.assertIsNone(edge.callee_symbol_id)
 
+    def test_rebound_function_name_is_not_linked_to_old_definition(self):
+        result = analyze_python_call_graph(
+            "def execute():\\n"
+            "    pass\\n"
+            "execute = 7\\n"
+            "execute()\\n"
+        )
+        edge = next(edge for edge in result.calls if edge.callee_name == "execute")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.callee_symbol_id)
+
     def test_direct_class_inheritance_is_linked(self):
         result = analyze_python_call_graph(
             "class Base:\n"
@@ -90,6 +101,18 @@ class PythonCallGraphTests(unittest.TestCase):
         self.assertEqual(edge.resolution, "direct")
         self.assertIsNotNone(edge.base_symbol_id)
         self.assertEqual(edge.base_name, "Base")
+
+    def test_rebound_class_name_is_not_linked_as_inheritance(self):
+        result = analyze_python_call_graph(
+            "class Base:\\n"
+            "    pass\\n"
+            "Base = 7\\n"
+            "class Child(Base):\\n"
+            "    pass\\n"
+        )
+        edge = next(item for item in result.inheritance if item.base_name == "Base")
+        self.assertEqual(edge.resolution, "ambiguous-rebound")
+        self.assertIsNone(edge.base_symbol_id)
 
     def test_external_and_attribute_bases_remain_unresolved(self):
         result = analyze_python_call_graph(
