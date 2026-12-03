@@ -1,5 +1,11 @@
 """Independent tests for conservative coverage and risk measurements."""
+import json
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from mizan.maged import REQUIRED_SECTIONS, run_maged_scan
 
 from mizan.coverage_risk import assess_finding_risk, build_coverage_metrics
 
@@ -74,6 +80,48 @@ class FindingRiskTests(unittest.TestCase):
     def test_unknown_severity_stays_unknown(self):
         result = assess_finding_risk({"severity": None, "occurrences": []})
         self.assertEqual(result["dimensions"]["severity"]["value"], "unknown")
+
+    def test_maged_publishes_unknown_dimensions_and_schema_valid_risk(self):
+        report = {
+            "version": "test-version",
+            "execution": {},
+            "scanners_failed": [],
+        }
+        for name in REQUIRED_SECTIONS:
+            report[name] = {
+                "engine": f"engine-{name}",
+                "findings_count": 0,
+                "findings": [],
+                "mode": "read-only",
+                "execution_performed": False,
+            }
+        report["analysis"]["findings"] = [{
+            "rule": "test-rule",
+            "severity": "high",
+            "file": "src/app.py",
+            "line": 3,
+            "message": "Test finding.",
+        }]
+        report["analysis"]["findings_count"] = 1
+        with tempfile.TemporaryDirectory() as temp:
+            (Path(temp) / "src").mkdir()
+            (Path(temp) / "src" / "app.py").write_text("a\\nb\\nc\\n", encoding="utf-8")
+            with patch("mizan.cli.full_scan_repository", return_value=report):
+                result = run_maged_scan(temp)
+
+        self.assertEqual(result["coverage"]["metrics"]["scanner_sections"]["status"], "complete")
+        for dimension in ("files", "languages", "rules"):
+            self.assertEqual(result["coverage"]["metrics"][dimension]["status"], "unknown")
+        risk = result["findings"][0]["risk_assessment"]
+        self.assertEqual(risk["dimensions"]["severity"]["value"], "high")
+        self.assertIsNone(risk["score"])
+        self.assertEqual(risk["assessment_state"], "not_assessed")
+        self.assertEqual(result["summary"]["risk_assessments_not_assessed"], 1)
+
+        schema_path = Path(__file__).resolve().parents[1] / "docs" / "schemas" / "maged.v1.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        import jsonschema
+        jsonschema.validate(result, schema)
 
 
 if __name__ == "__main__":
