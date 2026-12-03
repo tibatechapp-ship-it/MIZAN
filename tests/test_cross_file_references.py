@@ -443,6 +443,31 @@ class CrossFileReferenceTests(unittest.TestCase):
         })
         self.assertFalse(result["call_site_references"])
 
+    def test_staticmethod_receiver_is_not_treated_as_instance(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    @staticmethod\\n"
+                "    def helper(self):\\n"
+                "        return self.run()\\n"
+                "    def run(self):\\n"
+                "        pass\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
+    def test_cls_receiver_requires_explicit_classmethod_decorator(self):
+        result = self.scan({
+            "service.py": (
+                "class Worker:\\n"
+                "    def helper(cls):\\n"
+                "        return cls.run()\\n"
+                "    def run(self):\\n"
+                "        pass\\n"
+            ),
+        })
+        self.assertFalse(result["call_site_references"])
+
 
 if __name__ == "__main__":
     unittest.main()
