@@ -1,0 +1,168 @@
+"""Evidence-only security graph for MAGED.
+
+Nodes and edges represent explicit scanner evidence and shared identifiers.
+Edges are typed associations, not causal, exploit, or reachability claims.
+"""
+from __future__ import annotations
+
+import hashlib
+import posixpath
+from typing import Any
+
+from .report.redact import redact
+
+MAX_GRAPH_NODES = 5000
+MAX_GRAPH_EDGES = 10000
+
+
+def _identifier(kind: str, value: str) -> str:
+    return hashlib.sha256(f"{kind}|{value}".encode("utf-8")).hexdigest()[:20]
+
+
+def _safe_repo_path(value: Any) -> str | None:
+    if not isinstance(value, str) or not value or len(value) > 4096:
+        return None
+    normalized = posixpath.normpath(value.replace("\\", "/"))
+    if (
+        normalized in ("", ".") or normalized.startswith(("../", "/"))
+        or (len(normalized) >= 2 and normalized[1] == ":")
+        or "[REDACTED" in normalized
+    ):
+        return None
+    return normalized
+
+
+def build_security_graph(
+    findings: list[dict], flow_paths: list[dict] | None = None
+) -> dict:
+    """Build a bounded graph from validated MAGED findings and static flows."""
+    nodes: dict[str, dict] = {}
+    edges: dict[str, dict] = {}
+    truncated = False
+
+    def add_node(kind: str, value: str, **attributes: Any) -> str | None:
+        nonlocal truncated
+        node_id = _identifier(kind, value)
+        if node_id in nodes:
+            return node_id
+        if len(nodes) >= MAX_GRAPH_NODES:
+            truncated = True
+            return None
+        safe_attributes = {
+            key: redact(str(val)) if isinstance(val, str) else val
+            for key, val in attributes.items()
+        }
+        nodes[node_id] = {"id": node_id, "kind": kind, **safe_attributes}
+        return node_id
+
+    def add_edge(source: str | None, target: str | None, kind: str) -> None:
+        nonlocal truncated
+        if not source or not target:
+            return
+        identity = f"{kind}|{source}|{target}"
+        edge_id = _identifier("edge", identity)
+        if edge_id in edges:
+            return
+        if len(edges) >= MAX_GRAPH_EDGES:
+            truncated = True
+            return
+        edges[edge_id] = {
+            "id": edge_id, "source": source, "target": target, "kind": kind,
+        }
+
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        finding_id = finding.get("id")
+        if not isinstance(finding_id, str) or not finding_id:
+            continue
+        fnode = add_node(
+            "finding", finding_id, finding_id=finding_id,
+            rule=finding.get("rule", ""), severity=finding.get("severity", ""),
+        )
+        for occurrence in finding.get("occurrences", []):
+            if not isinstance(occurrence, dict):
+                continue
+            path = _safe_repo_path(occurrence.get("file"))
+            if path:
+                file_node = add_node("file", path, path=path)
+                add_edge(fnode, file_node, "located-in")
+            dependency = occurrence.get("dependency")
+            if isinstance(dependency, dict):
+                name = dependency.get("name")
+                ecosystem = dependency.get("ecosystem")
+                if (
+                    isinstance(name, str) and name
+                    and isinstance(ecosystem, str) and ecosystem
+                    and "[REDACTED" not in name + ecosystem
+                ):
+                    identity = f"{ecosystem.casefold()}|{name.casefold()}"
+                    dep_node = add_node(
+                        "dependency", identity, name=name,
+                        ecosystem=ecosystem,
+                        version=dependency.get("version", ""),
+                    )
+                    add_edge(fnode, dep_node, "references-dependency")
+            vuln_id = occurrence.get("vulnerability_id")
+            if isinstance(vuln_id, str) and vuln_id and "[REDACTED" not in vuln_id:
+                vuln_node = add_node(
+                    "vulnerability", vuln_id.casefold(),
+                    vulnerability_id=vuln_id.upper(),
+                )
+                add_edge(fnode, vuln_node, "references-vulnerability")
+
+    for flow in flow_paths or []:
+        if not isinstance(flow, dict):
+            continue
+        finding_id = flow.get("finding_id")
+        path = _safe_repo_path(flow.get("file"))
+        source_lines = flow.get("source_lines")
+        sink_line = flow.get("sink_line")
+        if (
+            not isinstance(finding_id, str) or not finding_id
+            or not path or not isinstance(source_lines, list)
+            or not source_lines or len(source_lines) > 100
+            or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0
+                       for n in source_lines)
+            or not isinstance(sink_line, int) or isinstance(sink_line, bool)
+            or sink_line < 1 or any(n > sink_line for n in source_lines)
+            or flow.get("analysis_scope") != "single-file-static"
+        ):
+            continue
+        fnode = _identifier("finding", finding_id)
+        if fnode not in nodes:
+            continue
+        flow_id = str(flow.get("id") or "")
+        flow_node = add_node(
+            "static-flow", flow_id, status="static-candidate",
+            file=path, analysis_scope="single-file-static",
+        )
+        add_edge(fnode, flow_node, "has-static-flow")
+        for line in sorted(set(source_lines)):
+            source_node = add_node(
+                "source-location", f"{path}:{line}",
+                file=path, line=line, source_family=flow.get("source_family", ""),
+            )
+            add_edge(flow_node, source_node, "has-source-location")
+        sink_node = add_node(
+            "sink-location", f"{path}:{sink_line}",
+            file=path, line=sink_line, sink_kind=flow.get("sink_kind", ""),
+        )
+        add_edge(flow_node, sink_node, "has-sink-location")
+
+    return {
+        "schema": "mizan.security-graph.v1",
+        "state": "partial" if truncated else "complete",
+        "nodes": [nodes[key] for key in sorted(nodes)],
+        "edges": [edges[key] for key in sorted(edges)],
+        "node_count": len(nodes),
+        "edge_count": len(edges),
+        "node_limit": MAX_GRAPH_NODES,
+        "edge_limit": MAX_GRAPH_EDGES,
+        "truncated": truncated,
+        "causal_edges_claimed": 0,
+        "interpretation": (
+            "Typed edges encode explicit scanner associations only. They do not "
+            "establish causality, exploitability, runtime reachability, or attack paths."
+        ),
+    }
