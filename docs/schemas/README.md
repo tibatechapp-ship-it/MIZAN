@@ -9,10 +9,9 @@ underlying scanner observation is correct or independently corroborated.
 | Contract | Purpose | Producer status |
 |---|---|---|
 | `mizan.maged.v1` | Backward-compatible unified meta-scanner report | Emitted by `mizan maged` |
-| `mizan.finding.v1` | Stable candidate identity, fingerprint, severity, scanner sources and evidence references | Emitted by companion contracts export |
 | `mizan.finding.v1` | Candidate identity, fingerprint, severity, scanner provenance and evidence references | Emitted by companion contracts export |
-| `mizan.scan.v1` | Scan-run identity, lifecycle, mode, target and coverage envelope | Schema and sample contract tests added; producer migration pending |
-| `mizan.evidence.v1` | Bounded provenance-bearing observation and validation metadata | Schema and sample contract tests added; producer migration pending |
+| `mizan.scan.v1` | Scan-run identity, lifecycle, mode, target and coverage envelope | Emitted by companion contracts export |
+| `mizan.evidence.v1` | Bounded provenance-bearing observation and validation metadata | Emitted by companion contracts export |
 | `mizan.repair-request.v1` | Human-reviewable remediation handoff | Existing producer; see schema |
 | `mizan.repair-verification.v1` | Isolated repair verification result | Existing producer; see schema |
 
@@ -38,7 +37,7 @@ underlying scanner observation is correct or independently corroborated.
 
 - Add scan-run identity, finding records and evidence references to the MAGED adapter without
   changing `mizan.maged.v1` grouping/fingerprint behavior.
-- Validate the generated adapter records against `scan.v1.json` and
+- Validate the generated adapter records against `scan.v1.json`, `finding.v1.json` and
   `evidence.v1.json` at the serialization boundary.
 - Add producer-side tests showing provenance preservation, deterministic IDs,
   truncation propagation, unsafe path rejection and fail-closed redaction.
