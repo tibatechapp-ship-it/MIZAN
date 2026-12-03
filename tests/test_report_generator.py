@@ -173,6 +173,22 @@ class CweMappingTests(unittest.TestCase):
         self.assertEqual(payload["cwe"]["id"], "CWE-921")
         self.assertEqual(payload["cvss"]["severity"], "Medium")
 
+    def test_iac_rules_have_cwe_and_cvss_mappings(self):
+        expected = {
+            "iac-iam-full-wildcard-policy": "CWE-250",
+            "iac-s3-public-access-unblocked": "CWE-732",
+            "iac-open-admin-ingress": "CWE-668",
+            "iac-public-rds-instance": "CWE-668",
+        }
+        for rule, cwe_id in expected.items():
+            with self.subTest(rule=rule):
+                finding = {"rule": rule, "file": "infra/template.yaml",
+                           "line": 0, "severity": "high",
+                           "message": "IaC security candidate"}
+                payload = generate(finding, "repo-x", CONTACT)
+                self.assertEqual(payload["cwe"]["id"], cwe_id)
+                self.assertEqual(payload["cvss"]["severity"], "High")
+
     def test_kubernetes_rules_have_cwe_and_cvss_mappings(self):
         expected = {
             "k8s-root-container": ("CWE-250", "Medium"),
