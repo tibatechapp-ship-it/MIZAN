@@ -608,3 +608,14 @@ dependency/vulnerability/static-flow/source-location/sink-location،
   alias; preserve class/method identity and method definition line.
 - [ ] Resolve instance-variable and inherited method calls only after
   type-origin and override ambiguity can be represented without guessing.
+
+
+### 2026-12-03 — conservative Python inheritance and descriptor expansion
+
+- [x] Resolve a single base through an exact imported module alias when the base class is defined in the indexed local module.
+- [x] Reject rebound module aliases and unsupported base expressions.
+- [x] Classify method descriptor semantics only from exact built-in decorator spellings.
+- [x] Reject `cls.method()` when the target is an instance method or has unknown decorator semantics.
+- [x] Preserve target method kind in call-site records and Security Graph.
+- [ ] Resolve multi-level inheritance only after a bounded, unambiguous linearization model and override tests exist.
+- [ ] Resolve instance-variable receivers only with explicit, flow-sensitive type-origin evidence; annotations and variable names alone remain insufficient.
