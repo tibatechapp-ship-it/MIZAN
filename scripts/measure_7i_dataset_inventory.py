@@ -35,7 +35,7 @@ DATASET = "Vyber07/cyber-security"
 API = f"https://huggingface.co/api/datasets/{DATASET}"
 RESOLVE = f"https://huggingface.co/datasets/{DATASET}/resolve/main"
 UA = "mizan-7i-inventory/1.0"
-OUT = "/tmp/7i_dataset_inventory.json"
+OUT = "7i_dataset_inventory.json"
 _ALLOWED_HOSTS = {"huggingface.co"}
 
 

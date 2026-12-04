@@ -93,50 +93,71 @@ class EmailReporterTests(_CwdTestCase):
 
 class SemgrepScannerTests(_CwdTestCase):
     def test_bandit_findings_detected(self):
-        Path("bandit.sarif").write_text(
-            json.dumps(_sarif([{"ruleId": "B307", "level": "error"}])))
+        def fake_run(cmd, **kwargs):
+            Path("bandit.sarif").write_text(
+                json.dumps(_sarif([{"ruleId": "B307", "level": "error"}]))
+            )
+            return MagicMock(returncode=1)
+
         scanner = SemgrepScanner(target_dir=".")
-        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+        with patch("subprocess.run", side_effect=fake_run):
             ok, results = scanner._run_bandit()
         self.assertFalse(ok)
         self.assertEqual(len(results), 1)
 
-    def test_bandit_clean(self):
-        Path("bandit.sarif").write_text(json.dumps(_sarif([])))
+    def test_bandit_clean_and_scans_first_party_python(self):
+        calls = []
+        call_cwds = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            call_cwds.append(kwargs.get("cwd"))
+            Path("bandit.sarif").write_text(json.dumps(_sarif([])))
+            return MagicMock(returncode=0, stderr="")
+
         scanner = SemgrepScanner(target_dir=".")
-        with patch("subprocess.run", return_value=MagicMock(returncode=0)):
+        with patch("subprocess.run", side_effect=fake_run):
             ok, results = scanner._run_bandit()
         self.assertTrue(ok)
         self.assertEqual(results, [])
+        self.assertIn("-f", calls[0])
+        self.assertIn("sarif", calls[0])
+        excluded = calls[0][calls[0].index("-x") + 1].split(",")
+        self.assertNotIn("src/mizan", ",".join(excluded))
+        self.assertTrue(any(path.endswith("/tests") for path in excluded))
+        self.assertFalse(any(path.endswith("/run_mizan.py") for path in excluded))
+        self.assertEqual(calls[0][2], ".")
+        self.assertEqual(call_cwds[0], os.path.abspath("."))
 
     def test_bandit_missing_report(self):
         scanner = SemgrepScanner(target_dir=".")
         with patch("subprocess.run", return_value=MagicMock(returncode=0)):
             ok, results = scanner._run_bandit()
-        self.assertTrue(ok)
+        self.assertFalse(ok)
+        self.assertEqual(results, [])
 
-    def test_bandit_crash_is_tolerated(self):
+    def test_bandit_crash_is_incomplete(self):
         scanner = SemgrepScanner(target_dir=".")
         with patch("subprocess.run", side_effect=OSError("boom")):
             ok, results = scanner._run_bandit()
-        self.assertTrue(ok)
+        self.assertFalse(ok)
         self.assertEqual(results, [])
 
     def test_semgrep_skipped_when_not_installed(self):
         scanner = SemgrepScanner(target_dir=".")
         with patch("subprocess.run", side_effect=FileNotFoundError):
             ok, results = scanner._run_semgrep_tool()
-        self.assertTrue(ok)
+        self.assertFalse(ok)
         self.assertEqual(results, [])
 
     def test_semgrep_findings_detected(self):
-        Path("semgrep.sarif").write_text(
-            json.dumps(_sarif([{"check_id": "x"}])))
-
         def fake_run(cmd, **kwargs):
             if cmd[:2] == ["semgrep", "--version"]:
                 return MagicMock(returncode=0)
-            return MagicMock(returncode=0)
+            Path("semgrep.sarif").write_text(
+                json.dumps(_sarif([{"check_id": "x"}]))
+            )
+            return MagicMock(returncode=1)
 
         scanner = SemgrepScanner(target_dir=".")
         with patch("subprocess.run", side_effect=fake_run):
@@ -145,12 +166,13 @@ class SemgrepScannerTests(_CwdTestCase):
         self.assertEqual(len(results), 1)
 
     def test_run_semgrep_combines_both(self):
-        Path("bandit.sarif").write_text(json.dumps(_sarif([])))
-        Path("semgrep.sarif").write_text(json.dumps(_sarif([])))
-
         def fake_run(cmd, **kwargs):
+            if cmd[0] == "bandit":
+                Path("bandit.sarif").write_text(json.dumps(_sarif([])))
+                return MagicMock(returncode=0)
             if cmd[:2] == ["semgrep", "--version"]:
                 return MagicMock(returncode=0)
+            Path("semgrep.sarif").write_text(json.dumps(_sarif([])))
             return MagicMock(returncode=0)
 
         scanner = SemgrepScanner(target_dir=".")
@@ -158,15 +180,15 @@ class SemgrepScannerTests(_CwdTestCase):
             ok, results = scanner.run_semgrep()
         self.assertTrue(ok)
         self.assertEqual(results, [])
+        self.assertEqual(scanner.failures, [])
 
 
 class CodeQualityTests(_CwdTestCase):
     def test_no_config_is_skipped_not_created(self):
-        """Read-only policy (v0.8.2): missing config => skip cleanly,
-        NEVER write eslint.config.js into the scanned repository."""
+        """Missing config is incomplete coverage; never write into the repository."""
         scanner = CodeQualityScanner(target_dir=".")
         ok, results = scanner.run_eslint()
-        self.assertTrue(ok)  # skipped, not failed
+        self.assertFalse(ok)  # skipped means coverage is incomplete
         self.assertEqual(results, [])
         self.assertFalse(Path("eslint.config.js").exists())
 

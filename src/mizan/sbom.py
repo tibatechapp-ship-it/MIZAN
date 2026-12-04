@@ -255,6 +255,9 @@ def build_sbom(directory="."):
 
     unresolved = [c for c in components if not c.get("version")]
     resolved_count = len(components) - len(unresolved)
+    incomplete_sources = list(inventory.get("incomplete_sources", []))
+    complete = not incomplete_sources
+    traversal_errors = list(inventory.get("traversal_errors", []))
     candidate_count = sum(
         len(c.get("versions") or []) for c in go_candidates)
     inventory_files = inventory["manifests"] + inventory["lockfiles"] \
@@ -291,6 +294,12 @@ def build_sbom(directory="."):
                      "value": str(resolved_count)},
                     {"name": "mizan:go_sum_candidate_count",
                      "value": str(candidate_count)},
+                    {"name": "mizan:complete",
+                     "value": "true" if complete else "false"},
+                    {"name": "mizan:incomplete_sources",
+                     "value": ";".join(incomplete_sources) or "none"},
+                    {"name": "mizan:traversal_error_count",
+                     "value": str(len(traversal_errors))},
                     {"name": "mizan:inventory_files",
                      "value": ";".join(inventory_files)},
                 ],
@@ -309,6 +318,9 @@ def build_sbom(directory="."):
         "component_count": len(components),
         "inventory_files": inventory_files,
         "findings_count": len(inventory["findings"]),
+        "complete": complete,
+        "incomplete_sources": incomplete_sources,
+        "traversal_error_count": len(traversal_errors),
         "named_unresolved": sorted(
             {c["name"] for c in unresolved}),
     }
@@ -318,11 +330,11 @@ def build_sbom(directory="."):
 def run_cli(path=".", out=None):
     """CLI entry — returns the process exit code.
 
-    0 — the SBOM was built, passed the profile self check, and was
-        printed (stdout JSON) or written to --output.
-    2 — refusal: invalid directory, an inventory with zero dependency
-        files, or a self-check failure. The error is printed as JSON
-        with its named reason; nothing partial is emitted.
+    0 — the SBOM was built from a complete inventory and passed the
+        profile self check.
+    2 — invalid directory, zero dependency files, self-check failure,
+        or an incomplete inventory. An incomplete SBOM is still emitted
+        with explicit completeness metadata, then exits 2.
     """
     try:
         doc, summary = build_sbom(path)
@@ -358,7 +370,7 @@ def run_cli(path=".", out=None):
     else:
         print(payload)
     print(json.dumps(summary, ensure_ascii=False), file=sys.stderr)
-    return 0
+    return 0 if summary["complete"] else 2
 
 
 if __name__ == "__main__":

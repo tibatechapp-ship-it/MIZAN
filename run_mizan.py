@@ -99,11 +99,16 @@ def main():
     print("\n" + "-" * 40 + "\n")
 
     print("--- [2/2] فحص الأمان متعدد اللغات ---")
-    security_success, security_results = SemgrepScanner(
-        target_dir="."
-    ).run_semgrep()
+    security_scanner = SemgrepScanner(target_dir=".")
+    security_success, security_results = security_scanner.run_semgrep()
+    security_failures = list(getattr(security_scanner, "failures", []))
     if security_success:
         report_lines.append("✅ **الفحص الأمني:** لم تُرجع الأدوات نتائج.")
+    elif not security_results:
+        report_lines.append(
+            "⚠️ **الفحص الأمني غير مكتمل:** تعذر تشغيل إحدى الأدوات أو "
+            "التحقق من تقريرها؛ لا تُفسر هذه الحالة على أنها نتيجة نظيفة."
+        )
     else:
         report_lines.append(
             f"🚨 **الفحص الأمني:** {len(security_results)} نتيجة "
@@ -113,6 +118,11 @@ def main():
             report_lines, "تفاصيل Bandit / Semgrep",
             _sarif_details(security_results), len(security_results)
         )
+        if security_failures:
+            report_lines.append(
+                "- **تغطية غير مكتملة:** تعذر إكمال " +
+                "، ".join(security_failures) + "؛ النتائج لا تمثل فحصاً كاملاً."
+            )
 
     report_lines.extend([
         "",
@@ -131,8 +141,18 @@ def main():
         print("🚨 توجد نتائج تحتاج مراجعة؛ راجع التقرير التفصيلي وملفات SARIF.")
     else:
         print("✅ لم تُرجع أدوات الفحص نتائج.")
-    # This command publishes findings; severity gating remains an explicit
-    # separate policy decision (mizan scan --gate ...).
+    # Exit contract: findings are not clean; scanner execution failures are
+    # incomplete. A report file is not proof that every scanner completed.
+    scanner_failed = (
+        (not quality_success and not quality_results)
+        or bool(security_failures)
+        or (not security_success and not security_results)
+    )
+    findings_present = bool(quality_results) or bool(security_results)
+    if scanner_failed:
+        sys.exit(2)
+    if findings_present or not quality_success or not security_success:
+        sys.exit(1)
     sys.exit(0)
 
 

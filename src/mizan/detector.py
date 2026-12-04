@@ -104,33 +104,56 @@ def _read_manifest_text(path, *, errors="strict"):
         return None
 
 
-def collect_files(root: Path):
-    """Collect regular project files without following symlinks."""
+def collect_files(root: Path, *, return_errors=False):
+    """Collect files; optionally expose traversal errors for completeness checks."""
     files = []
     truncated = False
+    traversal_errors = []
 
-    for current, dirs, names in os.walk(root, followlinks=False):
+    def record_walk_error(error):
+        traversal_errors.append({
+            "path": str(getattr(error, "filename", "") or ""),
+            "error": type(error).__name__,
+        })
+
+    for current, dirs, names in os.walk(
+        root, followlinks=False, onerror=record_walk_error
+    ):
         current_path = Path(current)
-
-        dirs[:] = sorted(
-            name
-            for name in dirs
-            if name not in IGNORED
-            and not (current_path / name).is_symlink()
-        )
+        retained_dirs = []
+        for name in sorted(dirs):
+            if name in IGNORED:
+                continue
+            child = current_path / name
+            if child.is_symlink():
+                traversal_errors.append({
+                    "path": str(child),
+                    "error": "SymlinkSkipped",
+                })
+                continue
+            retained_dirs.append(name)
+        dirs[:] = retained_dirs
 
         for name in sorted(names):
             path = current_path / name
 
-            if path.is_symlink() or not path.is_file():
+            if path.is_symlink():
+                traversal_errors.append({
+                    "path": str(path),
+                    "error": "SymlinkSkipped",
+                })
+                continue
+            if not path.is_file():
                 continue
 
             if len(files) >= MAX_FILES:
                 truncated = True
-                return files, truncated
+                return (files, truncated, traversal_errors) if return_errors else (files, truncated)
 
             files.append(path)
 
+    if return_errors:
+        return files, truncated, traversal_errors
     return files, truncated
 
 
@@ -359,139 +382,207 @@ def detect_project(directory="."):
     }
 
 
+def _unresolved_manifest(path, ecosystem, reason="manifest-parse-error", name=None):
+    """Represent a manifest the parser could not safely interpret."""
+    return {
+        "name": name or f"<{reason}:{path.name}>",
+        "version": None,
+        "ecosystem": ecosystem,
+        "version_source": reason,
+    }
+
+
 def _read_package_lock(path):
     """Yield {name, version, ecosystem, version_source} from package-lock.json (v2/v3)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError):
+        yield _unresolved_manifest(path, "npm", "manifest-read-error")
+        return
+    except json.JSONDecodeError:
+        yield _unresolved_manifest(path, "npm", "manifest-parse-error")
         return
     if not isinstance(data, dict):
+        yield _unresolved_manifest(path, "npm", "manifest-schema-unresolved")
         return
-    packages = data.get("packages") or {}
+    packages = data.get("packages")
     if not isinstance(packages, dict):
+        # package-lock v1 and malformed lockfiles are not silently clean.
+        yield _unresolved_manifest(path, "npm", "manifest-schema-unresolved")
         return
     for key, entry in packages.items():
-        if not key or not isinstance(entry, dict):
+        if not key:
             continue
         name = key.split("node_modules/")[-1]
+        if not isinstance(entry, dict):
+            yield _unresolved_manifest(
+                path, "npm", "lockfile-entry-unresolved", name=name
+            )
+            continue
         version = entry.get("version")
-        if name and version:
+        if name and isinstance(version, str) and version:
             yield {
                 "name": name,
                 "version": version,
                 "ecosystem": "npm",
                 "version_source": "lockfile",
             }
+        elif name:
+            yield _unresolved_manifest(
+                path, "npm", "lockfile-version-unresolved", name=name
+            )
 
 
 def _read_poetry_lock(path):
-    """Yield {name, version, ecosystem, version_source} from poetry.lock (TOML)."""
+    """Yield exact Poetry lock pins; preserve parser failures as unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
+            yield _unresolved_manifest(path, "PyPI", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
+        if isinstance(name, str) and isinstance(version, str) and version:
             yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "PyPI",
+                "name": name, "version": version, "ecosystem": "PyPI",
                 "version_source": "lockfile",
             }
+        else:
+            yield _unresolved_manifest(
+                path, "PyPI", "lockfile-version-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def _read_pipfile_lock(path):
-    """Yield {name, version, ecosystem, version_source} from Pipfile.lock."""
+    """Yield exact Pipfile.lock pins; preserve parser failures as unresolved."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
     if not isinstance(data, dict):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
         return
     for section in ("default", "develop"):
-        for name, entry in (data.get(section) or {}).items():
-            if isinstance(entry, dict):
-                version = entry.get("version")
-                if version:
-                    yield {
-                        "name": name,
-                        "version": version.lstrip("="),
-                        "ecosystem": "PyPI",
-                        "version_source": "lockfile",
-                    }
+        entries = data.get(section, {})
+        if entries is None:
+            continue
+        if not isinstance(entries, dict):
+            yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+            continue
+        for name, entry in entries.items():
+            version = entry.get("version") if isinstance(entry, dict) else None
+            if isinstance(name, str) and isinstance(version, str) and version.lstrip("="):
+                yield {
+                    "name": name, "version": version.lstrip("="),
+                    "ecosystem": "PyPI", "version_source": "lockfile",
+                }
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "lockfile-version-unresolved",
+                    name=name if isinstance(name, str) else None,
+                )
 
 
 def _read_cargo_lock(path):
-    """Yield {name, version, ecosystem, version_source} from Cargo.lock."""
+    """Yield exact Cargo.lock pins; preserve parser failures as unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "crates.io", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "crates.io", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "crates.io", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
+            yield _unresolved_manifest(path, "crates.io", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
+        if isinstance(name, str) and isinstance(version, str) and version:
             yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "crates.io",
+                "name": name, "version": version, "ecosystem": "crates.io",
                 "version_source": "lockfile",
             }
+        else:
+            yield _unresolved_manifest(
+                path, "crates.io", "lockfile-version-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def _read_uv_lock(path):
-    """Yield {name, version, ecosystem, version_source} from uv.lock (TOML).
-
-    Registry-sourced entries are exact locked versions — the strongest
-    provenance. Non-registry sources (the workspace root, local members,
-    git/path dependencies) are never queried as PyPI packages here; the
-    dependency-scanner path keeps them visible with the documented
-    unresolved contract, so this reader deliberately yields registry
-    truth only.
-    """
+    """Yield registry pins and keep non-registry uv sources unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
-            continue
-        source = pkg.get("source") or {}
-        if not isinstance(source, dict) or "registry" not in source:
+            yield _unresolved_manifest(path, "PyPI", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
-            yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "PyPI",
-                "version_source": "lockfile",
-            }
+        source = pkg.get("source") or {}
+        if isinstance(source, dict) and "registry" in source:
+            if isinstance(name, str) and isinstance(version, str) and version:
+                yield {
+                    "name": name, "version": version, "ecosystem": "PyPI",
+                    "version_source": "lockfile",
+                }
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "lockfile-version-unresolved",
+                    name=name if isinstance(name, str) else None,
+                )
+        elif isinstance(source, dict) and source.get("editable") == ".":
+            # The root workspace package is the project itself, not a
+            # dependency to query against PyPI.
+            continue
+        else:
+            # Local workspace members, path and git packages are not PyPI
+            # pins. Keep them visible as unresolved instead of dropping them.
+            yield _unresolved_manifest(
+                path, "PyPI", "lockfile-source-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def iter_locked_packages(files):
@@ -502,15 +593,20 @@ def iter_locked_packages(files):
     """
     for path in files:
         if path.name == "package-lock.json":
-            yield from _read_package_lock(path)
+            records = _read_package_lock(path)
         elif path.name == "poetry.lock":
-            yield from _read_poetry_lock(path)
+            records = _read_poetry_lock(path)
         elif path.name == "Pipfile.lock":
-            yield from _read_pipfile_lock(path)
+            records = _read_pipfile_lock(path)
         elif path.name == "Cargo.lock":
-            yield from _read_cargo_lock(path)
+            records = _read_cargo_lock(path)
         elif path.name == "uv.lock":
-            yield from _read_uv_lock(path)
+            records = _read_uv_lock(path)
+        else:
+            continue
+        for record in records:
+            record["manifest_path"] = str(path)
+            yield record
 
 
 def _resolve_installed_version(name):
@@ -555,23 +651,35 @@ def _read_pyproject_dependencies(path):
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
+        return
+    except (OSError, UnicodeError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-read-error")
+        return
+    except ValueError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
 
     import re as _re
-    pin = _re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*==\s*([^\s;#]+)")
+    pin = _re.compile(
+        r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)$"
+    )
     name_re = _re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)")
 
     def _emit(value):
         if not isinstance(value, str):
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
             return
-        match = pin.match(value)
+        requirement = value.split(";", 1)[0].strip()
+        match = pin.fullmatch(requirement)
         if match:
             yield {"name": match.group(1), "version": match.group(2),
                    "ecosystem": "PyPI", "version_source": "manifest-pin"}
             return
         m = name_re.match(value)
         if not m:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
             return
         if _env_resolve_enabled():
             resolved = _resolve_installed_version(m.group(1))
@@ -584,24 +692,50 @@ def _read_pyproject_dependencies(path):
                "version_source": "manifest-range-unresolved"}
 
     project = data.get("project", {})
-    if isinstance(project, dict):
-        for value in project.get("dependencies", []):
-            yield from _emit(value)
+    if not isinstance(project, dict):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+    else:
+        dependencies = project.get("dependencies", [])
+        if isinstance(dependencies, list):
+            for value in dependencies:
+                yield from _emit(value)
+        else:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
+
         optional = project.get("optional-dependencies", {})
         if isinstance(optional, dict):
-            for group in optional.values():
+            for group_name, group in optional.items():
                 if isinstance(group, list):
                     for value in group:
                         yield from _emit(value)
-        for value in project.get("dev-dependencies", []):
-            yield from _emit(value)
+                else:
+                    yield _unresolved_manifest(
+                        path, "PyPI", "manifest-entry-unresolved",
+                        name=f"<optional-group:{group_name}>",
+                    )
+        else:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
+
+        dev_dependencies = project.get("dev-dependencies", [])
+        if isinstance(dev_dependencies, list):
+            for value in dev_dependencies:
+                yield from _emit(value)
+        elif "dev-dependencies" in project:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
 
     groups = data.get("dependency-groups", {})
     if isinstance(groups, dict):
-        for group in groups.values():
+        for group_name, group in groups.items():
             if isinstance(group, list):
                 for value in group:
                     yield from _emit(value)
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "manifest-entry-unresolved",
+                    name=f"<dependency-group:{group_name}>",
+                )
+    elif "dependency-groups" in data:
+        yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
 
     tool = data.get("tool", {})
     if isinstance(tool, dict):
@@ -617,9 +751,14 @@ def _read_pyproject_dependencies(path):
                     if isinstance(group, dict):
                         sections.append(group.get("dependencies", {}))
             import re as _re2
-            _ver_re = _re2.compile(r"(\d+(?:\.\d+)+)")
+            _exact_version_re = _re2.compile(
+                r"\d+(?:\.\d+){1,3}(?:[A-Za-z0-9.+_-]*)?"
+            )
             for section in sections:
                 if not isinstance(section, dict):
+                    yield _unresolved_manifest(
+                        path, "PyPI", "manifest-entry-unresolved"
+                    )
                     continue
                 for name, spec in section.items():
                     if not isinstance(name, str) or name.lower() == "python":
@@ -632,12 +771,22 @@ def _read_pyproject_dependencies(path):
                         if isinstance(v, str):
                             raw = v
                     if raw is None:
+                        if isinstance(spec, dict) and any(
+                            key in spec for key in ("path", "git", "url")
+                        ):
+                            yield {
+                                "name": name, "version": None,
+                                "ecosystem": "PyPI",
+                                "version_source": "manifest-source-unresolved",
+                            }
                         continue
-                    cleaned = raw.lstrip("^~<>=!* ").strip()
-                    vmatch = _ver_re.match(cleaned)
-                    if vmatch and not any(c in raw for c in "<>*"):
-                        # Exact version like "2.0.0"
-                        yield {"name": name, "version": vmatch.group(1),
+                    exact = raw.strip()
+                    if _exact_version_re.fullmatch(exact):
+                        # Only a bare complete version is treated as exact.
+                        # Caret, tilde, wildcard, comparator and compound
+                        # constraints remain unresolved instead of being
+                        # truncated into a fabricated installed version.
+                        yield {"name": name, "version": exact,
                                "ecosystem": "PyPI",
                                "version_source": "manifest-pin"}
                     else:

@@ -42,26 +42,18 @@ def _run_isolated(name, runner, directory):
 
 
 def full_scan_repository(directory=".", jobs=4):
-    """Run all MIZAN Security read-only repository scanners.
+    """Run all read-only scanners while sharing one AST analysis pass.
 
-    Q2 speed wave: the scanners are independent read-only passes, so by
-    default (``jobs >= 2``) they run concurrently in a thread pool —
-    wall time becomes the SLOWEST pass instead of the SUM of all passes.
-    ``jobs=1`` restores the strictly sequential execution.
-
-    Review wave (v0.8.2): each scanner is isolated — if one of them
-    cannot run (for example the Git scanners outside a Git repository)
-    its section records ``"error"`` and the rest of the report survives;
-    the failing names are listed under ``"scanners_failed"``.
+    The analyzer and independent repository scanners run concurrently.
+    The plugin scanner is scheduled after the analyzer completes and
+    projects that same result; it never reparses the source tree.
     """
     root = Path(directory).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"Invalid repository directory: {root}")
 
-    runners = {
-        "analysis": analyze_repository,
+    other_runners = {
         "detection": detect_project,
-        "scanner": scan_repository,
         "git": scan_git_repository,
         "ci": scan_ci_repository,
         "dependencies": scan_dependencies,
@@ -72,21 +64,53 @@ def full_scan_repository(directory=".", jobs=4):
     started = time.perf_counter()
     if jobs and jobs > 1:
         with ThreadPoolExecutor(max_workers=jobs) as pool:
+            analysis_future = pool.submit(
+                _run_isolated, "analysis", analyze_repository, directory
+            )
             futures = {
                 name: pool.submit(_run_isolated, name, runner, directory)
-                for name, runner in runners.items()
+                for name, runner in other_runners.items()
             }
-            results = {
+            analysis_result = analysis_future.result()
+
+            def scanner_with_shared_analysis(path):
+                if "error" in analysis_result:
+                    raise RuntimeError(
+                        "shared AST analysis failed; plugin projection skipped"
+                    )
+                return scan_repository(path, analysis=analysis_result)
+
+            futures["scanner"] = pool.submit(
+                _run_isolated, "scanner", scanner_with_shared_analysis, directory
+            )
+            results = {"analysis": analysis_result}
+            results.update({
                 name: future.result()
                 for name, future in futures.items()
-            }
+            })
     else:
-        results = {
+        analysis_result = _run_isolated(
+            "analysis", analyze_repository, directory
+        )
+
+        def scanner_with_shared_analysis(path):
+            if "error" in analysis_result:
+                raise RuntimeError(
+                    "shared AST analysis failed; plugin projection skipped"
+                )
+            return scan_repository(path, analysis=analysis_result)
+
+        runners = {
+            "scanner": scanner_with_shared_analysis,
+            **other_runners,
+        }
+        results = {"analysis": analysis_result}
+        results.update({
             name: _run_isolated(name, runner, directory)
             for name, runner in runners.items()
-        }
-    wall_seconds = round(time.perf_counter() - started, 3)
+        })
 
+    wall_seconds = round(time.perf_counter() - started, 3)
     failed = sorted(
         name for name, section in results.items() if "error" in section
     )
@@ -150,11 +174,18 @@ def _collect_incomplete_sources(result):
     # to certify them as checked.
     if deps.get("go_sum_candidates"):
         incomplete.append("go-sum-candidates")
+    # Manifest parse/read/size limits and skipped symlinks are explicit
+    # dependency-scan coverage failures, not ordinary findings.
+    incomplete.extend(
+        str(source) for source in (deps.get("incomplete_sources") or [])
+    )
+    if deps.get("scan_state") == "incomplete" and not deps.get("incomplete_sources"):
+        incomplete.append("dependency-scan-incomplete")
     # v0.11.0: broken .mizan/rules.json = unenforced policies — a
     # partial scan of the repo's own rules must fail loud.
     if analysis.get("custom_rules_errors"):
         incomplete.append("custom-rules")
-    return incomplete
+    return list(dict.fromkeys(incomplete))
 
 
 def main(argv=None):
@@ -1040,6 +1071,7 @@ def main(argv=None):
                 result, indent=2, ensure_ascii=False
             )
             save_or_print(rendered, args.output)
+            return 2 if result.get("scan_state") == "incomplete" else 0
 
         elif args.command == "sbom":
             from .sbom import run_cli

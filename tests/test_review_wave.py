@@ -282,8 +282,7 @@ class TestReadOnlyPolicy(unittest.TestCase):
     """RW-114: MIZAN must never write into the scanned repository."""
 
     def test_rw_114_eslint_runner_never_creates_config_files(self):
-        """RW-114: no eslint.config.js is generated in the target dir —
-        the scan is skipped with a warning instead (read-only policy)."""
+        """RW-114: no config is generated; skipped analysis is incomplete."""
         root = tempfile.mkdtemp()  # no eslint.config.js on purpose
         scanner = CodeQualityScanner(target_dir=root)
         success, results = scanner.run_eslint()
@@ -292,7 +291,7 @@ class TestReadOnlyPolicy(unittest.TestCase):
             os.path.exists(os.path.join(root, "eslint.config.js")),
             "read-only policy violated: config file was written",
         )
-        self.assertTrue(success)  # skipped, not failed
+        self.assertFalse(success)  # skipped means coverage is incomplete
         self.assertEqual(results, [])
 
     def test_rw_114b_run_mizan_imports_installed_package(self):

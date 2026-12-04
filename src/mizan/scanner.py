@@ -8,12 +8,20 @@ from .analyzer import analyze_repository
 from .plugins import PLUGINS
 
 
-def scan_repository(directory=".", category="all"):
-    """Run the unified repository scan and return the scanner section."""
+def scan_repository(directory=".", category="all", *, analysis=None):
+    """Project one completed analyzer result into plugin-specific findings.
+
+    The optional shared analysis lets full-scan reuse the exact AST result
+    already produced by the analysis section instead of parsing twice.
+    """
     if category not in {"all", "security", "quality"}:
         raise ValueError(f"Unsupported scan category: {category}")
 
-    analysis = analyze_repository(directory)
+    root = Path(directory).expanduser().resolve()
+    if analysis is None:
+        analysis = analyze_repository(root)
+    elif analysis.get("repository") != str(root):
+        raise ValueError("Shared analysis belongs to a different repository")
     all_findings = analysis["findings"]
 
     # v0.11.0: custom-rule findings belong to no built-in plugin — the

@@ -19,6 +19,7 @@ from mizan.vulnerabilities import (
     check_vulnerabilities_batch,
     fetch_kev_catalog,
     severity_of,
+    parse_requirements_txt,
 )
 
 MAX_MANIFEST_SIZE = 2 * 1024 * 1024
@@ -192,10 +193,9 @@ def _poetry_pin(constraint):
     raw = str(constraint).strip()
     if raw.startswith("=="):
         return _exact_pin(raw, "PyPI")
-    parts = raw.split(".")
-    if raw and not raw.startswith(("^", "~", ">", "<", "=", "!", "*")) \
-            and not any(c in raw for c in "<>*! ,") \
-            and all(p.isdigit() for p in parts):
+    if re.fullmatch(r"\d+(?:\.\d+)*(?:[A-Za-z0-9.+_-]*)?", raw):
+        # Preserve prerelease/build suffixes exactly; never truncate to a
+        # numeric prefix. Range operators and wildcards fail this full match.
         return raw, "manifest-pin"
     return None, "manifest-range-unresolved"
 
@@ -216,10 +216,11 @@ def _exact_pin(constraint, ecosystem):
     if not raw or raw in ("*", "latest"):
         return None, "manifest-range-unresolved"
     if ecosystem == "PyPI":
-        if raw.startswith("=="):
-            version = raw[2:].split(",")[0].split(";")[0].strip()
-            if version:
-                return version, "manifest-pin"
+        match = re.fullmatch(
+            r"==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)", raw
+        )
+        if match:
+            return match.group(1), "manifest-pin"
         return None, "manifest-range-unresolved"
     if ecosystem == "npm":
         if raw.startswith(("^", "~", ">", "<", "=", "*")) or \
@@ -258,38 +259,22 @@ def _is_requirements_file(name):
     )
 
 
-def parse_requirements(path):
-    """Parse a requirements*.txt file into dependency records.
-
-    Wave 7-A: only ``==`` pins resolve to a version (``manifest-pin``);
-    every other constraint stays honestly unresolved instead of being
-    matched against a version the scanner never verified.
-    """
+def parse_requirements(path, root=None):
+    """Use the shared requirements parser for exact pins, ranges and includes."""
+    root_path = Path(root).resolve() if root is not None else path.resolve().parent
     dependencies = []
-
-    for line in path.read_text(
-        encoding="utf-8", errors="replace"
-    ).splitlines():
-        line = line.strip()
-
-        if not line or line.startswith(("#", "-")):
-            continue
-
-        match = re.match(
-            r"^([A-Za-z0-9_.-]+)\s*(.*)$", line
-        )
-
-        if match:
-            constraint = match.group(2).strip()
-            version, provenance = _exact_pin(constraint, "PyPI")
-            dependencies.append({
-                "name": match.group(1),
-                "constraint": constraint,
-                "version": version,
-                "version_source": provenance,
-                "source": path.name,
-            })
-
+    for record in parse_requirements_txt(path, root=root_path):
+        manifest_path = Path(record.pop("manifest_path")).resolve()
+        try:
+            source = manifest_path.relative_to(root_path).as_posix()
+        except ValueError:
+            source = manifest_path.name
+        scope = "dev" if "dev" in manifest_path.stem.lower() else "runtime"
+        dependencies.append({
+            **record,
+            "source": source,
+            "scope": scope,
+        })
     return dependencies
 
 
@@ -318,7 +303,10 @@ def _poetry_record(package, constraint, scope, section):
         extras = constraint.get("extras") or []
         name = package + ("[" + ",".join(extras) + "]" if extras else "")
         raw = str(constraint.get("version", "*"))
-        version, provenance = _poetry_pin(raw)
+        if any(key in constraint for key in ("path", "git", "url")):
+            version, provenance = None, "manifest-source-unresolved"
+        else:
+            version, provenance = _poetry_pin(raw)
         return {
             "name": name,
             "constraint": raw,
@@ -357,12 +345,12 @@ def _split_requirement(req):
     return match.group(1), match.group(3).strip()
 
 
-def parse_manifest(path):
+def parse_manifest(path, root=None):
     """Parse a dependency manifest into dependency records."""
     name = path.name
 
     if _is_requirements_file(name):
-        return _pypi_records(path, parse_requirements(path))
+        return parse_requirements(path, root=root)
 
     if name == "package.json":
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -410,8 +398,7 @@ def parse_manifest(path):
             _name, spec = _split_requirement(req)
             version, provenance = _exact_pin(spec, "PyPI")
             return {
-                "name": req.split(";")[0].split("[")[0].split("<")[0]
-                    .split(">")[0].split("=")[0].strip(),
+                "name": _name,
                 "constraint": req,
                 "version": version,
                 "version_source": provenance,
@@ -892,90 +879,138 @@ def resolve_lockfile_intelligence(dependencies, lockfiles, root):
 
 
 def collect_dependency_inventory(directory="."):
-    """Wave 7-D: the OFFLINE dependency inventory walk.
+    """Walk dependency sources and preserve every coverage limitation.
 
-    Extracted verbatim from scan_dependencies so that the SBOM export
-    reuses the exact same manifest/lockfile/go.sum reading as the
-    vulnerability scanner — one inventory, two consumers, zero drift.
-    Performs NO network I/O: no OSV, no KEV, no cache writes. Returns
-    manifests/lockfiles relative-path lists, the raw dependency records
-    (each with version_source from 7.1), go.sum candidate inventory,
-    and parse findings.
+    The inventory is offline. Unreadable, oversized, malformed, or skipped
+    symlinked inputs are returned as incomplete sources rather than silently
+    disappearing from an otherwise clean inventory.
     """
     root = Path(directory).expanduser().resolve()
-
     if not root.is_dir():
         raise ValueError(f"Invalid directory: {root}")
 
     ignored = {
         ".git", ".venv", "venv", "node_modules",
-        "__pycache__", "dist", "build"
+        "__pycache__", "dist", "build",
     }
-
     manifests = []
     lockfiles = []
     go_sum_candidates = []
     go_candidate_inventory = []
     dependencies = []
     findings = []
+    traversal_errors = []
+    incomplete_sources = []
 
-    for path in root.rglob("*"):
-        if any(part in ignored for part in path.parts):
-            continue
+    def record_traversal_error(path, error):
+        traversal_errors.append({
+            "path": str(path),
+            "error": str(error),
+        })
+        incomplete_sources.append("filesystem-traversal-error")
 
-        is_manifest = path.name in MANIFESTS or _is_requirements_file(path.name)
-        is_lockfile = path.name in LOCKFILES
-        is_go_sum = path.name == _GO_SUM
-        if not path.is_file() or not (is_manifest or is_lockfile or is_go_sum):
-            continue
+    def on_walk_error(exc):
+        record_traversal_error(
+            getattr(exc, "filename", None) or root,
+            type(exc).__name__,
+        )
 
-        if path.stat().st_size > MAX_MANIFEST_SIZE:
-            findings.append({
-                "file": str(path.relative_to(root)),
-                "rule": DEPENDENCY_FINDING_RULE_IDS[3],
-                "severity": "warning",
-                "message": "Manifest exceeds the scanning size limit.",
-            })
-            continue
+    for current, dirs, names in os.walk(
+        root, followlinks=False, onerror=on_walk_error
+    ):
+        current_path = Path(current)
+        retained_dirs = []
+        for name in sorted(dirs):
+            if name in ignored:
+                continue
+            child = current_path / name
+            if child.is_symlink():
+                record_traversal_error(child, "SymlinkSkipped")
+                continue
+            retained_dirs.append(name)
+        dirs[:] = retained_dirs
 
-        if is_go_sum:
-            # item 7.1: go.sum candidates are recorded, never queried.
-            go_sum_candidates.append(str(path.relative_to(root)))
+        for name in sorted(names):
+            path = current_path / name
+            if path.is_symlink():
+                record_traversal_error(path, "SymlinkSkipped")
+                continue
+
+            is_manifest = path.name in MANIFESTS or _is_requirements_file(path.name)
+            is_lockfile = path.name in LOCKFILES
+            is_go_sum = path.name == _GO_SUM
+            if not (is_manifest or is_lockfile or is_go_sum):
+                continue
+
             try:
-                go_candidate_inventory.extend(parse_go_sum_candidates(path))
-            except (ValueError, OSError) as exc:
+                if not path.is_file():
+                    continue
+                size = path.stat().st_size
+            except OSError as exc:
+                record_traversal_error(path, type(exc).__name__)
+                continue
+
+            relative_path = str(path.relative_to(root))
+            if size > MAX_MANIFEST_SIZE:
                 findings.append({
-                    "file": str(path.relative_to(root)),
+                    "file": relative_path,
+                    "rule": DEPENDENCY_FINDING_RULE_IDS[3],
+                    "severity": "warning",
+                    "message": "Manifest exceeds the scanning size limit.",
+                })
+                incomplete_sources.append("manifest-size-limit")
+                continue
+
+            if is_go_sum:
+                # go.sum candidates are recorded, never queried as exact pins.
+                go_sum_candidates.append(relative_path)
+                try:
+                    go_candidate_inventory.extend(parse_go_sum_candidates(path))
+                except (ValueError, OSError, UnicodeError) as exc:
+                    findings.append({
+                        "file": relative_path,
+                        "rule": DEPENDENCY_FINDING_RULE_IDS[4],
+                        "severity": "warning",
+                        "message": str(exc)[:200],
+                    })
+                    incomplete_sources.append("go-sum-parse-error")
+                continue
+
+            try:
+                items = (
+                    parse_lockfile(path)
+                    if is_lockfile else parse_manifest(path, root=root)
+                )
+                (lockfiles if is_lockfile else manifests).append(relative_path)
+                dependencies.extend(items)
+            except (ValueError, OSError, UnicodeError, TypeError, AttributeError) as exc:
+                findings.append({
+                    "file": relative_path,
                     "rule": DEPENDENCY_FINDING_RULE_IDS[4],
                     "severity": "warning",
                     "message": str(exc)[:200],
                 })
-            continue
+                incomplete_sources.append("manifest-parse-error")
 
-        try:
-            items = parse_lockfile(path) if is_lockfile else parse_manifest(path)
-            (lockfiles if is_lockfile else manifests).append(
-                str(path.relative_to(root)))
-            dependencies.extend(items)
+    # An included requirements file may also be discovered by the walk.
+    # Deduplicate by its own relative path and declaration, never basename.
+    unique_dependencies = {}
+    for dependency in dependencies:
+        key = (
+            dependency.get("source"),
+            dependency.get("ecosystem"),
+            dependency.get("name"),
+            dependency.get("constraint"),
+            dependency.get("version"),
+            dependency.get("scope"),
+            dependency.get("section"),
+        )
+        unique_dependencies.setdefault(key, dependency)
+    dependencies = list(unique_dependencies.values())
 
-        except (ValueError, OSError, json.JSONDecodeError) as exc:
-            findings.append({
-                "file": str(path.relative_to(root)),
-                "rule": DEPENDENCY_FINDING_RULE_IDS[4],
-                "severity": "warning",
-                "message": str(exc)[:200],
-            })
-
-    # uv.lock intelligence: manifest ranges the lock vouches for (same
-    # normalized name + same specifier in the lock's own requires-dist)
-    # resolve to the locked exact version, and the workspace root is
-    # reclassified into a named inventory instead of the unresolved set.
-    # Stale constraints stay honestly unresolved for the gate to see.
     dependencies, workspace_root_package = resolve_lockfile_intelligence(
-        dependencies, lockfiles, root)
-    # Registry-resolved pyproject ranges reconciled against the lock's
-    # exact releases — only when ONE unique registry release satisfies
-    # the declared constraint; absent or ambiguous stays unresolved.
+        dependencies, lockfiles, root
+    )
     reconciliation = _reconcile_pyproject_with_uv_lock(dependencies, findings)
 
     return {
@@ -988,6 +1023,8 @@ def collect_dependency_inventory(directory="."):
         "go_candidate_inventory": go_candidate_inventory,
         "dependencies": dependencies,
         "findings": findings,
+        "traversal_errors": traversal_errors,
+        "incomplete_sources": sorted(set(incomplete_sources)),
     }
 
 
@@ -1002,6 +1039,8 @@ def scan_dependencies(directory="."):
     go_candidate_inventory = inventory["go_candidate_inventory"]
     dependencies = inventory["dependencies"]
     findings = inventory["findings"]
+    incomplete_sources = list(inventory.get("incomplete_sources", []))
+    traversal_errors = list(inventory.get("traversal_errors", []))
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED in the report — never silently dropped, never matched
@@ -1009,6 +1048,8 @@ def scan_dependencies(directory="."):
     unresolved_dependencies = [
         d for d in dependencies if not d.get("version")
     ]
+    if unresolved_dependencies:
+        incomplete_sources.append("deps-unresolved")
     # A manifest record reconciled to uv.lock describes the same concrete
     # package as the lock record. Query each ecosystem/name/version once,
     # preferring the lockfile-provenance record to avoid duplicate OSV calls.
@@ -1111,6 +1152,14 @@ def scan_dependencies(directory="."):
                     finding["vuln"], finding["dependency"],
                     kev_catalog=kev_catalog)
 
+    if osv_errors:
+        incomplete_sources.append("osv")
+    if osv_unchecked:
+        incomplete_sources.append("osv-offline")
+    if go_sum_candidates:
+        incomplete_sources.append("go-sum-candidates")
+    incomplete_sources = sorted(set(incomplete_sources))
+
     # v0.11.0 — shallow reachability annotation (informational ONLY:
     # "not-imported" never downgrades anything; see reachability.py).
     reachability_annotated = annotate_reachability(findings, root)
@@ -1142,6 +1191,10 @@ def scan_dependencies(directory="."):
         "kev_feed_checked": kev_catalog is not None,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,
+        "traversal_errors": traversal_errors,
+        "incomplete_sources": incomplete_sources,
+        "scan_state": "incomplete" if incomplete_sources else "completed",
+        "complete": not incomplete_sources,
         "mode": "read-only",
         "execution_performed": False,
     }

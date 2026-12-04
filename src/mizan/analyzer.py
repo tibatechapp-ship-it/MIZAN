@@ -331,7 +331,7 @@ TARFILE_SAFE_FILTERS = frozenset({"data", "tar"})
 # source: the exact literal "0.0.0.0" ONLY. The "::" IPv6 extension was
 # measured and REJECTED by the wave-2 FP gate (4 false positives in one
 # IPv6-validator file — string-manipulation arguments, not bind hosts).
-BIND_ALL_INTERFACES = frozenset({"0.0.0.0"})
+BIND_ALL_INTERFACES = frozenset({"0.0.0.0"})  # nosec B104 -- detector signature, not a socket bind
 
 # B502/B503-equiv: weak SSL/TLS protocol versions. Qualified `ssl.*`
 # references only (from-imported bare names are out of scope — same
@@ -1747,8 +1747,8 @@ class PythonSecurityVisitor(ast.NodeVisitor):
         if isinstance(value, ast.Constant):  # accept node or raw value
             value = value.value
         if isinstance(value, str) and (
-                value == "/tmp" or value.startswith("/tmp/")
-                or value == "/var/tmp" or value.startswith("/var/tmp/")):
+                value == "/tmp" or value.startswith("/tmp/")  # nosec B108 -- path-detector signatures only
+                or value == "/var/tmp" or value.startswith("/var/tmp/")):  # nosec B108 -- path-detector signatures only
             self.add(
                 node, "hardcoded-tmp-path", "low",
                 "Hardcoded temp path invites symlink races and predictable "

@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1270 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1314 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -201,8 +201,11 @@ automatically:
 ```
 
 Optional inputs: `auto-fix` (apply safe dependency upgrades that pass your
-tests) and `create-pr` (open a PR with the fixes). See
-[`action/README.md`](action/README.md) for the full reference.
+tests), `trust-tests` (explicitly permit host execution of tests from trusted
+source), and `create-pr` (open a PR with validated fixes). Repository tests
+are untrusted by default and are not executed on the runner unless
+`trust-tests: true`. See [`action/README.md`](action/README.md) for the full
+reference.
 
 ## Portfolio: one report for many repositories
 

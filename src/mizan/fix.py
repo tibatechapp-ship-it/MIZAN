@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -33,6 +34,7 @@ class FixResult:
     skipped: list = field(default_factory=list)
     test_output: str = ""
     tests_passed: bool | None = None
+    rollback_errors: list = field(default_factory=list)
 
 
 # ----- version helpers -----
@@ -53,12 +55,27 @@ def _parse_version(v):
     return tuple(parts)
 
 
-def _min_fixed_for_vuln(vuln):
-    """Return the minimum fixed version for a single OSV record, or None."""
+def _min_fixed_for_vuln(vuln, package=None, ecosystem=None):
+    """Return a fixed version only from the matching OSV package/ecosystem."""
     fixed_versions = []
     for affected in vuln.get("affected", []):
         if not isinstance(affected, dict):
             continue
+        if package is not None or ecosystem is not None:
+            affected_package = affected.get("package")
+            if not isinstance(affected_package, dict):
+                continue
+            def normalize_name(value):
+                return re.sub(r"[-_.]+", "-", str(value).casefold())
+
+            affected_name = normalize_name(affected_package.get("name", ""))
+            affected_ecosystem = str(
+                affected_package.get("ecosystem", "")
+            ).casefold()
+            if package is not None and affected_name != normalize_name(package):
+                continue
+            if ecosystem is not None and affected_ecosystem != str(ecosystem).casefold():
+                continue
         for rng in affected.get("ranges", []):
             if not isinstance(rng, dict):
                 continue
@@ -96,7 +113,7 @@ def plan_fixes(scan_result):
         fixed_candidates = []
         unfixed = False
         for v in vulns:
-            mf = _min_fixed_for_vuln(v)
+            mf = _min_fixed_for_vuln(v, package=package, ecosystem=ecosystem)
             if mf is None:
                 unfixed = True
             else:
@@ -303,8 +320,43 @@ def run_tests(root, timeout=180):
 
 # ----- orchestrator -----
 
-def apply_fixes(root, plans, validate=True):
-    """Apply plans with backup + validation + rollback."""
+def _create_backup_directory(root):
+    """Create a unique backup directory without following repository symlinks."""
+    root_resolved = Path(root).resolve()
+    state_dir = root_resolved / ".mizan"
+    backup_parent = state_dir / "backup"
+
+    for directory in (state_dir, backup_parent):
+        if directory.is_symlink():
+            raise OSError("backup directory path contains a symlink")
+        directory.mkdir(exist_ok=True)
+        if directory.resolve() != directory:
+            raise OSError("backup directory resolves outside its expected path")
+
+    prefix = time.strftime("%Y%m%d-%H%M%S") + "-"
+    backup_dir = Path(tempfile.mkdtemp(prefix=prefix, dir=str(backup_parent)))
+    if backup_dir.is_symlink() or backup_dir.resolve() != backup_dir:
+        raise OSError("created backup directory failed path validation")
+    return backup_dir
+
+
+def _contains_symlink(root, relative_path):
+    """Return true when any existing path component beneath root is a symlink."""
+    current = Path(root)
+    for part in Path(relative_path).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
+def apply_fixes(root, plans, validate=True, trust_tests=False):
+    """Apply plans with backup + validation + rollback.
+
+    Repository test commands are executable project code. They are not
+    launched on the host unless the operator explicitly trusts the target
+    repository via the trust_tests argument or --trust-tests.
+    """
     result = FixResult()
     to_apply = [p for p in plans if p.target_version is not None]
     result.skipped = [asdict(p) for p in plans if p.target_version is None]
@@ -312,9 +364,18 @@ def apply_fixes(root, plans, validate=True):
     if not to_apply:
         return result
 
-    # backup directory
-    backup_dir = root / ".mizan" / "backup" / time.strftime("%Y%m%d-%H%M%S")
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    # Backups must remain inside the target repository. A tracked .mizan
+    # symlink must never redirect manifest copies outside the worktree.
+    root_resolved = root.resolve()
+    try:
+        backup_dir = _create_backup_directory(root_resolved)
+    except OSError as exc:
+        result.skipped.append({
+            "manifest": ".mizan/backup",
+            "reason": "backup_directory_unsafe_or_unavailable",
+            "error": str(exc),
+        })
+        return result
 
     # group plans by manifest
     by_manifest = {}
@@ -324,38 +385,112 @@ def apply_fixes(root, plans, validate=True):
     # backup + apply
     applied_manifests = []
     for manifest, mplans in by_manifest.items():
-        manifest_path = root / manifest
-        if not manifest_path.exists():
+        manifest_relative = Path(manifest)
+        if manifest_relative.is_absolute() or ".." in manifest_relative.parts:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "unsafe_manifest_path",
+            })
             continue
-        backup_path = backup_dir / manifest_path.name
+        if _contains_symlink(root_resolved, manifest_relative):
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "symlinked_manifest_path",
+            })
+            continue
+        manifest_path = (root_resolved / manifest_relative).resolve()
         try:
+            manifest_path.relative_to(root_resolved)
+        except ValueError:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "unsafe_manifest_path",
+            })
+            continue
+        if not manifest_path.is_file():
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "manifest_not_found",
+            })
+            continue
+        backup_path = backup_dir / manifest_relative
+        try:
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
-        except OSError:
+        except OSError as exc:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "backup_failed",
+                "error": str(exc),
+            })
             continue
         any_changed = False
-        for plan in mplans:
-            if _apply_plan(root, plan):
-                result.applied.append(asdict(plan))
-                any_changed = True
+        try:
+            for plan in mplans:
+                if _apply_plan(root, plan):
+                    result.applied.append(asdict(plan))
+                    any_changed = True
+        except Exception as exc:
+            # A write can fail after truncating or partially replacing a
+            # manifest. Restore this manifest and every earlier change in
+            # the batch before returning; never leave a half-applied batch.
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "apply_failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            restore_items = [(manifest_path, backup_path)] + list(
+                reversed(applied_manifests)
+            )
+            for restore_path, restore_backup in restore_items:
+                try:
+                    shutil.copy2(restore_backup, restore_path)
+                    relative = str(restore_path.relative_to(root_resolved))
+                    if relative not in result.rolled_back:
+                        result.rolled_back.append(relative)
+                except OSError as rollback_exc:
+                    result.rollback_errors.append({
+                        "manifest": str(restore_path.relative_to(root_resolved)),
+                        "error": str(rollback_exc),
+                    })
+            result.applied = []
+            return result
+
         if any_changed:
             applied_manifests.append((manifest_path, backup_path))
+        else:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "no_supported_edit",
+            })
 
     if not applied_manifests:
         return result
 
     # validate
     if validate:
-        passed, output = run_tests(root)
+        if trust_tests:
+            passed, output = run_tests(root)
+        else:
+            passed = None
+            output = (
+                "tests not run: executing repository test code on the host "
+                "requires explicit --trust-tests approval"
+            )
         result.test_output = output
         result.tests_passed = passed
-        if passed is False:
-            # rollback
+        if passed is not True:
+            # A missing test command is not evidence that the change is safe.
+            # Roll back unless validation explicitly completed successfully.
             for manifest_path, backup_path in applied_manifests:
                 try:
                     shutil.copy2(backup_path, manifest_path)
                     result.rolled_back.append(str(manifest_path.relative_to(root)))
-                except OSError:
-                    pass
+                except OSError as exc:
+                    result.rollback_errors.append({
+                        "manifest": str(manifest_path.relative_to(root)),
+                        "error": str(exc),
+                    })
             result.applied = []
 
     return result
@@ -381,6 +516,14 @@ def main(argv=None):
         "--no-validate",
         action="store_true",
         help="Apply fixes without running tests",
+    )
+    parser.add_argument(
+        "--trust-tests",
+        action="store_true",
+        help=(
+            "Explicitly trust the target repository and allow its test "
+            "commands to execute on this host during validation"
+        ),
     )
     parser.add_argument("--format", choices=["json", "text"], default="text")
     args = parser.parse_args(argv)
@@ -415,7 +558,9 @@ def main(argv=None):
 
     # --apply
     validate = not args.no_validate
-    result = apply_fixes(root, plans, validate=validate)
+    result = apply_fixes(
+        root, plans, validate=validate, trust_tests=args.trust_tests
+    )
 
     if args.format == "json":
         print(json.dumps(asdict(result), indent=2))
@@ -437,8 +582,18 @@ def main(argv=None):
             print("Test output (tail):")
             print(result.test_output)
         elif result.tests_passed is None:
-            print("Tests: not run (no test command detected)")
+            if "requires explicit --trust-tests" in result.test_output:
+                print(
+                    "Tests: not run (repository tests are untrusted by default; "
+                    "pass --trust-tests only for a trusted repository)"
+                )
+            else:
+                print("Tests: not run (no test command detected)")
+        if result.rollback_errors:
+            print("Rollback errors:")
+            for error in result.rollback_errors:
+                print(f"  ! {error['manifest']}: {error['error']}")
 
-    if result.rolled_back:
+    if result.rolled_back or result.rollback_errors or result.tests_passed is False:
         return 1
     return 0

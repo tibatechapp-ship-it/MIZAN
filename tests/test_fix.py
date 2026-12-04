@@ -22,6 +22,7 @@ def _vuln(vid, fixed):
     return {
         "id": vid,
         "affected": [{
+            "package": {"name": "requests", "ecosystem": "PyPI"},
             "ranges": [{
                 "type": "ECOSYSTEM",
                 "events": [{"introduced": "0"}, {"fixed": fixed}],
@@ -42,6 +43,41 @@ class MinFixedTests(unittest.TestCase):
 
     def test_no_fix(self):
         self.assertIsNone(_min_fixed_for_vuln({"id": "X", "affected": []}))
+
+    def test_fixed_version_requires_matching_package_and_ecosystem(self):
+        vuln = {
+            "id": "X",
+            "affected": [
+                {
+                    "package": {"name": "other-package", "ecosystem": "PyPI"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "99.0.0"}]}],
+                },
+                {
+                    "package": {"name": "requests", "ecosystem": "npm"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "88.0.0"}]}],
+                },
+                {
+                    "package": {"name": "requests", "ecosystem": "PyPI"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "2.32.5"}]}],
+                },
+            ],
+        }
+        self.assertEqual(
+            _min_fixed_for_vuln(vuln, package="requests", ecosystem="PyPI"),
+            "2.32.5",
+        )
+
+    def test_does_not_borrow_fixed_version_from_another_package(self):
+        vuln = {
+            "id": "X",
+            "affected": [{
+                "package": {"name": "other-package", "ecosystem": "PyPI"},
+                "ranges": [{"events": [{"introduced": "0"}, {"fixed": "99.0.0"}]}],
+            }],
+        }
+        self.assertIsNone(
+            _min_fixed_for_vuln(vuln, package="requests", ecosystem="PyPI")
+        )
 
 
 class PlanTests(unittest.TestCase):
@@ -201,12 +237,29 @@ class ApplyFixesTests(unittest.TestCase):
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )]
-            result = apply_fixes(root, plans, validate=True)
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertTrue(result.rolled_back)
             self.assertEqual(result.applied, [])
             self.assertFalse(result.tests_passed)
             content = (root / "requirements.txt").read_text(encoding="utf-8")
             self.assertIn("requests==2.0.0", content)
+
+    def test_rolls_back_when_no_test_command_can_be_detected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            result = apply_fixes(root, [plan], validate=True, trust_tests=True)
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
 
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -227,7 +280,7 @@ class ApplyFixesTests(unittest.TestCase):
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )]
-            result = apply_fixes(root, plans, validate=True)
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertFalse(result.rolled_back)
             self.assertEqual(len(result.applied), 1)
             self.assertTrue(result.tests_passed)
@@ -235,5 +288,150 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertIn("requests==2.32.5", content)
 
 
+    def test_rollback_keeps_same_named_manifests_separate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "service_a" / "requirements.txt"
+            second = root / "service_b" / "requirements.txt"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first_original = "requests==2.0.0\n"
+            second_original = "flask==1.0.0\n"
+            first.write_text(first_original, encoding="utf-8")
+            second.write_text(second_original, encoding="utf-8")
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "test_failure.py").write_text(
+                "import unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_failure(self):\n"
+                "        self.fail('intentional rollback')\n",
+                encoding="utf-8",
+            )
+            plans = [
+                FixPlan(
+                    manifest="service_a/requirements.txt", package="requests",
+                    ecosystem="PyPI", current_version="2.0.0",
+                    target_version="2.32.5", vuln_ids=["A"],
+                ),
+                FixPlan(
+                    manifest="service_b/requirements.txt", package="flask",
+                    ecosystem="PyPI", current_version="1.0.0",
+                    target_version="3.0.0", vuln_ids=["B"],
+                ),
+            ]
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
+            self.assertFalse(result.tests_passed)
+            self.assertEqual(set(result.rolled_back), {
+                "service_a/requirements.txt", "service_b/requirements.txt",
+            })
+            self.assertEqual(first.read_text(encoding="utf-8"), first_original)
+            self.assertEqual(second.read_text(encoding="utf-8"), second_original)
+            self.assertEqual(result.rollback_errors, [])
+
+    def test_untrusted_repository_tests_are_not_executed_by_default(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            with patch("mizan.fix.run_tests") as run_tests_mock:
+                result = apply_fixes(root, [plan], validate=True)
+
+            run_tests_mock.assert_not_called()
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertIn("--trust-tests", result.test_output)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+
+    def test_partial_write_exception_restores_manifest_and_aborts_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+
+            def partial_write_then_fail(root_arg, plan_arg):
+                (root_arg / plan_arg.manifest).write_text(
+                    "requests==9.9.9\n", encoding="utf-8"
+                )
+                raise OSError("simulated disk write failure")
+
+            with patch("mizan.fix._apply_plan", side_effect=partial_write_then_fail):
+                result = apply_fixes(root, [plan], validate=True)
+
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertEqual(result.rollback_errors, [])
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.skipped[0]["reason"], "apply_failed")
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackupPathSafetyTests(unittest.TestCase):
+    def _plan(self, manifest):
+        return FixPlan(
+            manifest=manifest, package="requests", ecosystem="PyPI",
+            current_version="2.0.0", target_version="2.32.5",
+            vuln_ids=["X"],
+        )
+
+    def test_backup_directory_symlinks_are_rejected(self):
+        for link_name in (".mizan", ".mizan/backup"):
+            with self.subTest(link=link_name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "repo"
+                outside = Path(temp) / "outside"
+                root.mkdir()
+                outside.mkdir()
+                manifest = root / "requirements.txt"
+                original = "requests==2.0.0\\n"
+                manifest.write_text(original, encoding="utf-8")
+                link = root / link_name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(outside, target_is_directory=True)
+
+                result = apply_fixes(
+                    root, [self._plan("requirements.txt")], validate=False
+                )
+
+                self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+                self.assertEqual(list(outside.iterdir()), [])
+                self.assertTrue(any(
+                    item.get("reason") == "backup_directory_unsafe_or_unavailable"
+                    for item in result.skipped
+                ))
+
+    def test_symlinked_manifest_path_is_not_modified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            target = root / "real"
+            target.mkdir(parents=True)
+            (root / "alias").symlink_to(target, target_is_directory=True)
+            manifest = target / "requirements.txt"
+            original = "requests==2.0.0\\n"
+            manifest.write_text(original, encoding="utf-8")
+
+            result = apply_fixes(
+                root, [self._plan("alias/requirements.txt")], validate=False
+            )
+
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+            self.assertTrue(any(
+                item.get("reason") == "symlinked_manifest_path"
+                for item in result.skipped
+            ))

@@ -284,6 +284,28 @@ class CliTests(_OfflineTree):
         finally:
             target.unlink(missing_ok=True)
 
+    def test_incomplete_inventory_emits_marked_sbom_and_exits_two(self):
+        tree = _write_tree({
+            "requirements.txt": "requests==2.0.0\n",
+            "package.json": "{ invalid json",
+        })
+        try:
+            code, printed = self._run(tree)
+            self.assertEqual(code, 2)
+            doc = json.loads(printed)
+            properties = {
+                p["name"]: p["value"]
+                for p in doc["metadata"]["component"]["properties"]
+            }
+            self.assertEqual(properties["mizan:complete"], "false")
+            self.assertIn(
+                "manifest-parse-error",
+                properties["mizan:incomplete_sources"],
+            )
+        finally:
+            import shutil
+            shutil.rmtree(tree, ignore_errors=True)
+
     def test_empty_inventory_exits_two_without_document(self):
         empty = _write_tree({"README.md": "no deps\n"})
         try:

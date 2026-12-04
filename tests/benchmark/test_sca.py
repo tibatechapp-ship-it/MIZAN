@@ -199,7 +199,7 @@ class ScaDetectionBenchmark(unittest.TestCase):
             self.assertIn(("click", "8.0.0"), names)
 
     def test_08_requirements_exact_pins_only(self):
-        """BM-08: requirements.txt -> only exact pins, not ranges/comments."""
+        """BM-08: exact pins stay resolved; ranges and missing includes stay visible."""
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             _write_requirements(root, (
@@ -214,7 +214,11 @@ class ScaDetectionBenchmark(unittest.TestCase):
             names = {d["name"] for d in deps}
             self.assertIn("requests", names)
             self.assertIn("django", names)
-            self.assertNotIn("flask", names)
+            self.assertIn("flask", names)
+            flask = next(d for d in deps if d["name"] == "flask")
+            self.assertIsNone(flask["version"])
+            self.assertEqual(flask["version_source"], "manifest-range-unresolved")
+            self.assertIn("<requirements-include:base.txt>", names)
 
     def test_09_mizan_backup_ignored(self):
         """BM-09: .mizan/backup/ must not produce phantom findings."""

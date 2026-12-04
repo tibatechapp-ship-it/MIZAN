@@ -18,6 +18,7 @@ import json
 import os
 import re
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from mizan._version import __version__
@@ -394,64 +395,180 @@ def check_vulnerabilities_batch(packages, offline=None, use_cache=True):
     return results
 
 
-def parse_requirements_txt(path):
-    """Yield {name, version, ecosystem, version_source} from exact pins."""
-    try:
-        content = path.read_text(encoding="utf-8", errors="ignore")
-    except OSError:
-        return
-    for line in content.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or line.startswith("-"):
-            continue
-        match = _PIN_RE.match(line)
-        if match:
-            yield {
-                "name": match.group(1),
-                "version": match.group(2),
-                "ecosystem": "PyPI",
-                "version_source": "manifest-pin",
-            }
+def _manifest_label(path, root=None):
+    path = Path(path).resolve()
+    if root is not None:
+        try:
+            return path.relative_to(Path(root).resolve()).as_posix()
+        except ValueError:
+            return path.name
+    return path.name
 
 
-def parse_dependencies(files):
-    """Extract deduplicated dependency records with version provenance.
+def parse_requirements_txt(path, *, root=None, _visited=None):
+    """Yield exact pins and unresolved requirements, following local includes.
 
-    Every record carries ``version_source`` (wave 7-A, item 7.1):
-    ``"lockfile"`` for exact versions read from a true lock file,
-    ``"manifest-pin"`` for exact pins inside a manifest, and
-    ``"manifest-range-unresolved"`` for range specifiers MIZAN refuses
-    to guess (``version`` is None there — the dependency is named in the
-    scan's ``unresolved_dependencies`` instead of being silently matched
-    against a version the scanner never verified).
+    A range is never converted into an exact version. Included files are
+    resolved relative to the including file and constrained to the scan root.
     """
+    path = Path(path).resolve()
+    root_path = Path(root).resolve() if root is not None else path.parent
+    visited = set() if _visited is None else _visited
+    if path in visited:
+        yield {
+            "name": f"<requirements-include-cycle:{path.name}>",
+            "version": None, "ecosystem": "PyPI",
+            "version_source": "manifest-include-unresolved",
+            "manifest_path": str(path),
+        }
+        return
+    visited.add(path)
+    try:
+        content = path.read_text(encoding="utf-8", errors="strict")
+    except (OSError, UnicodeError):
+        yield {
+            "name": f"<requirements-unreadable:{path.name}>",
+            "version": None, "ecosystem": "PyPI",
+            "version_source": "manifest-read-error",
+            "manifest_path": str(path),
+        }
+        return
+
+    name_re = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)")
+    exact_re = re.compile(
+        r"^([A-Za-z0-9][A-Za-z0-9_.-]*)(?:\[[^\]]+\])?\s*==\s*"
+        r"([A-Za-z0-9][A-Za-z0-9.!+_-]*)$"
+    )
+    for raw_line in content.splitlines():
+        line = re.split(r"\s+#", raw_line, maxsplit=1)[0].strip()
+        if not line or line.startswith("#"):
+            continue
+
+        include_match = re.match(
+            r"^(?:-r|--requirement|-c|--constraint)(?:\s+|=)(.+)$",
+            line,
+        )
+        if include_match:
+            include_name = include_match.group(1).strip()
+            included = (path.parent / include_name).resolve()
+            try:
+                included.relative_to(root_path)
+            except ValueError:
+                included = None
+            if included is None or not included.is_file():
+                yield {
+                    "name": f"<requirements-include:{include_name}>",
+                    "constraint": include_name,
+                    "version": None, "ecosystem": "PyPI",
+                    "version_source": "manifest-include-unresolved",
+                    "manifest_path": str(path),
+                }
+            else:
+                yield from parse_requirements_txt(
+                    included, root=root_path, _visited=visited
+                )
+            continue
+
+        editable = re.match(r"^(?:-e|--editable)(?:\s+|=)(.+)$", line)
+        if editable:
+            editable_target = editable.group(1).strip()
+            egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9_.-]*)", editable_target)
+            editable_name = (
+                egg.group(1) if egg
+                else f"<editable-local:{Path(editable_target).name or 'project'}>"
+            )
+            yield {
+                "name": editable_name,
+                "constraint": editable_target,
+                "version": None,
+                "ecosystem": "PyPI",
+                "version_source": "manifest-editable-unresolved",
+                "manifest_path": str(path),
+            }
+            continue
+        if line.startswith("-"):
+            continue
+        requirement = line.split(";", 1)[0].strip()
+        egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9_.-]*)", requirement)
+        if egg:
+            name = egg.group(1)
+            constraint = requirement
+            version = None
+            version_source = "manifest-url-unresolved"
+        elif requirement.startswith(("git+", "hg+", "svn+", "bzr+", "file:", "http://", "https://", "./", "../", "/")):
+            name = f"<direct-reference:{Path(requirement).name or 'local'}>"
+            constraint = requirement
+            version = None
+            version_source = "manifest-source-unresolved"
+        else:
+            exact = exact_re.fullmatch(requirement)
+            if exact:
+                name, version = exact.groups()
+                constraint = f"=={version}"
+                version_source = "manifest-pin"
+            else:
+                name_match = name_re.match(requirement)
+                if not name_match:
+                    continue
+                name = name_match.group(1)
+                constraint = requirement[len(name):].strip()
+                version = None
+                version_source = "manifest-range-unresolved"
+        yield {
+            "name": name,
+            "constraint": constraint,
+            "version": version,
+            "ecosystem": "PyPI",
+            "version_source": version_source,
+            "manifest_path": str(path),
+        }
+
+
+def parse_dependencies(files, *, root=None):
+    """Extract deduplicated dependencies with exact manifest provenance."""
+    files = list(files)
+    if root is None and files:
+        candidates = [str(Path(path).resolve()) for path in files]
+        common = Path(os.path.commonpath(candidates))
+        root = common if common.is_dir() else common.parent
     seen = set()
     result = []
 
     for dep in iter_locked_packages(files):
-        key = (dep["name"], dep["ecosystem"], dep["version"],
+        manifest_path = dep.pop("manifest_path", None)
+        manifest = (
+            _manifest_label(manifest_path, root)
+            if manifest_path else "<lockfile>"
+        )
+        key = (manifest, dep["name"], dep["ecosystem"], dep["version"],
                dep.get("version_source", "lockfile"))
         if key not in seen:
             seen.add(key)
-            dep["manifest"] = "<lockfile>"
+            dep["manifest"] = manifest
             result.append(dep)
 
     for path in files:
         if path.name == "pyproject.toml":
-            for dep in _read_pyproject_dependencies(path):
-                key = (dep["name"], dep["ecosystem"], dep["version"],
+            records = _read_pyproject_dependencies(path)
+            for dep in records:
+                manifest = _manifest_label(path, root)
+                key = (manifest, dep["name"], dep["ecosystem"], dep["version"],
                        dep.get("version_source", "manifest-pin"))
                 if key not in seen:
                     seen.add(key)
-                    dep["manifest"] = path.name
+                    dep["manifest"] = manifest
                     result.append(dep)
-        elif path.name == "requirements.txt":
-            for dep in parse_requirements_txt(path):
-                key = (dep["name"], dep["ecosystem"], dep["version"],
+        elif path.name == "requirements.txt" or (
+            path.name.startswith("requirements-") and path.name.endswith(".txt")
+        ):
+            for dep in parse_requirements_txt(path, root=root):
+                manifest_path = Path(dep.pop("manifest_path"))
+                manifest = _manifest_label(manifest_path, root)
+                key = (manifest, dep["name"], dep["ecosystem"], dep["version"],
                        dep.get("version_source", "manifest-pin"))
                 if key not in seen:
                     seen.add(key)
-                    dep["manifest"] = path.name
+                    dep["manifest"] = manifest
                     result.append(dep)
 
     return result

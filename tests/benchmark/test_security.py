@@ -108,32 +108,47 @@ class Cwe59Benchmark(unittest.TestCase):
 
 
 class Cwe20Benchmark(unittest.TestCase):
-    def test_77_invalid_json_returns_empty(self):
-        """BM-77: invalid package-lock.json -> empty list."""
+    def test_77_invalid_json_is_unresolved(self):
+        """BM-77: invalid package-lock.json remains visible as unresolved."""
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             (root / "package-lock.json").write_text("not json at all")
             files, _ = collect_files(root)
             from mizan.vulnerabilities import parse_dependencies
-            self.assertEqual(parse_dependencies(files), [])
+            dependencies = parse_dependencies(files, root=root)
+            self.assertEqual(len(dependencies), 1)
+            self.assertIsNone(dependencies[0]["version"])
+            self.assertEqual(
+                dependencies[0]["version_source"], "manifest-parse-error"
+            )
 
-    def test_78_invalid_toml_returns_empty(self):
-        """BM-78: invalid pyproject.toml -> empty list."""
+    def test_78_invalid_toml_is_unresolved(self):
+        """BM-78: invalid pyproject.toml remains visible as unresolved."""
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             (root / "pyproject.toml").write_text("this is not toml =][")
             files, _ = collect_files(root)
             from mizan.vulnerabilities import parse_dependencies
-            self.assertEqual(parse_dependencies(files), [])
+            dependencies = parse_dependencies(files, root=root)
+            self.assertEqual(len(dependencies), 1)
+            self.assertIsNone(dependencies[0]["version"])
+            self.assertEqual(
+                dependencies[0]["version_source"], "manifest-parse-error"
+            )
 
-    def test_79_non_dict_json_returns_empty(self):
-        """BM-79: JSON parses but isn't dict -> empty."""
+    def test_79_non_dict_json_is_unresolved(self):
+        """BM-79: JSON with an unsupported top-level shape is unresolved."""
         with tempfile.TemporaryDirectory() as t:
             root = Path(t)
             (root / "package-lock.json").write_text('["not", "a", "dict"]')
             files, _ = collect_files(root)
             from mizan.vulnerabilities import parse_dependencies
-            self.assertEqual(parse_dependencies(files), [])
+            dependencies = parse_dependencies(files, root=root)
+            self.assertEqual(len(dependencies), 1)
+            self.assertIsNone(dependencies[0]["version"])
+            self.assertEqual(
+                dependencies[0]["version_source"], "manifest-schema-unresolved"
+            )
 
 
 class ReadOnlyBenchmark(unittest.TestCase):

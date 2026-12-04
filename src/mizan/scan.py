@@ -23,8 +23,8 @@ def scan_repository(root):
     Uses ONE batched OSV round-trip for all dependencies instead of one
     query per package. Local caching is opt-in via MIZAN_OSV_CACHE=1.
     """
-    files, truncated = collect_files(root)
-    dependencies = parse_dependencies(files)
+    files, truncated, traversal_errors = collect_files(root, return_errors=True)
+    dependencies = parse_dependencies(files, root=root)
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED, never silently dropped and never matched against a guessed
@@ -81,16 +81,32 @@ def scan_repository(root):
                 finding["vuln"], finding["dependency"],
                 kev_catalog=kev_catalog)
 
+    incomplete_sources = []
+    if osv_errors:
+        incomplete_sources.append("osv")
+    if osv_unchecked:
+        incomplete_sources.append("osv-offline")
+    if unresolved_dependencies:
+        incomplete_sources.append("deps-unresolved")
+    if truncated:
+        incomplete_sources.append("file-limit-truncated")
+    if traversal_errors:
+        incomplete_sources.append("filesystem-traversal-errors")
+
     return {
         "root": str(root),
         "files_scanned": len(files),
         "truncated": truncated,
+        "traversal_errors": traversal_errors,
         "dependencies_checked": len(resolvable),
         "dependencies_declared": len(dependencies),
         "unresolved_dependencies": unresolved_dependencies,
         "findings": findings,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,
+        "scan_state": "incomplete" if incomplete_sources else "completed",
+        "complete": not incomplete_sources,
+        "incomplete_sources": incomplete_sources,
     }
 
 
@@ -125,25 +141,9 @@ def main(argv=None):
     else:
         print(content)
 
-    # P0 exit contract (2026-11-30, aligned with the action.yml contract
-    # text at "Run MIZAN vuln-scan"): exit 0 must mean the scan COMPLETED
-    # — every declared dependency was actually verified against OSV.
-    #   0 = completed: no findings AND nothing left unverifiable
-    #   1 = findings present (real findings override incompleteness —
-    #       the same doctrine as the full-scan gate; the incomplete
-    #       sources still travel in the JSON and in the SARIF run
-    #       properties, so "1" never hides a partial verification)
-    #   2 = incomplete: osv_errors (RW-203 verification failed),
-    #       osv_unchecked (offline cache miss), or unresolved_dependencies
-    #       (Wave 7-A: no exact version) — a partial verification is
-    #       NEVER a clean pass.
-    incomplete_sources = []
-    if result["osv_errors"]:
-        incomplete_sources.append("osv")
-    if result["osv_unchecked"]:
-        incomplete_sources.append("osv-offline")
-    if result["unresolved_dependencies"]:
-        incomplete_sources.append("deps-unresolved")
+    # Exit contract: findings remain visible (1); an incomplete scan
+    # without findings is not a clean pass (2); only a complete clean
+    # verification returns 0.
     if result["findings"]:
         return 1
-    return 2 if incomplete_sources else 0
+    return 2 if result["scan_state"] == "incomplete" else 0

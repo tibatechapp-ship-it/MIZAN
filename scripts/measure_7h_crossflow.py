@@ -25,7 +25,7 @@ import time
 from pathlib import Path
 
 CORPUS = Path("/home/z/my-project/fp_gate_repos")
-OUT = Path("/tmp/7h_crossflow_results.json")
+OUT = Path("7h_crossflow_results.json")
 
 sys.path.insert(0, "/home/z/my-project/MIZAN_repo/src")
 import ast as _ast  # noqa: E402

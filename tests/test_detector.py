@@ -379,11 +379,15 @@ class DetectorTests(unittest.TestCase):
                 "mizan.detector.os.scandir",
                 side_effect=guarded_scandir,
             ):
-                files, truncated = collect_files(root)
+                files, truncated, errors = collect_files(
+                    root, return_errors=True
+                )
 
             self.assertIn(regular_file, files)
             self.assertNotIn(blocked / "secret.py", files)
             self.assertFalse(truncated)
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(errors[0]["error"], "PermissionError")
 
 if __name__ == "__main__":
     unittest.main()

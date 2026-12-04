@@ -11,8 +11,9 @@ Usage:
 
 - REMOTE defaults to ``origin``.
 - The token is read from MIZAN_GH_TOKEN (or `gh auth token` as fallback)
-  and is used ONLY for a temporary push URL — never written to disk,
-  never stored in the remote config, never printed. Masking rules from
+  and is passed only through a per-process Git HTTP extra-header config
+  for HTTPS remotes; it is never written to disk or stored in the remote
+  config. It is not placed in command arguments. Masking rules from
   the 2026-11-15 lesson: use the FULL ``%(refname)`` and strip the
   ``refs/tags/`` prefix manually; ``%(refname:short)`` is ambiguous when
   a tag shares a name with a remote-tracking branch.
@@ -20,6 +21,7 @@ Usage:
 Exit codes: 0 = all tags match, 1 = mismatch/missing found,
 2 = could not collect remote refs.
 """
+import base64
 import subprocess
 import sys
 import os
@@ -32,10 +34,11 @@ def mask(text):
     return TOKEN_RE.sub("<TOKEN>", str(text))
 
 
-def sh(cmd):
-    result = subprocess.run(cmd, capture_output=True, text=True)
+def sh(cmd, *, env=None, label=None):
+    result = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if result.returncode != 0:
-        raise RuntimeError(f"{cmd} failed: {mask(result.stderr)}")
+        # Never echo argv: callers may supply authenticated remotes or headers.
+        raise RuntimeError(f"{label or cmd[0]} failed: {mask(result.stderr)}")
     return result.stdout
 
 
@@ -51,8 +54,20 @@ def local_tags():
     return tags
 
 
-def remote_tags(remote):
-    out = sh(["git", "ls-remote", "--tags", remote])
+def remote_tags(remote, token=None):
+    env = os.environ.copy()
+    if token and remote.startswith("https://"):
+        encoded = base64.b64encode(
+            f"x-access-token:{token}".encode("utf-8")
+        ).decode("ascii")
+        # Per-process Git config: no remote URL mutation and no credential
+        # persistence in .git/config. The token is not placed in argv.
+        env.update({
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.extraheader",
+            "GIT_CONFIG_VALUE_0": f"AUTHORIZATION: basic {encoded}",
+        })
+    out = sh(["git", "ls-remote", "--tags", remote], env=env, label="git ls-remote")
     refs = {}
     for line in out.splitlines():
         obj, ref = line.split(maxsplit=1)
@@ -71,15 +86,11 @@ def main():
     if not token:
         print("ERROR: no token (set MIZAN_GH_TOKEN or run `gh auth login`)")
         return 2
-    # Temporary authenticated URL for read-only ls-remote; restored after.
-    original = sh(["git", "remote", "get-url", remote]).strip()
-    authed = re.sub(r"^https://", f"https://x-access-token:{token}@", original)
+    # Authentication is scoped to the single ls-remote process. Never
+    # rewrite .git/config or put the token in a remote URL.
     try:
-        sh(["git", "remote", "set-url", remote, authed])
-        try:
-            remote_refs = remote_tags(remote)
-        finally:
-            sh(["git", "remote", "set-url", remote, original])
+        original = sh(["git", "remote", "get-url", remote]).strip()
+        remote_refs = remote_tags(original, token=token)
     except RuntimeError as exc:
         print("ERROR:", exc)
         return 2

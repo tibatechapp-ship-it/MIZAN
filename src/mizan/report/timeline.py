@@ -120,7 +120,7 @@ class Timeline:
         with sqlite3.connect(self.db_path) as conn:
             return conn.execute(
                 "SELECT id, repo, rule, deadline, status FROM disclosures "
-                f"WHERE deadline < ? AND status NOT IN ({placeholders}) "
+                f"WHERE deadline < ? AND status NOT IN ({placeholders}) "  # nosec B608 -- placeholders are generated from fixed enum values; data is bound below
                 "ORDER BY deadline",
                 (now, *TERMINAL),
             ).fetchall()
