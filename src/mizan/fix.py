@@ -375,10 +375,37 @@ def apply_fixes(root, plans, validate=True):
             })
             continue
         any_changed = False
-        for plan in mplans:
-            if _apply_plan(root, plan):
-                result.applied.append(asdict(plan))
-                any_changed = True
+        try:
+            for plan in mplans:
+                if _apply_plan(root, plan):
+                    result.applied.append(asdict(plan))
+                    any_changed = True
+        except Exception as exc:
+            # A write can fail after truncating or partially replacing a
+            # manifest. Restore this manifest and every earlier change in
+            # the batch before returning; never leave a half-applied batch.
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "apply_failed",
+                "error": f"{type(exc).__name__}: {exc}",
+            })
+            restore_items = [(manifest_path, backup_path)] + list(
+                reversed(applied_manifests)
+            )
+            for restore_path, restore_backup in restore_items:
+                try:
+                    shutil.copy2(restore_backup, restore_path)
+                    relative = str(restore_path.relative_to(root_resolved))
+                    if relative not in result.rolled_back:
+                        result.rolled_back.append(relative)
+                except OSError as rollback_exc:
+                    result.rollback_errors.append({
+                        "manifest": str(restore_path.relative_to(root_resolved)),
+                        "error": str(rollback_exc),
+                    })
+            result.applied = []
+            return result
+
         if any_changed:
             applied_manifests.append((manifest_path, backup_path))
         else:
