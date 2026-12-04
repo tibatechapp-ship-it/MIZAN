@@ -237,7 +237,7 @@ class ApplyFixesTests(unittest.TestCase):
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )]
-            result = apply_fixes(root, plans, validate=True)
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertTrue(result.rolled_back)
             self.assertEqual(result.applied, [])
             self.assertFalse(result.tests_passed)
@@ -255,7 +255,7 @@ class ApplyFixesTests(unittest.TestCase):
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )
-            result = apply_fixes(root, [plan], validate=True)
+            result = apply_fixes(root, [plan], validate=True, trust_tests=True)
             self.assertIsNone(result.tests_passed)
             self.assertEqual(result.applied, [])
             self.assertEqual(result.rolled_back, ["requirements.txt"])
@@ -328,6 +328,27 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertEqual(first.read_text(encoding="utf-8"), first_original)
             self.assertEqual(second.read_text(encoding="utf-8"), second_original)
             self.assertEqual(result.rollback_errors, [])
+
+    def test_untrusted_repository_tests_are_not_executed_by_default(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            with patch("mizan.fix.run_tests") as run_tests_mock:
+                result = apply_fixes(root, [plan], validate=True)
+
+            run_tests_mock.assert_not_called()
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertIn("--trust-tests", result.test_output)
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
 
     def test_partial_write_exception_restores_manifest_and_aborts_batch(self):
         with tempfile.TemporaryDirectory() as temp:
