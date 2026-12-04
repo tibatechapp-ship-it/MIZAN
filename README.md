@@ -201,8 +201,11 @@ automatically:
 ```
 
 Optional inputs: `auto-fix` (apply safe dependency upgrades that pass your
-tests) and `create-pr` (open a PR with the fixes). See
-[`action/README.md`](action/README.md) for the full reference.
+tests), `trust-tests` (explicitly permit host execution of tests from trusted
+source), and `create-pr` (open a PR with validated fixes). Repository tests
+are untrusted by default and are not executed on the runner unless
+`trust-tests: true`. See [`action/README.md`](action/README.md) for the full
+reference.
 
 ## Portfolio: one report for many repositories
 
