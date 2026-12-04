@@ -53,7 +53,7 @@ of `gh pr merge` / `gh pr review` calls.
 | Input | Default | Description |
 |-------|---------|-------------|
 | path | . | Repository path |
-| auto-fix | false | Apply safe upgrades with test validation |
+| auto-fix | false | Apply safe upgrades with test validation |\n| trust-tests | false | Allow target repository tests to execute on the runner; enable only for trusted source code |
 | create-pr | false | Commit fixes and open a PR |
 | fail-on-findings | true | Exit 1 on findings |
 | sarif-output | mizan-results.sarif | SARIF path |
@@ -107,5 +107,10 @@ emitted in every case; the inputs only control hard failure.
 - No code leaves the runner
 - OSV.dev queries are metadata-only
 - Rollback on test failure
+- Repository test commands are executable code and do not run on the host by
+  default. Set `trust-tests: true` only when the scanned source is trusted;
+  this is an explicit host-execution opt-in, not a sandbox.
+- `create-pr: true` requires validated tests, so it also requires
+  `trust-tests: true`; otherwise no fix PR is created.
 - All action inputs reach the shell only via environment variables and
   literal argument arrays — never interpolated into command strings
