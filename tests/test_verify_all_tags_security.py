@@ -29,17 +29,25 @@ class TagVerificationCredentialTests(unittest.TestCase):
     @patch.dict("os.environ", {"MIZAN_GH_TOKEN": "ghp_example_sensitive_token"})
     @patch("scripts.verify_all_tags.local_tags", return_value={})
     @patch("scripts.verify_all_tags.remote_tags", return_value={})
-    @patch("scripts.verify_all_tags.sh", return_value="https://github.com/example/project.git")
+    @patch("scripts.verify_all_tags.sh")
     def test_main_never_rewrites_remote_url(self, sh, remote_tags, local_tags):
+        sh.side_effect = [
+            "https://github.com/example/project.git",
+            "deadbeef",
+        ]
         self.assertEqual(verify_all_tags.main(), 0)
         remote_tags.assert_called_once_with(
             "https://github.com/example/project.git",
             token="ghp_example_sensitive_token",
         )
-        self.assertEqual(sh.call_count, 1)
+        self.assertEqual(sh.call_count, 2)
         self.assertEqual(
-            sh.call_args.args[0],
+            sh.call_args_list[0].args[0],
             ["git", "remote", "get-url", "origin"],
+        )
+        self.assertEqual(
+            sh.call_args_list[1].args[0],
+            ["git", "rev-parse", "HEAD"],
         )
 
 
