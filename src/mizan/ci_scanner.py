@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from ._version import __version__
+from .rule_catalog import CI_FINDING_RULE_IDS
 
 IGNORED_DIRS = {
     ".git", ".venv", "venv", "__pycache__",
@@ -46,7 +47,7 @@ def inspect_ci_file(path, root):
         return [{
             "file": relative,
             "line": 0,
-            "rule": "ci-file-read-error",
+            "rule": CI_FINDING_RULE_IDS[0],
             "severity": "warning",
             "message": str(exc),
         }]
@@ -57,7 +58,7 @@ def inspect_ci_file(path, root):
         return [{
             "file": relative,
             "line": 0,
-            "rule": "invalid-yaml",
+            "rule": CI_FINDING_RULE_IDS[1],
             "severity": "high",
             "message": "CI configuration contains invalid YAML.",
         }]
@@ -65,31 +66,31 @@ def inspect_ci_file(path, root):
     rules = [
         (
             r"(?m)^\s*permissions\s*:\s*write-all\s*$",
-            "excessive-permissions",
+            CI_FINDING_RULE_IDS[2],
             "high",
             "Workflow grants write-all permissions."
         ),
         (
             r"(?m)^\s*(?:on\s*:\s*)?pull_request_target\b",
-            "pull-request-target",
+            CI_FINDING_RULE_IDS[3],
             "warning",
             "Review privileged pull_request_target workflows carefully."
         ),
         (
             r"(?m)^\s*persist-credentials\s*:\s*true\s*$",
-            "persisted-git-credentials",
+            CI_FINDING_RULE_IDS[4],
             "medium",
             "Checkout persists Git credentials in the workspace."
         ),
         (
             r"(?m)^\s*continue-on-error\s*:\s*true\s*$",
-            "continue-on-error",
+            CI_FINDING_RULE_IDS[5],
             "medium",
             "A workflow step may ignore execution failures."
         ),
         (
             r"(?m)^\s*(?:-\s+)?uses\s*:\s*[^#\s]+@(?![0-9a-fA-F]{40}\s*(?:#.*)?$)[^\s]+",
-            "unpinned-action",
+            CI_FINDING_RULE_IDS[6],
             "medium",
             "Action is not pinned to a full commit SHA."
         ),
