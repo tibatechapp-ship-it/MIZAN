@@ -31,14 +31,14 @@ class SemgrepScanner:
             return True, []
         except Exception as e:
             print(f"❌ [MIZAN] خطأ في Bandit: {e}")
-            return True, []
+            return False, []
 
     def _run_semgrep_tool(self):
         try:
             subprocess.run(["semgrep", "--version"], capture_output=True, check=True)
         except (FileNotFoundError, subprocess.CalledProcessError):
-            print("⚠️ Semgrep غير مثبت على هذا النظام. سيتم تخطيه.")
-            return True, []
+            print("⚠️ Semgrep غير مثبت على هذا النظام. تغطية الفحص غير مكتملة.")
+            return False, []
 
         print("🔍 [MIZAN] جاري الفحص الشامل باستخدام Semgrep (جميع اللغات)...")
         try:
@@ -57,4 +57,4 @@ class SemgrepScanner:
             return True, []
         except Exception as e:
             print(f"❌ [MIZAN] خطأ في Semgrep: {e}")
-            return True, []
+            return False, []
