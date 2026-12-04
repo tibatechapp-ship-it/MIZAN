@@ -77,11 +77,11 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
 
     def test_capture_binding_is_uncertain_after_match_join(self):
         result = analyze_python_symbols(
-            "def route(subject):\\n"
-            "    match subject:\\n"
-            "        case item:\\n"
-            "            consume(item)\\n"
-            "    return item\\n"
+            "def route(subject):\n"
+            "    match subject:\n"
+            "        case item:\n"
+            "            consume(item)\n"
+            "    return item\n"
         )
         after = [
             ref for ref in result.references
