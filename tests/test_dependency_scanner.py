@@ -62,6 +62,24 @@ class DependencyScannerTests(unittest.TestCase):
             self.assertEqual(by_name["urllib3"]["version"], "2.0.0")
             self.assertEqual(by_name["urllib3"]["source"], "base.txt")
 
+    def test_included_requirements_file_is_not_counted_twice(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "requirements.txt").write_text(
+                "-r requirements-dev.txt\n", encoding="utf-8"
+            )
+            (root / "requirements-dev.txt").write_text(
+                "pytest==8.0.0\n", encoding="utf-8"
+            )
+            result = scan_dependencies(root)
+            pytest_records = [
+                item for item in result["dependencies"]
+                if item["name"] == "pytest"
+            ]
+            self.assertEqual(len(pytest_records), 1)
+            self.assertEqual(pytest_records[0]["scope"], "dev")
+            self.assertEqual(pytest_records[0]["source"], "requirements-dev.txt")
+
     def test_compound_pypi_constraint_is_not_misclassified_as_exact(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
