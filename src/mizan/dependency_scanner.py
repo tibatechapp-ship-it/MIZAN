@@ -193,10 +193,9 @@ def _poetry_pin(constraint):
     raw = str(constraint).strip()
     if raw.startswith("=="):
         return _exact_pin(raw, "PyPI")
-    parts = raw.split(".")
-    if raw and not raw.startswith(("^", "~", ">", "<", "=", "!", "*")) \
-            and not any(c in raw for c in "<>*! ,") \
-            and all(p.isdigit() for p in parts):
+    if re.fullmatch(r"\d+(?:\.\d+)*(?:[A-Za-z0-9.+_-]*)?", raw):
+        # Preserve prerelease/build suffixes exactly; never truncate to a
+        # numeric prefix. Range operators and wildcards fail this full match.
         return raw, "manifest-pin"
     return None, "manifest-range-unresolved"
 
