@@ -5,13 +5,13 @@ import { performance } from "node:perf_hooks";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
-const ts = require("typescript");
-const acorn = require("acorn");
+import ts from "@typescript/typescript6";
+import * as acorn from "acorn";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outputArg = process.argv.findIndex((value) => value === "--output");
 const outputPath = outputArg >= 0 ? process.argv[outputArg + 1] : "results.json";
 
-if (ts.version !== "7.0.2" || acorn.version !== "8.19.0") {
+if (ts.version !== "6.0.2" || acorn.version !== "8.19.0") {
   throw new Error(`Unexpected parser versions: TypeScript ${ts.version}; Acorn ${acorn.version}`);
 }
 
@@ -56,13 +56,18 @@ function countAcornNodes(root) {
 function parseWithTypeScript(relativePath) {
   const source = readFixture(relativePath);
   const started = performance.now();
-  // Let the compiler infer JS / TS / TSX from the explicit fixture suffix.
-  // TypeScript 7 no longer exposes the legacy ScriptKind enum.
+  // The TypeScript 6 compatibility package exposes the documented compiler API.
+  const scriptKind = relativePath.endsWith(".tsx")
+    ? ts.ScriptKind.TSX
+    : relativePath.endsWith(".ts")
+      ? ts.ScriptKind.TS
+      : ts.ScriptKind.JS;
   const file = ts.createSourceFile(
     relativePath,
     source,
     ts.ScriptTarget.Latest,
     true,
+    scriptKind,
   );
   const durationMs = Number((performance.now() - started).toFixed(3));
   const diagnostics = file.parseDiagnostics ?? [];
@@ -173,7 +178,7 @@ const report = {
   schema: "mizan.a1-parser-spike.v1",
   purpose: "bounded fixture smoke; not an accuracy or production-readiness claim",
   runtime: { node: process.version, platform: process.platform, arch: process.arch },
-  parsers: { typescript: ts.version, acorn: acorn.version },
+  parsers: { typescript6: ts.version, acorn: acorn.version },
   corpus: {
     cases: cases.length,
     javascript: cases.filter((item) => item.path.startsWith("javascript/")).length,
