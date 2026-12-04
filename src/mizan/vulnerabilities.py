@@ -489,17 +489,27 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
         if line.startswith("-"):
             continue
         requirement = line.split(";", 1)[0].strip()
-        exact = exact_re.fullmatch(requirement)
-        if exact:
-            name, version = exact.groups()
-            version_source = "manifest-pin"
-        else:
-            name_match = name_re.match(requirement)
-            if not name_match:
-                continue
-            name = name_match.group(1)
+        egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9_.-]*)", requirement)
+        if egg:
+            name = egg.group(1)
             version = None
-            version_source = "manifest-range-unresolved"
+            version_source = "manifest-url-unresolved"
+        elif requirement.startswith(("git+", "hg+", "svn+", "bzr+", "file:", "./", "../", "/")):
+            name = f"<direct-reference:{Path(requirement).name or 'local'}>"
+            version = None
+            version_source = "manifest-source-unresolved"
+        else:
+            exact = exact_re.fullmatch(requirement)
+            if exact:
+                name, version = exact.groups()
+                version_source = "manifest-pin"
+            else:
+                name_match = name_re.match(requirement)
+                if not name_match:
+                    continue
+                name = name_match.group(1)
+                version = None
+                version_source = "manifest-range-unresolved"
         constraint = (
             f"=={version}" if version is not None
             else requirement[len(name):].strip()
