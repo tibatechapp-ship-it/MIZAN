@@ -127,3 +127,50 @@ GOLDEN_BENCHMARK_RULE_IDS = tuple(
 def get_rule_definition(rule_id: str) -> RuleDefinition:
     """Return one registered source-code security rule or raise KeyError."""
     return RULES_BY_ID[rule_id]
+
+
+@dataclass(frozen=True)
+class SubsystemSignalDefinition:
+    """Identity and provenance for non-source subsystem outputs."""
+
+    signal_id: str
+    signal_kind: str
+    engine: str
+    implementation: str
+    test_paths: tuple[str, ...]
+
+
+CI_FINDING_RULES = (
+    SubsystemSignalDefinition("ci-file-read-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("invalid-yaml", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("excessive-permissions", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("pull-request-target", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("persisted-git-credentials", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("continue-on-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("unpinned-action", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+)
+
+REPO_HEALTH_CHECKS = (
+    SubsystemSignalDefinition("token-permissions", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("write-all-permissions", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("actions-pinned", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("dangerous-checkout", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("ci-tests-present", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("sast-present", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("security-policy", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("dependabot-config", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("codeowners", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+    SubsystemSignalDefinition("license", "posture-check", "repo-health", "src/mizan/repo_health.py", ("tests/test_repo_health.py",)),
+)
+
+DEPENDENCY_FINDING_RULES = (
+    SubsystemSignalDefinition("manifest-lockfile-missing", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
+    SubsystemSignalDefinition("manifest-lockfile-ambiguous", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
+    SubsystemSignalDefinition("manifest-lockfile-conflict", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
+    SubsystemSignalDefinition("manifest-too-large", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py",)),
+    SubsystemSignalDefinition("invalid-dependency-manifest", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py",)),
+)
+
+CI_FINDING_RULE_IDS = tuple(item.signal_id for item in CI_FINDING_RULES)
+REPO_HEALTH_CHECK_IDS = tuple(item.signal_id for item in REPO_HEALTH_CHECKS)
+DEPENDENCY_FINDING_RULE_IDS = tuple(item.signal_id for item in DEPENDENCY_FINDING_RULES)
