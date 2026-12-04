@@ -29,7 +29,6 @@ on:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "main" ]
 
 # Least privilege by default: every job must declare its own permissions.
 permissions: {}
@@ -148,7 +147,7 @@ jobs:
   publish:
     name: Publish SARIF & Email (trusted main only)
     needs: scan
-    if: ${{ always() && github.event_name == 'push' }}
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
