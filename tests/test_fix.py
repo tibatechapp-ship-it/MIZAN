@@ -244,6 +244,23 @@ class ApplyFixesTests(unittest.TestCase):
             content = (root / "requirements.txt").read_text(encoding="utf-8")
             self.assertIn("requests==2.0.0", content)
 
+    def test_rolls_back_when_no_test_command_can_be_detected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+            result = apply_fixes(root, [plan], validate=True)
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+
     def test_keeps_change_on_test_pass(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
