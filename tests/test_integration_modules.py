@@ -120,10 +120,11 @@ class SemgrepScannerTests(_CwdTestCase):
         self.assertEqual(results, [])
         self.assertIn("-f", calls[0])
         self.assertIn("sarif", calls[0])
-        excluded = calls[0][calls[0].index("-x") + 1]
-        self.assertNotIn("src/mizan", excluded)
-        self.assertIn("tests/fixtures/**", excluded)
-        self.assertIn("tests/rules/fixtures/**", excluded)
+        excluded = calls[0][calls[0].index("-x") + 1].split(",")
+        self.assertNotIn("src/mizan", ",".join(excluded))
+        self.assertTrue(any(path.endswith("/tests/fixtures") for path in excluded))
+        self.assertTrue(any(path.endswith("/tests/rules/fixtures") for path in excluded))
+        self.assertEqual(calls[0][2], os.path.abspath("."))
 
     def test_bandit_missing_report(self):
         scanner = SemgrepScanner(target_dir=".")
