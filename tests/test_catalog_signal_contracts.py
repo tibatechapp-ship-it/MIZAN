@@ -29,6 +29,8 @@ class CISignalContractTests(unittest.TestCase):
         with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
             findings = inspect_ci_file(workflow, root)
         self.assertIn("ci-file-read-error", [item["rule"] for item in findings])
+        readable = self._inspect("name: CI\n")
+        self.assertNotIn("ci-file-read-error", [item["rule"] for item in readable])
 
     def test_persisted_credentials_positive_and_negative(self):
         positive = self._inspect(
@@ -96,6 +98,14 @@ class DependencySignalContractTests(unittest.TestCase):
             "manifest-lockfile-missing",
             [item["rule"] for item in result["findings"]],
         )
+        matched = self._inventory({
+            "pyproject.toml": self._pyproject(),
+            "uv.lock": self._uv_lock("2.32.0"),
+        })
+        self.assertNotIn(
+            "manifest-lockfile-missing",
+            [item["rule"] for item in matched["findings"]],
+        )
 
     def test_ambiguous_lock_releases_emit_signal(self):
         result = self._inventory({
@@ -106,6 +116,14 @@ class DependencySignalContractTests(unittest.TestCase):
             "manifest-lockfile-ambiguous",
             [item["rule"] for item in result["findings"]],
         )
+        unique = self._inventory({
+            "pyproject.toml": self._pyproject(),
+            "uv.lock": self._uv_lock("2.32.0"),
+        })
+        self.assertNotIn(
+            "manifest-lockfile-ambiguous",
+            [item["rule"] for item in unique["findings"]],
+        )
 
     def test_constraint_conflict_emits_signal(self):
         result = self._inventory({
@@ -115,6 +133,14 @@ class DependencySignalContractTests(unittest.TestCase):
         self.assertIn(
             "manifest-lockfile-conflict",
             [item["rule"] for item in result["findings"]],
+        )
+        compatible = self._inventory({
+            "pyproject.toml": self._pyproject("requests>=2.0"),
+            "uv.lock": self._uv_lock("2.32.0"),
+        })
+        self.assertNotIn(
+            "manifest-lockfile-conflict",
+            [item["rule"] for item in compatible["findings"]],
         )
 
     def test_oversized_manifest_emits_signal(self):
@@ -129,12 +155,25 @@ class DependencySignalContractTests(unittest.TestCase):
             "manifest-too-large",
             [item["rule"] for item in result["findings"]],
         )
+        (root / "small-requirements.txt").write_text(
+            "requests==2.32.0\n", encoding="utf-8"
+        )
+        small = collect_dependency_inventory(root)
+        self.assertNotIn(
+            "manifest-too-large",
+            [item["rule"] for item in small["findings"]],
+        )
 
     def test_invalid_manifest_emits_signal(self):
         result = self._inventory({"package.json": "{invalid json"})
         self.assertIn(
             "invalid-dependency-manifest",
             [item["rule"] for item in result["findings"]],
+        )
+        valid = self._inventory({"package.json": '{"dependencies":{"left-pad":"1.3.0"}}'})
+        self.assertNotIn(
+            "invalid-dependency-manifest",
+            [item["rule"] for item in valid["findings"]],
         )
 
 
