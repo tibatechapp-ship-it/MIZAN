@@ -105,16 +105,24 @@ class SemgrepScannerTests(_CwdTestCase):
         self.assertFalse(ok)
         self.assertEqual(len(results), 1)
 
-    def test_bandit_clean(self):
+    def test_bandit_clean_and_scans_first_party_python(self):
+        calls = []
+
         def fake_run(cmd, **kwargs):
+            calls.append(cmd)
             Path("bandit.sarif").write_text(json.dumps(_sarif([])))
-            return MagicMock(returncode=0)
+            return MagicMock(returncode=0, stderr="")
 
         scanner = SemgrepScanner(target_dir=".")
         with patch("subprocess.run", side_effect=fake_run):
             ok, results = scanner._run_bandit()
         self.assertTrue(ok)
         self.assertEqual(results, [])
+        self.assertIn("-f", calls[0])
+        self.assertIn("sarif", calls[0])
+        excluded = calls[0][calls[0].index("-x") + 1]
+        self.assertNotIn("src/mizan", excluded)
+        self.assertIn("tests", excluded)
 
     def test_bandit_missing_report(self):
         scanner = SemgrepScanner(target_dir=".")
