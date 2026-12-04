@@ -88,6 +88,10 @@ def build_sarif(scan_result):
         incomplete_sources.append("osv-offline")
     if scan_result.get("unresolved_dependencies"):
         incomplete_sources.append("deps-unresolved")
+    if scan_result.get("truncated"):
+        incomplete_sources.append("file-limit-truncated")
+    if scan_result.get("traversal_errors"):
+        incomplete_sources.append("filesystem-traversal-errors")
     run_properties = {
         "scan_state": "incomplete" if incomplete_sources else "completed",
         "incomplete_sources": incomplete_sources,
@@ -95,6 +99,9 @@ def build_sarif(scan_result):
         "osv_unchecked_count": len(scan_result.get("osv_unchecked") or []),
         "unresolved_dependency_count": len(
             scan_result.get("unresolved_dependencies") or []),
+        "files_truncated": bool(scan_result.get("truncated")),
+        "filesystem_traversal_error_count": len(
+            scan_result.get("traversal_errors") or []),
     }
 
     document = {
