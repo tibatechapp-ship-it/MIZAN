@@ -54,3 +54,22 @@ warnings, not confirmed TLS certificate-verification vulnerabilities.
 This is a completed scan with findings, not a clean security result. The
 remaining low-severity subprocess findings require human review; this note
 does not waive them or authorize merging PR #59.
+
+## Follow-up scan at `bc47b9930c076d994865cd2d988c30b07f25aa54`
+
+After excluding the test harness from the application-source Bandit pass,
+moving benchmark outputs away from predictable `/tmp` names, and documenting
+the three exact detector/SQL false positives, the artifact contained:
+
+- Bandit: 54 results, all LOW severity / SARIF `note`; B404: 13, B603: 24,
+  B607: 17. No MEDIUM or HIGH Bandit results remained.
+- Scope: 42 results under `src/`, 12 under `scripts/`.
+- Semgrep: 4 results, all the previously documented HTTPSConnection API
+  pattern; they remain unsuppressed.
+- ESLint: no findings in its maintained JavaScript scope.
+- The automated job still exits non-zero because findings remain. This is a
+  findings result, not a missing-tool or incomplete-coverage result.
+
+These are exact results for the cited head only. Later commits still require
+their own CI and scanner evidence; this note does not claim the current branch
+is clean or ready to merge.
