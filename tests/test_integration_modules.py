@@ -124,8 +124,8 @@ class SemgrepScannerTests(_CwdTestCase):
         self.assertIn("sarif", calls[0])
         excluded = calls[0][calls[0].index("-x") + 1].split(",")
         self.assertNotIn("src/mizan", ",".join(excluded))
-        self.assertTrue(any(path.endswith("/tests/fixtures") for path in excluded))
-        self.assertTrue(any(path.endswith("/tests/rules/fixtures") for path in excluded))
+        self.assertTrue(any(path.endswith("/tests") for path in excluded))
+        self.assertFalse(any(path.endswith("/run_mizan.py") for path in excluded))
         self.assertEqual(calls[0][2], ".")
         self.assertEqual(call_cwds[0], os.path.abspath("."))
 
