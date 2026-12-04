@@ -178,6 +178,22 @@ class SarifTests(unittest.TestCase):
         )
 
 
+    def test_sarif_marks_truncated_and_unreadable_scans_incomplete(self):
+        sarif = json.loads(build_sarif({
+            "findings": [],
+            "osv_errors": [],
+            "osv_unchecked": [],
+            "unresolved_dependencies": [],
+            "truncated": True,
+            "traversal_errors": [{"path": "restricted", "error": "PermissionError"}],
+        }))
+        properties = sarif["runs"][0]["properties"]
+        self.assertEqual(properties["scan_state"], "incomplete")
+        self.assertIn("file-limit-truncated", properties["incomplete_sources"])
+        self.assertIn("filesystem-traversal-errors", properties["incomplete_sources"])
+        self.assertEqual(properties["filesystem_traversal_error_count"], 1)
+
+
 class BackupIgnoredTests(unittest.TestCase):
     def test_ignores_mizan_backup_directory(self):
         with tempfile.TemporaryDirectory() as temp:
