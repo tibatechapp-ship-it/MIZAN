@@ -11,8 +11,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const outputArg = process.argv.findIndex((value) => value === "--output");
 const outputPath = outputArg >= 0 ? process.argv[outputArg + 1] : "results.json";
 
-if (ts.version !== "6.0.2" || acorn.version !== "8.19.0") {
-  throw new Error(`Unexpected parser versions: TypeScript ${ts.version}; Acorn ${acorn.version}`);
+if (ts.version !== "6.0.3" || acorn.version !== "8.19.0") {
+  throw new Error(`Unexpected parser API versions: TypeScript ${ts.version}; Acorn ${acorn.version}`);
 }
 
 function readFixture(relativePath) {
@@ -178,7 +178,7 @@ const report = {
   schema: "mizan.a1-parser-spike.v1",
   purpose: "bounded fixture smoke; not an accuracy or production-readiness claim",
   runtime: { node: process.version, platform: process.platform, arch: process.arch },
-  parsers: { typescript6: ts.version, acorn: acorn.version },
+  parsers: { typescript_compat_package: "6.0.2", typescript_api: ts.version, acorn: acorn.version },
   corpus: {
     cases: cases.length,
     javascript: cases.filter((item) => item.path.startsWith("javascript/")).length,
