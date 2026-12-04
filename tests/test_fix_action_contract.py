@@ -14,6 +14,7 @@ class AutoFixActionSafetyTests(unittest.TestCase):
         self.assertIn('result.get("applied", [])', action)
         self.assertIn('subprocess.run(["git", "add", "--", manifest], check=True)', action)
         self.assertIn('".." in path.parts', action)
+        self.assertIn("path.is_symlink()", action)
 
 
 if __name__ == "__main__":
