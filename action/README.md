@@ -53,7 +53,8 @@ of `gh pr merge` / `gh pr review` calls.
 | Input | Default | Description |
 |-------|---------|-------------|
 | path | . | Repository path |
-| auto-fix | false | Apply safe upgrades with test validation |\n| trust-tests | false | Allow target repository tests to execute on the runner; enable only for trusted source code |
+| auto-fix | false | Apply safe upgrades with test validation |
+| trust-tests | false | Allow target repository tests to execute on the runner; enable only for trusted source code |
 | create-pr | false | Commit fixes and open a PR |
 | fail-on-findings | true | Exit 1 on findings |
 | sarif-output | mizan-results.sarif | SARIF path |
