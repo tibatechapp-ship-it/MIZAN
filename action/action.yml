@@ -81,6 +81,17 @@ runs:
         python -m pip install --upgrade pip
         pip install -e "${{ github.action_path }}/.."
 
+    # Check user changes BEFORE the scan creates its own SARIF output.
+    # Otherwise a generated report can make a clean caller worktree look dirty.
+    - name: Verify clean worktree before automatic fixes
+      if: inputs.auto-fix == 'true' || inputs.create-pr == 'true'
+      shell: bash
+      run: |
+        if [ -n "$(git status --porcelain --untracked-files=all)" ]; then
+          echo "::error::Refusing automatic fixes because the worktree was already dirty before scanning."
+          exit 1
+        fi
+
     - name: Run MIZAN vuln-scan
       id: scan
       shell: bash
@@ -138,11 +149,6 @@ runs:
         FAIL_ON_FIX_ERROR: ${{ inputs.fail-on-fix-error }}
       run: |
         echo "::group::MIZAN fix --apply"
-        if [ -n "$(git status --porcelain)" ]; then
-          echo "fix-status=failed" >> "$GITHUB_OUTPUT"
-          echo "::error::Refusing auto-fix because the working tree was already dirty."
-          exit 1
-        fi
         set +e
         mizan fix "$FIX_PATH" --apply --format json > "$FIX_RESULT_PATH"
         RC=$?
