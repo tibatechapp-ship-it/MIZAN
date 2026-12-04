@@ -1,0 +1,56 @@
+# Bandit self-scan triage — 2026-12-04
+
+## Scope and evidence
+
+The automated self-scan now installs Bandit's optional SARIF formatter extra and
+runs Bandit against the repository root. The scan excludes only virtual
+environments, Node dependencies, and `tests/`. The test tree contains
+intentionally vulnerable rule fixtures and test harness code; it is not the
+application source scope for this report. The test suite remains exercised by
+MIZAN CI, but this Bandit report does not claim to audit test code.
+
+At head `b8ac4a31d7d70fb3f1b8d626facc8c2ac902a02d`, Bandit produced 64
+results: 48 under `src/` and 16 under `scripts/`. All 54 LOW-severity
+results were generic subprocess API warnings (B404/B603/B607); the remaining
+10 MEDIUM results were 8 B108, one B104, and one B608. The result count is
+not a count of confirmed vulnerabilities.
+
+## Reviewed medium findings
+
+- `src/mizan/analyzer.py` B104: the literal `0.0.0.0` is a detector signature
+  used to identify bind-all-interface values. It is not passed to a socket
+  bind call. The exact signature line carries a rule-specific `nosec B104`
+  rationale.
+- `src/mizan/analyzer.py` B108: `/tmp` and `/var/tmp` are string signatures
+  used by the hardcoded-temp-path detector. The detector does not open or
+  create those paths. Only the two signature lines carry `nosec B108`
+  rationales.
+- `src/mizan/report/timeline.py` B608: the dynamic SQL fragment contains
+  only a count of `?` placeholders derived from the fixed `TERMINAL`
+  constant. The timestamp and every status value are passed separately as
+  SQLite parameters. The exact query line carries a `nosec B608` rationale.
+- The B108 findings in the three measurement scripts were not suppressed:
+  predictable `/tmp` output paths were replaced with working-directory
+  artifact paths.
+
+## Remaining low-severity results
+
+B404/B603/B607 remain visible. They identify use of subprocess APIs and
+PATH-resolved executables; they do not by themselves prove shell injection.
+The reviewed call sites use argument arrays rather than `shell=True`, but
+each command boundary still needs context-specific review. No blanket
+Bandit rule is disabled and these low-severity results are not suppressed.
+
+## Semgrep
+
+The four `HTTPSConnection` API-pattern warnings remain visible and
+unsuppressed. Their endpoint restrictions and explicit
+`ssl.create_default_context()` usage were reviewed in
+`2026-12-02_semgrep_httpsconnection_triage.md`. They are reviewed API-pattern
+warnings, not confirmed TLS certificate-verification vulnerabilities.
+
+## Decision
+
+This is a completed scan with findings, not a clean security result. The
+remaining low-severity subprocess findings require human review; this note
+does not waive them or authorize merging PR #59.
