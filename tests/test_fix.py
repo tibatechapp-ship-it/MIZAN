@@ -235,5 +235,46 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertIn("requests==2.32.5", content)
 
 
+    def test_rollback_keeps_same_named_manifests_separate(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "service_a" / "requirements.txt"
+            second = root / "service_b" / "requirements.txt"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first_original = "requests==2.0.0\n"
+            second_original = "flask==1.0.0\n"
+            first.write_text(first_original, encoding="utf-8")
+            second.write_text(second_original, encoding="utf-8")
+            tests = root / "tests"
+            tests.mkdir()
+            (tests / "test_failure.py").write_text(
+                "import unittest\n"
+                "class T(unittest.TestCase):\n"
+                "    def test_failure(self):\n"
+                "        self.fail('intentional rollback')\n",
+                encoding="utf-8",
+            )
+            plans = [
+                FixPlan(
+                    manifest="service_a/requirements.txt", package="requests",
+                    ecosystem="PyPI", current_version="2.0.0",
+                    target_version="2.32.5", vuln_ids=["A"],
+                ),
+                FixPlan(
+                    manifest="service_b/requirements.txt", package="flask",
+                    ecosystem="PyPI", current_version="1.0.0",
+                    target_version="3.0.0", vuln_ids=["B"],
+                ),
+            ]
+            result = apply_fixes(root, plans, validate=True)
+            self.assertFalse(result.tests_passed)
+            self.assertEqual(set(result.rolled_back), {
+                "service_a/requirements.txt", "service_b/requirements.txt",
+            })
+            self.assertEqual(first.read_text(encoding="utf-8"), first_original)
+            self.assertEqual(second.read_text(encoding="utf-8"), second_original)
+            self.assertEqual(result.rollback_errors, [])
+
 if __name__ == "__main__":
     unittest.main()
