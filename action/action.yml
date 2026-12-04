@@ -155,12 +155,33 @@ runs:
           [ "$FAIL_ON_FIX_ERROR" = "true" ] && exit 1
           exit 0
         fi
-        if [ -z "$(git status --porcelain)" ]; then
-          echo "fix-status=no-changes" >> "$GITHUB_OUTPUT"
-          echo "::notice::MIZAN fix completed without file changes"
-        else
-          echo "fix-status=applied" >> "$GITHUB_OUTPUT"
+        FIX_STATUS=$(python - "$FIX_RESULT_PATH" <<'PY'
+        import json
+        import sys
+        from pathlib import Path
+
+        try:
+            result = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+        except Exception:
+            print("failed")
+            raise SystemExit(0)
+        if result.get("rollback_errors"):
+            print("failed")
+        elif result.get("applied") and result.get("tests_passed") is True:
+            print("applied")
+        elif not result.get("applied"):
+            print("no-changes")
+        else:
+            print("failed")
+        PY
+        )
+        if [ "$FIX_STATUS" = "failed" ]; then
+          echo "fix-status=failed" >> "$GITHUB_OUTPUT"
+          echo "::error::MIZAN fix result did not prove a validated change."
+          exit 1
         fi
+        echo "fix-status=$FIX_STATUS" >> "$GITHUB_OUTPUT"
+        [ "$FIX_STATUS" = "applied" ] || echo "::notice::MIZAN fix completed without validated file changes"
 
     # E-01 (2026-11-17 review): a failed PR creation is NEVER silently
     # converted into success. pr-status reports created | failed | skipped
