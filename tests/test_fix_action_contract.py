@@ -9,6 +9,13 @@ class AutoFixActionSafetyTests(unittest.TestCase):
         self.assertIn('result.get("tests_passed") is True', action)
         self.assertNotIn("git add -A", action)
 
+    def test_host_test_execution_requires_explicit_action_opt_in(self):
+        action = (Path(__file__).resolve().parents[1] / "action" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("trust-tests:", action)
+        self.assertIn("TRUST_TESTS:", action)
+        self.assertIn("--trust-tests", action)
+        self.assertIn("enable only for trusted source code", action)
+
     def test_worktree_is_checked_before_scan_creates_artifacts(self):
         action = (Path(__file__).resolve().parents[1] / "action" / "action.yml").read_text(encoding="utf-8")
         self.assertLess(
