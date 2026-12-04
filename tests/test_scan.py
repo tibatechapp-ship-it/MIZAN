@@ -60,13 +60,15 @@ class LockFileTests(unittest.TestCase):
                 '[[package]]\nname = "requests"\nversion = "2.31.0"\n'
                 'source = { registry = "https://pypi.org/simple" }\n\n'
                 '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
-                'source = { editable = "." }\n',
+                'source = { editable = "." }\n\n'
+                '[[package]]\nname = "localpkg"\nversion = "1.0.0"\n'
+                'source = { editable = "packages/localpkg" }\n',
                 encoding="utf-8")
             records = list(iter_locked_packages([path]))
             deps = {(d["name"], d["version"]) for d in records}
-        # Registry entries are exact locked versions; editable workspace
-        # members are retained as unresolved rather than silently dropped.
-        self.assertEqual(deps, {("requests", "2.31.0"), ("demo", None)})
+        # Registry entries are exact locked versions. The root workspace
+        # package is skipped; a local member remains unresolved.
+        self.assertEqual(deps, {("requests", "2.31.0"), ("localpkg", None)})
         unresolved = [d for d in records if d["version"] is None]
         self.assertEqual(
             unresolved[0]["version_source"], "lockfile-source-unresolved"
