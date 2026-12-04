@@ -73,3 +73,16 @@ the three exact detector/SQL false positives, the artifact contained:
 These are exact results for the cited head only. Later commits still require
 their own CI and scanner evidence; this note does not claim the current branch
 is clean or ready to merge.
+
+## Call-site review at `e91b551a070ec9e02952e4cfb1761f710ab04b85`
+
+All 54 remaining Bandit locations were inspected. They are B404/B603/B607
+subprocess API advisories: the reviewed invocations pass argument arrays,
+not shell command strings; no B602/B605 shell-execution finding was reported.
+The executable names are still resolved through `PATH`, which is why B607
+remains visible rather than being blanket-suppressed. The test-runner boundary
+in `fix.py` now requires explicit `--trust-tests`; the repair-verification
+path separately distinguishes trusted host execution from containerized
+untrusted execution. Benchmark scripts intentionally invoke fixed Git/Python
+commands. These call sites were not marked as zero-risk; the 54 low advisories
+remain in SARIF for ongoing review.
