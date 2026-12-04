@@ -81,19 +81,27 @@ def build_sarif(scan_result):
     # its state explicitly in run-level properties (schema-valid SARIF
     # PropertyBag); a consumer that only counts results still sees the
     # real verification story in the same document.
-    incomplete_sources = []
-    if scan_result.get("osv_errors"):
-        incomplete_sources.append("osv")
-    if scan_result.get("osv_unchecked"):
-        incomplete_sources.append("osv-offline")
-    if scan_result.get("unresolved_dependencies"):
-        incomplete_sources.append("deps-unresolved")
-    if scan_result.get("truncated"):
-        incomplete_sources.append("file-limit-truncated")
-    if scan_result.get("traversal_errors"):
-        incomplete_sources.append("filesystem-traversal-errors")
+    if "incomplete_sources" in scan_result:
+        incomplete_sources = list(scan_result.get("incomplete_sources") or [])
+    else:
+        # Compatibility for callers constructing legacy scan-result dicts.
+        incomplete_sources = []
+        if scan_result.get("osv_errors"):
+            incomplete_sources.append("osv")
+        if scan_result.get("osv_unchecked"):
+            incomplete_sources.append("osv-offline")
+        if scan_result.get("unresolved_dependencies"):
+            incomplete_sources.append("deps-unresolved")
+        if scan_result.get("truncated"):
+            incomplete_sources.append("file-limit-truncated")
+        if scan_result.get("traversal_errors"):
+            incomplete_sources.append("filesystem-traversal-errors")
+    scan_state = scan_result.get(
+        "scan_state", "incomplete" if incomplete_sources else "completed"
+    )
     run_properties = {
-        "scan_state": "incomplete" if incomplete_sources else "completed",
+        "scan_state": scan_state,
+        "complete": scan_state == "completed",
         "incomplete_sources": incomplete_sources,
         "osv_error_count": len(scan_result.get("osv_errors") or []),
         "osv_unchecked_count": len(scan_result.get("osv_unchecked") or []),
