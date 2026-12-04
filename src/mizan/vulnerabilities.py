@@ -458,6 +458,7 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
             if included is None or not included.is_file():
                 yield {
                     "name": f"<requirements-include:{include_name}>",
+                    "constraint": include_name,
                     "version": None, "ecosystem": "PyPI",
                     "version_source": "manifest-include-unresolved",
                     "manifest_path": str(path),
@@ -478,6 +479,7 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
             )
             yield {
                 "name": editable_name,
+                "constraint": editable_target,
                 "version": None,
                 "ecosystem": "PyPI",
                 "version_source": "manifest-editable-unresolved",
@@ -498,8 +500,13 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
             name = name_match.group(1)
             version = None
             version_source = "manifest-range-unresolved"
+        constraint = (
+            f"=={version}" if version is not None
+            else requirement[len(name):].strip()
+        )
         yield {
             "name": name,
+            "constraint": constraint,
             "version": version,
             "ecosystem": "PyPI",
             "version_source": version_source,
