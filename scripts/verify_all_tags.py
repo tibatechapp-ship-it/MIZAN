@@ -11,8 +11,9 @@ Usage:
 
 - REMOTE defaults to ``origin``.
 - The token is read from MIZAN_GH_TOKEN (or `gh auth token` as fallback)
-  and is used ONLY for a temporary push URL — never written to disk,
-  never stored in the remote config, never printed. Masking rules from
+  and is passed only through a per-process Git HTTP extra-header config
+  for HTTPS remotes; it is never written to disk or stored in the remote
+  config. It is not placed in command arguments. Masking rules from
   the 2026-11-15 lesson: use the FULL ``%(refname)`` and strip the
   ``refs/tags/`` prefix manually; ``%(refname:short)`` is ambiguous when
   a tag shares a name with a remote-tracking branch.
