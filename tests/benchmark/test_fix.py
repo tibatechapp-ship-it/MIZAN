@@ -24,7 +24,8 @@ def _write(root, name, content):
 def _make_scan(pkg, version, vulns_by_id, manifest="requirements.txt"):
     findings = []
     for vid, fixed in vulns_by_id:
-        affected = {"ranges": [{"type": "ECOSYSTEM",
+        affected = {"package": {"name": pkg, "ecosystem": "PyPI"},
+                    "ranges": [{"type": "ECOSYSTEM",
                                 "events": [{"introduced": "0"}, {"fixed": fixed}]}]}
         findings.append({
             "dependency": {"name": pkg, "version": version,
