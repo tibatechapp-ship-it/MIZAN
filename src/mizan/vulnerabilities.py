@@ -497,7 +497,11 @@ def parse_dependencies(files, *, root=None):
     result = []
 
     for dep in iter_locked_packages(files):
-        manifest = dep.get("manifest", "<lockfile>")
+        manifest_path = dep.pop("manifest_path", None)
+        manifest = (
+            _manifest_label(manifest_path, root)
+            if manifest_path else "<lockfile>"
+        )
         key = (manifest, dep["name"], dep["ecosystem"], dep["version"],
                dep.get("version_source", "lockfile"))
         if key not in seen:
