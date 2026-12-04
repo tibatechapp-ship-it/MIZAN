@@ -513,15 +513,20 @@ def iter_locked_packages(files):
     """
     for path in files:
         if path.name == "package-lock.json":
-            yield from _read_package_lock(path)
+            records = _read_package_lock(path)
         elif path.name == "poetry.lock":
-            yield from _read_poetry_lock(path)
+            records = _read_poetry_lock(path)
         elif path.name == "Pipfile.lock":
-            yield from _read_pipfile_lock(path)
+            records = _read_pipfile_lock(path)
         elif path.name == "Cargo.lock":
-            yield from _read_cargo_lock(path)
+            records = _read_cargo_lock(path)
         elif path.name == "uv.lock":
-            yield from _read_uv_lock(path)
+            records = _read_uv_lock(path)
+        else:
+            continue
+        for record in records:
+            record["manifest_path"] = str(path)
+            yield record
 
 
 def _resolve_installed_version(name):
