@@ -35,7 +35,8 @@ class TagVerificationCredentialTests(unittest.TestCase):
             "https://github.com/example/project.git",
             "deadbeef",
         ]
-        self.assertEqual(verify_all_tags.main(), 0)
+        with patch("scripts.verify_all_tags.sys.argv", ["verify_all_tags.py"]):
+            self.assertEqual(verify_all_tags.main(), 0)
         remote_tags.assert_called_once_with(
             "https://github.com/example/project.git",
             token="ghp_example_sensitive_token",
