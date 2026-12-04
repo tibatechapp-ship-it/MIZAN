@@ -13,7 +13,7 @@ class AutoFixActionSafetyTests(unittest.TestCase):
         action = (Path(__file__).resolve().parents[1] / "action" / "action.yml").read_text(encoding="utf-8")
         self.assertIn('result.get("applied", [])', action)
         self.assertIn('subprocess.run(["git", "add", "--", manifest], check=True)', action)
-        self.assertIn('".. " in path.parts', action.replace('".."', '".. "'))
+        self.assertIn('".." in path.parts', action)
 
 
 if __name__ == "__main__":
