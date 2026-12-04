@@ -319,8 +319,13 @@ def run_tests(root, timeout=180):
 
 # ----- orchestrator -----
 
-def apply_fixes(root, plans, validate=True):
-    """Apply plans with backup + validation + rollback."""
+def apply_fixes(root, plans, validate=True, trust_tests=False):
+    """Apply plans with backup + validation + rollback.
+
+    Repository test commands are executable project code. They are not
+    launched on the host unless the operator explicitly trusts the target
+    repository via the trust_tests argument or --trust-tests.
+    """
     result = FixResult()
     to_apply = [p for p in plans if p.target_version is not None]
     result.skipped = [asdict(p) for p in plans if p.target_version is None]
@@ -419,7 +424,14 @@ def apply_fixes(root, plans, validate=True):
 
     # validate
     if validate:
-        passed, output = run_tests(root)
+        if trust_tests:
+            passed, output = run_tests(root)
+        else:
+            passed = None
+            output = (
+                "tests not run: executing repository test code on the host "
+                "requires explicit --trust-tests approval"
+            )
         result.test_output = output
         result.tests_passed = passed
         if passed is not True:
@@ -460,6 +472,14 @@ def main(argv=None):
         action="store_true",
         help="Apply fixes without running tests",
     )
+    parser.add_argument(
+        "--trust-tests",
+        action="store_true",
+        help=(
+            "Explicitly trust the target repository and allow its test "
+            "commands to execute on this host during validation"
+        ),
+    )
     parser.add_argument("--format", choices=["json", "text"], default="text")
     args = parser.parse_args(argv)
 
@@ -493,7 +513,9 @@ def main(argv=None):
 
     # --apply
     validate = not args.no_validate
-    result = apply_fixes(root, plans, validate=validate)
+    result = apply_fixes(
+        root, plans, validate=validate, trust_tests=args.trust_tests
+    )
 
     if args.format == "json":
         print(json.dumps(asdict(result), indent=2))
@@ -515,7 +537,13 @@ def main(argv=None):
             print("Test output (tail):")
             print(result.test_output)
         elif result.tests_passed is None:
-            print("Tests: not run (no test command detected)")
+            if "requires explicit --trust-tests" in result.test_output:
+                print(
+                    "Tests: not run (repository tests are untrusted by default; "
+                    "pass --trust-tests only for a trusted repository)"
+                )
+            else:
+                print("Tests: not run (no test command detected)")
         if result.rollback_errors:
             print("Rollback errors:")
             for error in result.rollback_errors:
