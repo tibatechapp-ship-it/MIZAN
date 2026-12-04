@@ -217,10 +217,11 @@ def _exact_pin(constraint, ecosystem):
     if not raw or raw in ("*", "latest"):
         return None, "manifest-range-unresolved"
     if ecosystem == "PyPI":
-        if raw.startswith("=="):
-            version = raw[2:].split(",")[0].split(";")[0].strip()
-            if version:
-                return version, "manifest-pin"
+        match = re.fullmatch(
+            r"==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)", raw
+        )
+        if match:
+            return match.group(1), "manifest-pin"
         return None, "manifest-range-unresolved"
     if ecosystem == "npm":
         if raw.startswith(("^", "~", ">", "<", "=", "*")) or \
