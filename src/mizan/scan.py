@@ -23,7 +23,7 @@ def scan_repository(root):
     Uses ONE batched OSV round-trip for all dependencies instead of one
     query per package. Local caching is opt-in via MIZAN_OSV_CACHE=1.
     """
-    files, truncated = collect_files(root)
+    files, truncated, traversal_errors = collect_files(root, return_errors=True)
     dependencies = parse_dependencies(files)
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
@@ -85,6 +85,7 @@ def scan_repository(root):
         "root": str(root),
         "files_scanned": len(files),
         "truncated": truncated,
+        "traversal_errors": traversal_errors,
         "dependencies_checked": len(resolvable),
         "dependencies_declared": len(dependencies),
         "unresolved_dependencies": unresolved_dependencies,
@@ -144,6 +145,10 @@ def main(argv=None):
         incomplete_sources.append("osv-offline")
     if result["unresolved_dependencies"]:
         incomplete_sources.append("deps-unresolved")
+    if result.get("truncated"):
+        incomplete_sources.append("file-limit-truncated")
+    if result.get("traversal_errors"):
+        incomplete_sources.append("filesystem-traversal-errors")
     if result["findings"]:
         return 1
     return 2 if incomplete_sources else 0
