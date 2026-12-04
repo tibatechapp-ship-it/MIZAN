@@ -63,16 +63,16 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
             "capture reference must not silently bind to the pre-match value",
         )
 
-    def test_match_with_unmodeled_pattern_cannot_claim_complete(self):
+    def test_supported_mapping_pattern_and_guard_are_fully_analyzed(self):
         result = analyze_python_symbols(
             "match payload:\n"
             "    case {'key': captured} if check(captured):\n"
             "        consume(captured)\n"
         )
-        self.assertNotEqual(
+        self.assertEqual(
             result.status,
             "complete",
-            "status=complete must not hide an AST pattern/guard omitted by analysis",
+            "supported mapping captures and guards must be included in analysis",
         )
 
     def test_or_pattern_does_not_invent_capture_symbols(self):
@@ -177,9 +177,8 @@ class CompletenessPropagationTests(unittest.TestCase):
         "def consume(value):\n"
         "    return value\n"
         "def dispatch(payload):\n"
-        "    match payload:\n"
-        "        case {'id': item} if validate(item):\n"
-        "            return consume(item)\n"
+        "    exec('dynamic = payload')\n"
+        "    return consume(payload)\n"
     )
 
     def test_symbol_incompleteness_propagates_to_call_graph(self):
