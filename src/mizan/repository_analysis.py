@@ -167,7 +167,12 @@ def analyze_python_repository(sources: Mapping[str, str]) -> RepositoryAnalysisR
         diagnostics.extend(ParseDiagnostic(
             d.code, f"{path}: {d.message}", d.line, d.column
         ) for d in symbols.diagnostics)
-        graph_by_path[path] = analyze_python_call_graph(source, path=path)
+        graph = analyze_python_call_graph(source, path=path)
+        graph_by_path[path] = graph
+        # Preserve diagnostics emitted by downstream relationship analysis too.
+        for diagnostic in graph.diagnostics:
+            if diagnostic not in diagnostics:
+                diagnostics.append(diagnostic)
 
     def unique_module(name: str | None):
         if not name:
