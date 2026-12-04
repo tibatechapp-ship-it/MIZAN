@@ -102,3 +102,73 @@ then-current 20-plugin-rule inventory. Its historical measurements remain
 valuable, but its count is not the current inventory. The current benchmark
 denominator is defined by `GOLDEN_BENCHMARK_RULE_IDS` in the canonical
 registry and checked against the measured JSON in `docs/MEASUREMENT.md`.
+
+
+## Additional subsystem inventory (separate signal classes)
+
+The first source-code catalog remains **34 rules**. The following identities are now
+registered centrally as subsystem signals; they are deliberately not added to the
+34-rule source-analyzer count.
+
+### CI scanner — 7 finding identifiers
+
+| ID | Kind | Evidence tests |
+|---|---|---|
+| `ci-file-read-error` | Scanner finding | `tests/test_ci_scanner.py` |
+| `invalid-yaml` | Scanner finding | `tests/test_ci_scanner.py` |
+| `excessive-permissions` | Scanner finding | `tests/test_ci_scanner.py` |
+| `pull-request-target` | Scanner finding | `tests/test_ci_scanner.py` |
+| `persisted-git-credentials` | Scanner finding | `tests/test_ci_scanner.py` |
+| `continue-on-error` | Scanner finding | `tests/test_ci_scanner.py` |
+| `unpinned-action` | Scanner finding | `tests/test_ci_scanner.py` |
+
+### Repository health — 10 posture checks
+
+These are measured states, not vulnerability findings. Their pass/fail rows are
+decision-neutral and carry evidence/limitations.
+
+| ID | Kind | Evidence tests |
+|---|---|---|
+| `token-permissions` | Posture check | `tests/test_repo_health.py` |
+| `write-all-permissions` | Posture check | `tests/test_repo_health.py` |
+| `actions-pinned` | Posture check | `tests/test_repo_health.py` |
+| `dangerous-checkout` | Posture check | `tests/test_repo_health.py` |
+| `ci-tests-present` | Posture check | `tests/test_repo_health.py` |
+| `sast-present` | Posture check | `tests/test_repo_health.py` |
+| `security-policy` | Posture check | `tests/test_repo_health.py` |
+| `dependabot-config` | Posture check | `tests/test_repo_health.py` |
+| `codeowners` | Posture check | `tests/test_repo_health.py` |
+| `license` | Posture check | `tests/test_repo_health.py` |
+
+### Dependency inventory — 5 scanner finding identifiers
+
+| ID | Kind | Evidence tests |
+|---|---|---|
+| `manifest-lockfile-missing` | Inventory finding | `tests/test_dependency_scanner.py`; `tests/test_dependency_intelligence.py` where applicable |
+| `manifest-lockfile-ambiguous` | Inventory finding | `tests/test_dependency_scanner.py`; `tests/test_dependency_intelligence.py` where applicable |
+| `manifest-lockfile-conflict` | Inventory finding | `tests/test_dependency_scanner.py`; `tests/test_dependency_intelligence.py` where applicable |
+| `manifest-too-large` | Inventory finding | `tests/test_dependency_scanner.py`; `tests/test_dependency_intelligence.py` where applicable |
+| `invalid-dependency-manifest` | Inventory finding | `tests/test_dependency_scanner.py`; `tests/test_dependency_intelligence.py` where applicable |
+
+OSV findings use the upstream identifier namespace `osv-{OSV_ID}`; the OSV ID
+is external advisory identity, not a new MIZAN detector rule. The vulnerability
+module enriches these findings with advisory schema `dependency-advisory.v1`
+and KEV evidence/status. It does not emit an independent detector-rule family.
+
+### SBOM contract — inventory output, not a finding family
+
+`sbom.py` consumes the dependency inventory and emits CycloneDX 1.5 under
+`mizan-sbom.v1`. It does not emit vulnerability findings or advisory claims.
+Its validation, deterministic output, provenance, unresolved-component, and
+read-only contracts are tested in `tests/test_sbom.py`.
+
+### Counts and interpretation
+
+- 34 source-analyzer security rule identities.
+- 7 CI scanner finding identifiers.
+- 10 repository posture checks.
+- 5 dependency-inventory finding identifiers, plus dynamic upstream OSV advisory IDs.
+- 1 SBOM output contract; not counted as a detection rule.
+
+These are counts of registered identities/contracts, not a coverage percentage,
+not a count of unique vulnerability classes, and not a measured accuracy claim.
