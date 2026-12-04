@@ -60,7 +60,11 @@ class ScannerFailureSemanticsTests(unittest.TestCase):
                     side_effect=lambda path: Path(temp, path).exists(),
                 ):
                     with patch(
-                        "mizan.semgrep_scanner.os.remove",
+                        "mizan.semgrep_scanner.os.path.isfile",
+                        side_effect=lambda path: Path(temp, path).is_file(),
+                    ):
+                        with patch(
+                            "mizan.semgrep_scanner.os.remove",
                         side_effect=lambda path: Path(temp, path).unlink(),
                     ):
                         with patch(
