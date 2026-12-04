@@ -27,7 +27,7 @@ class SemgrepScanner:
                 os.remove(report_path)
             result = subprocess.run(
                 ["bandit", "-r", self.target_dir, "-f", "sarif", "-o", report_path,
-                 "-q", "-x", ".venv,venv,node_modules,tests,run_mizan.py"],
+                 "-q", "-x", ".venv,venv,node_modules,run_mizan.py,tests/fixtures/**,tests/rules/fixtures/**"],
                 capture_output=True, text=True
             )
             if result.returncode not in (0, 1):
