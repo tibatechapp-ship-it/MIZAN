@@ -167,7 +167,25 @@ def analyze_python_repository(sources: Mapping[str, str]) -> RepositoryAnalysisR
         diagnostics.extend(ParseDiagnostic(
             d.code, f"{path}: {d.message}", d.line, d.column
         ) for d in symbols.diagnostics)
-        graph_by_path[path] = analyze_python_call_graph(source, path=path)
+        graph = analyze_python_call_graph(source, path=path)
+        graph_by_path[path] = graph
+        # Preserve diagnostics emitted by downstream relationship analysis too.
+        for diagnostic in graph.diagnostics:
+            already_present = any(
+                existing.code == diagnostic.code
+                and existing.line == diagnostic.line
+                and existing.column == diagnostic.column
+                and (
+                    existing.message == diagnostic.message
+                    or existing.message.endswith(": " + diagnostic.message)
+                )
+                for existing in diagnostics
+            )
+            if not already_present:
+                diagnostics.append(ParseDiagnostic(
+                    diagnostic.code, f"{path}: {diagnostic.message}",
+                    diagnostic.line, diagnostic.column,
+                ))
 
     def unique_module(name: str | None):
         if not name:

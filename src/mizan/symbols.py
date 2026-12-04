@@ -186,10 +186,36 @@ class _SymbolCollector(ast.NodeVisitor):
         self._visit_control_body(node.orelse)
         self._visit_control_body(node.finalbody)
 
+    # TryStar uses the same conservative branch-join treatment as Try.
+    # Its handler target cleanup remains handled by visit_ExceptHandler.
+    visit_TryStar = visit_Try
+
     def visit_Match(self, node: ast.Match) -> None:
         self.visit(node.subject)
         for case in node.cases:
+            # A capture is definitely bound while evaluating its own guard/body.
+            self.visit(case.pattern)
+            if case.guard is not None:
+                self._visit_control_body((case.guard,))
             self._visit_control_body(case.body)
+            # After the case join, a capture is conditional: the pattern may
+            # not have matched. Record a source-positioned uncertainty event.
+            if case.body:
+                last_span = _span(case.body[-1])
+                if last_span is not None:
+                    end_span = SourceSpan(
+                        last_span.end_line, last_span.end_column,
+                        last_span.end_line, last_span.end_column,
+                    )
+                    for pattern_node in ast.walk(case.pattern):
+                        if isinstance(pattern_node, (ast.MatchAs, ast.MatchStar)):
+                            name = getattr(pattern_node, "name", None)
+                            if name:
+                                symbol = self.scopes[self.scope_id]["symbols"].get(name)
+                                if symbol is not None:
+                                    symbol.setdefault("declaration_events", []).append(
+                                        (end_span, "variable", True)
+                                    )
 
     def _enter_scope(self, scope_id: str, body) -> None:
         self.scope_stack.append(scope_id)
@@ -198,13 +224,7 @@ class _SymbolCollector(ast.NodeVisitor):
         self.scope_stack.pop()
 
     def _visit_outer_function_expressions(self, node) -> None:
-        for decorator in node.decorator_list:
-            self.visit(decorator)
-        for default in node.args.defaults:
-            self.visit(default)
-        for default in node.args.kw_defaults:
-            if default is not None:
-                self.visit(default)
+        """Visit function annotations in the active lexical annotation scope."""
         for arg in (
             list(node.args.posonlyargs)
             + list(node.args.args)
@@ -218,8 +238,31 @@ class _SymbolCollector(ast.NodeVisitor):
             self.visit(node.args.kwarg.annotation)
         if node.returns is not None:
             self.visit(node.returns)
-        for type_param in getattr(node, "type_params", ()):
-            self.visit(type_param)
+
+    def _enter_type_parameter_scope(self, node: ast.AST, type_params) -> str | None:
+        """Create the lexical annotation scope required by PEP 695."""
+        if not type_params:
+            return None
+        scope_id = self._new_scope("type_parameters", "<type-parameters>", node)
+        self.scope_stack.append(scope_id)
+        # Bind every parameter before visiting bounds/defaults so forward
+        # references among parameters do not become accidental builtins.
+        for parameter in type_params:
+            name = getattr(parameter, "name", None)
+            if isinstance(name, str):
+                self._add_symbol(name, "type_parameter", parameter)
+        for parameter in type_params:
+            for field in ("bound", "default_value"):
+                expression = getattr(parameter, field, None)
+                if expression is not None:
+                    self.visit(expression)
+        return scope_id
+
+    def _leave_type_parameter_scope(self, scope_id: str | None) -> None:
+        if scope_id is not None:
+            if self.scope_id != scope_id:
+                raise RuntimeError("type-parameter scope stack is unbalanced")
+            self.scope_stack.pop()
 
     def _bind_parameters(self, args: ast.arguments) -> None:
         params = (
@@ -246,8 +289,21 @@ class _SymbolCollector(ast.NodeVisitor):
 
     def visit_FunctionDef(self, node: ast.FunctionDef) -> None:
         self._add_symbol(node.name, "function", node)
+        # Decorators and defaults execute in the enclosing scope.
+        for decorator in node.decorator_list:
+            self.visit(decorator)
+        for default in node.args.defaults:
+            self.visit(default)
+        for default in node.args.kw_defaults:
+            if default is not None:
+                self.visit(default)
+        type_scope_id = self._enter_type_parameter_scope(
+            node, getattr(node, "type_params", ())
+        )
+        # Annotations execute in the PEP 695 annotation scope when generic.
         self._visit_outer_function_expressions(node)
         scope_id = self._new_scope("function", node.name, node)
+        self._leave_type_parameter_scope(type_scope_id)
         self.scope_stack.append(scope_id)
         outer_control_depth = self.control_depth
         self.control_depth = 0
@@ -264,13 +320,17 @@ class _SymbolCollector(ast.NodeVisitor):
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self._add_symbol(node.name, "class", node)
-        for expression in node.decorator_list + node.bases:
+        for expression in node.decorator_list:
+            self.visit(expression)
+        type_scope_id = self._enter_type_parameter_scope(
+            node, getattr(node, "type_params", ())
+        )
+        for expression in node.bases:
             self.visit(expression)
         for keyword in node.keywords:
             self.visit(keyword.value)
-        for type_param in getattr(node, "type_params", ()):
-            self.visit(type_param)
         scope_id = self._new_scope("class", node.name, node)
+        self._leave_type_parameter_scope(type_scope_id)
         outer_control_depth = self.control_depth
         self.control_depth = 0
         try:

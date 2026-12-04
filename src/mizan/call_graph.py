@@ -101,9 +101,25 @@ class _RelationshipCollector(ast.NodeVisitor):
         scope = self.scope_by_key.get((kind, name, _span_key(_span(node))))
         if scope is None or scope.parent_id is None:
             return None
+        parent_id = scope.parent_id
+        # Generic function/class scopes are nested under a PEP 695 type
+        # parameter scope, while the declared callable symbol remains outside.
+        while (
+            parent_id is not None
+            and any(
+                item.scope_id == parent_id and item.kind == "type_parameters"
+                for item in self.symbols.scopes
+            )
+        ):
+            parent_scope = next(
+                item for item in self.symbols.scopes if item.scope_id == parent_id
+            )
+            parent_id = parent_scope.parent_id
+        if parent_id is None:
+            return None
         for symbol in self.symbols.symbols:
             if (
-                symbol.scope_id == scope.parent_id
+                symbol.scope_id == parent_id
                 and symbol.name == name
                 and symbol.kind == kind
                 and any(
@@ -139,6 +155,9 @@ class _RelationshipCollector(ast.NodeVisitor):
             self.visit(node.args.kwarg.annotation)
         if node.returns is not None:
             self.visit(node.returns)
+        # PEP 695 bounds/defaults may contain calls and belong in the graph.
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
 
         caller = self._scope_symbol("function", node.name, node)
         self.caller_stack.append(caller)
@@ -194,6 +213,8 @@ class _RelationshipCollector(ast.NodeVisitor):
 
         for expression in node.decorator_list + node.bases:
             self.visit(expression)
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
         for keyword in node.keywords:
             self.visit(keyword.value)
         for statement in node.body:
