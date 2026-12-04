@@ -381,3 +381,57 @@ class ApplyFixesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BackupPathSafetyTests(unittest.TestCase):
+    def _plan(self, manifest):
+        return FixPlan(
+            manifest=manifest, package="requests", ecosystem="PyPI",
+            current_version="2.0.0", target_version="2.32.5",
+            vuln_ids=["X"],
+        )
+
+    def test_backup_directory_symlinks_are_rejected(self):
+        for link_name in (".mizan", ".mizan/backup"):
+            with self.subTest(link=link_name), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "repo"
+                outside = Path(temp) / "outside"
+                root.mkdir()
+                outside.mkdir()
+                manifest = root / "requirements.txt"
+                original = "requests==2.0.0\\n"
+                manifest.write_text(original, encoding="utf-8")
+                link = root / link_name
+                link.parent.mkdir(parents=True, exist_ok=True)
+                link.symlink_to(outside, target_is_directory=True)
+
+                result = apply_fixes(
+                    root, [self._plan("requirements.txt")], validate=False
+                )
+
+                self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+                self.assertEqual(list(outside.iterdir()), [])
+                self.assertTrue(any(
+                    item.get("reason") == "backup_directory_unsafe_or_unavailable"
+                    for item in result.skipped
+                ))
+
+    def test_symlinked_manifest_path_is_not_modified(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            target = root / "real"
+            target.mkdir(parents=True)
+            (root / "alias").symlink_to(target, target_is_directory=True)
+            manifest = target / "requirements.txt"
+            original = "requests==2.0.0\\n"
+            manifest.write_text(original, encoding="utf-8")
+
+            result = apply_fixes(
+                root, [self._plan("alias/requirements.txt")], validate=False
+            )
+
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+            self.assertTrue(any(
+                item.get("reason") == "symlinked_manifest_path"
+                for item in result.skipped
+            ))
