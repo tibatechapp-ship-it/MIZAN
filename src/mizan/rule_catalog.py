@@ -141,12 +141,12 @@ class SubsystemSignalDefinition:
 
 
 CI_FINDING_RULES = (
-    SubsystemSignalDefinition("ci-file-read-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("ci-file-read-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py", "tests/test_catalog_signal_contracts.py")),
     SubsystemSignalDefinition("invalid-yaml", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
     SubsystemSignalDefinition("excessive-permissions", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
     SubsystemSignalDefinition("pull-request-target", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
-    SubsystemSignalDefinition("persisted-git-credentials", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
-    SubsystemSignalDefinition("continue-on-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
+    SubsystemSignalDefinition("persisted-git-credentials", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py", "tests/test_catalog_signal_contracts.py")),
+    SubsystemSignalDefinition("continue-on-error", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py", "tests/test_catalog_signal_contracts.py")),
     SubsystemSignalDefinition("unpinned-action", "scanner-finding", "ci", "src/mizan/ci_scanner.py", ("tests/test_ci_scanner.py",)),
 )
 
@@ -164,11 +164,11 @@ REPO_HEALTH_CHECKS = (
 )
 
 DEPENDENCY_FINDING_RULES = (
-    SubsystemSignalDefinition("manifest-lockfile-missing", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
-    SubsystemSignalDefinition("manifest-lockfile-ambiguous", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
-    SubsystemSignalDefinition("manifest-lockfile-conflict", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py")),
-    SubsystemSignalDefinition("manifest-too-large", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py",)),
-    SubsystemSignalDefinition("invalid-dependency-manifest", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py",)),
+    SubsystemSignalDefinition("manifest-lockfile-missing", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py", "tests/test_catalog_signal_contracts.py")),
+    SubsystemSignalDefinition("manifest-lockfile-ambiguous", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py", "tests/test_catalog_signal_contracts.py")),
+    SubsystemSignalDefinition("manifest-lockfile-conflict", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py", "tests/test_catalog_signal_contracts.py")),
+    SubsystemSignalDefinition("manifest-too-large", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py", "tests/test_catalog_signal_contracts.py")),
+    SubsystemSignalDefinition("invalid-dependency-manifest", "inventory-finding", "dependency", "src/mizan/dependency_scanner.py", ("tests/test_dependency_scanner.py", "tests/test_dependency_intelligence.py", "tests/test_catalog_signal_contracts.py")),
 )
 
 CI_FINDING_RULE_IDS = tuple(item.signal_id for item in CI_FINDING_RULES)
