@@ -80,20 +80,11 @@ and test/measurement provenance. It does **not** duplicate or guess:
 
 Those fields can be added only with traceable source evidence and tests.
 
-## Scope not yet unified
+## Separate subsystem inventories
 
-The following components are real security-related MIZAN subsystems but are not
-part of the 34 source-analyzer identities above:
-
-- `ci_scanner.py`: CI configuration findings;
-- `repo_health.py`: repository posture/control checks;
-- `dependency_scanner.py` and `vulnerabilities.py`: dependency inventory,
-  advisory resolution, and vulnerability intelligence;
-- `sbom.py`: component inventory and SBOM generation.
-
-They need a subsequent inventory of their actual emitted identifiers and
-semantics before being folded into a wider platform-wide catalog. Do not add
-their counts to 34 until that audit is complete.
+The following components are inventoried separately from the 34 source-analyzer
+identities. Their actual IDs and semantics are listed in the additional subsystem
+inventory below. Do not add their counts to the source-analyzer total.
 
 ## Historical report handling
 
