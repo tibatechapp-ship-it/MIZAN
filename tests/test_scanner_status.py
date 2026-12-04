@@ -43,6 +43,18 @@ class ScannerFailureSemanticsTests(unittest.TestCase):
         self.assertFalse(success)
         self.assertEqual(results, [])
 
+    def test_scanner_failure_is_retained_when_other_scanner_has_findings(self):
+        scanner = SemgrepScanner()
+        with patch.object(scanner, "_run_bandit", return_value=(False, [])):
+            with patch.object(
+                scanner, "_run_semgrep_tool",
+                return_value=(False, [{"ruleId": "test-rule"}]),
+            ):
+                success, results = scanner.run_semgrep()
+        self.assertFalse(success)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(scanner.failures, ["Bandit"])
+
     def test_malformed_semgrep_sarif_is_incomplete(self):
         with tempfile.TemporaryDirectory() as temp:
             real_open = open
