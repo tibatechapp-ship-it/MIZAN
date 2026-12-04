@@ -139,6 +139,9 @@ class _RelationshipCollector(ast.NodeVisitor):
             self.visit(node.args.kwarg.annotation)
         if node.returns is not None:
             self.visit(node.returns)
+        # PEP 695 bounds/defaults may contain calls and belong in the graph.
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
 
         caller = self._scope_symbol("function", node.name, node)
         self.caller_stack.append(caller)
@@ -194,6 +197,8 @@ class _RelationshipCollector(ast.NodeVisitor):
 
         for expression in node.decorator_list + node.bases:
             self.visit(expression)
+        for type_param in getattr(node, "type_params", ()):
+            self.visit(type_param)
         for keyword in node.keywords:
             self.visit(keyword.value)
         for statement in node.body:
