@@ -468,6 +468,22 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
                 )
             continue
 
+        editable = re.match(r"^(?:-e|--editable)(?:\s+|=)(.+)$", line)
+        if editable:
+            editable_target = editable.group(1).strip()
+            egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9_.-]*)", editable_target)
+            editable_name = (
+                egg.group(1) if egg
+                else f"<editable-local:{Path(editable_target).name or 'project'}>"
+            )
+            yield {
+                "name": editable_name,
+                "version": None,
+                "ecosystem": "PyPI",
+                "version_source": "manifest-editable-unresolved",
+                "manifest_path": str(path),
+            }
+            continue
         if line.startswith("-"):
             continue
         requirement = line.split(";", 1)[0].strip()
