@@ -635,7 +635,14 @@ def _read_pyproject_dependencies(path):
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
+        return
+    except (OSError, UnicodeError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-read-error")
+        return
+    except ValueError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
 
     import re as _re
