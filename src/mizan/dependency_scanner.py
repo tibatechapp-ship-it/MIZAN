@@ -12,6 +12,7 @@ except ModuleNotFoundError:
 from pathlib import Path
 
 from mizan._version import __version__
+from mizan.rule_catalog import DEPENDENCY_FINDING_RULE_IDS, OSV_FINDING_ID_PREFIX
 from mizan.reachability import annotate_reachability
 from mizan.vulnerabilities import (
     build_advisory,
@@ -136,7 +137,7 @@ def _reconcile_pyproject_with_uv_lock(dependencies, findings):
             record["lockfile_resolution"] = "not-found"
             findings.append({
                 "file": "pyproject.toml",
-                "rule": "manifest-lockfile-missing",
+                "rule": DEPENDENCY_FINDING_RULE_IDS[0],
                 "severity": "warning",
                 "message": f"{record.get('name', '?')} has no registry release in uv.lock.",
             })
@@ -145,7 +146,7 @@ def _reconcile_pyproject_with_uv_lock(dependencies, findings):
             record["lockfile_resolution"] = "ambiguous"
             findings.append({
                 "file": "pyproject.toml",
-                "rule": "manifest-lockfile-ambiguous",
+                "rule": DEPENDENCY_FINDING_RULE_IDS[1],
                 "severity": "warning",
                 "message": (
                     f"{record.get('name', '?')} has multiple uv.lock releases; "
@@ -165,7 +166,7 @@ def _reconcile_pyproject_with_uv_lock(dependencies, findings):
             record["lockfile_resolution"] = "constraint-conflict"
             findings.append({
                 "file": "pyproject.toml",
-                "rule": "manifest-lockfile-conflict",
+                "rule": DEPENDENCY_FINDING_RULE_IDS[2],
                 "severity": "warning",
                 "message": (
                     f"{record.get('name', '?')} constraint "
@@ -931,7 +932,7 @@ def collect_dependency_inventory(directory="."):
         if path.stat().st_size > MAX_MANIFEST_SIZE:
             findings.append({
                 "file": str(path.relative_to(root)),
-                "rule": "manifest-too-large",
+                "rule": DEPENDENCY_FINDING_RULE_IDS[3],
                 "severity": "warning",
                 "message": "Manifest exceeds the scanning size limit.",
             })
@@ -945,7 +946,7 @@ def collect_dependency_inventory(directory="."):
             except (ValueError, OSError) as exc:
                 findings.append({
                     "file": str(path.relative_to(root)),
-                    "rule": "invalid-dependency-manifest",
+                    "rule": DEPENDENCY_FINDING_RULE_IDS[4],
                     "severity": "warning",
                     "message": str(exc)[:200],
                 })
@@ -960,7 +961,7 @@ def collect_dependency_inventory(directory="."):
         except (ValueError, OSError, json.JSONDecodeError) as exc:
             findings.append({
                 "file": str(path.relative_to(root)),
-                "rule": "invalid-dependency-manifest",
+                "rule": DEPENDENCY_FINDING_RULE_IDS[4],
                 "severity": "warning",
                 "message": str(exc)[:200],
             })
@@ -1072,7 +1073,7 @@ def scan_dependencies(directory="."):
             severity = severity_of(vuln)
             finding = {
                 "file": dep.get("source") or dep.get("name", ""),
-                "rule": f"osv-{vuln.get('id', 'unknown')}",
+                "rule": f"{OSV_FINDING_ID_PREFIX}{vuln.get('id', 'unknown')}",
                 "severity": severity,
                 "message": f"{dep.get('name', '?')}@{dep.get('version', '?')}: "
                            f"{vuln.get('summary') or vuln.get('id', '')}",

@@ -21,6 +21,7 @@ import time
 from urllib.parse import urlsplit
 
 from mizan._version import __version__
+from mizan.rule_catalog import DEPENDENCY_ADVISORY_SCHEMA_ID
 from mizan.detector import (
     iter_locked_packages,
     _read_pyproject_dependencies,
@@ -481,7 +482,7 @@ KEV_CACHE_FILE = "kev-cache.json"
 KEV_CACHE_VERSION = 1
 KEV_MAX_BYTES = 32 * 1024 * 1024
 
-ADVISORY_SCHEMA = "dependency-advisory.v1"
+ADVISORY_SCHEMA = DEPENDENCY_ADVISORY_SCHEMA_ID
 
 # Sentinel for build_advisory: distinguishes "argument omitted → lazy
 # per-finding fetch" from "kev_catalog=None → the caller consulted the
