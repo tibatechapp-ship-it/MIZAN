@@ -34,7 +34,7 @@ jobs:
         working-directory: experiments/a1-parser-spike
         run: |
           npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false \
-            typescript@7.0.2 acorn@8.19.0
+            @typescript/typescript6@6.0.2 acorn@8.19.0
 
       - name: Evaluate parser fixtures
         working-directory: experiments/a1-parser-spike
