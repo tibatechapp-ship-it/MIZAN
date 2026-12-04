@@ -253,6 +253,8 @@ class ScanCompletenessTests(unittest.TestCase):
                 "traversal_errors": [], "dependencies_checked": 0,
                 "dependencies_declared": 0, "unresolved_dependencies": [],
                 "findings": [], "osv_errors": [], "osv_unchecked": [],
+                "scan_state": "incomplete", "complete": False,
+                "incomplete_sources": ["file-limit-truncated"],
             }
             with patch("mizan.scan.scan_repository", return_value=result):
                 self.assertEqual(scan_main([temp, "--format", "json"]), 2)
@@ -265,6 +267,8 @@ class ScanCompletenessTests(unittest.TestCase):
                 "dependencies_checked": 0, "dependencies_declared": 0,
                 "unresolved_dependencies": [], "findings": [],
                 "osv_errors": [], "osv_unchecked": [],
+                "scan_state": "incomplete", "complete": False,
+                "incomplete_sources": ["filesystem-traversal-errors"],
             }
             with patch("mizan.scan.scan_repository", return_value=result):
                 self.assertEqual(scan_main([temp, "--format", "json"]), 2)
