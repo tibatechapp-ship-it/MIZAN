@@ -367,7 +367,12 @@ def apply_fixes(root, plans, validate=True):
         try:
             backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
-        except OSError:
+        except OSError as exc:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "backup_failed",
+                "error": str(exc),
+            })
             continue
         any_changed = False
         for plan in mplans:
@@ -376,6 +381,11 @@ def apply_fixes(root, plans, validate=True):
                 any_changed = True
         if any_changed:
             applied_manifests.append((manifest_path, backup_path))
+        else:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "no_supported_edit",
+            })
 
     if not applied_manifests:
         return result
