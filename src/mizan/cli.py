@@ -174,11 +174,18 @@ def _collect_incomplete_sources(result):
     # to certify them as checked.
     if deps.get("go_sum_candidates"):
         incomplete.append("go-sum-candidates")
+    # Manifest parse/read/size limits and skipped symlinks are explicit
+    # dependency-scan coverage failures, not ordinary findings.
+    incomplete.extend(
+        str(source) for source in (deps.get("incomplete_sources") or [])
+    )
+    if deps.get("scan_state") == "incomplete" and not deps.get("incomplete_sources"):
+        incomplete.append("dependency-scan-incomplete")
     # v0.11.0: broken .mizan/rules.json = unenforced policies — a
     # partial scan of the repo's own rules must fail loud.
     if analysis.get("custom_rules_errors"):
         incomplete.append("custom-rules")
-    return incomplete
+    return list(dict.fromkeys(incomplete))
 
 
 def main(argv=None):
@@ -1064,6 +1071,7 @@ def main(argv=None):
                 result, indent=2, ensure_ascii=False
             )
             save_or_print(rendered, args.output)
+            return 2 if result.get("scan_state") == "incomplete" else 0
 
         elif args.command == "sbom":
             from .sbom import run_cli
