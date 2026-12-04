@@ -422,113 +422,151 @@ def _read_package_lock(path):
 
 
 def _read_poetry_lock(path):
-    """Yield {name, version, ecosystem, version_source} from poetry.lock (TOML)."""
+    """Yield exact Poetry lock pins; preserve parser failures as unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
+            yield _unresolved_manifest(path, "PyPI", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
+        if isinstance(name, str) and isinstance(version, str) and version:
             yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "PyPI",
+                "name": name, "version": version, "ecosystem": "PyPI",
                 "version_source": "lockfile",
             }
+        else:
+            yield _unresolved_manifest(
+                path, "PyPI", "lockfile-version-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def _read_pipfile_lock(path):
-    """Yield {name, version, ecosystem, version_source} from Pipfile.lock."""
+    """Yield exact Pipfile.lock pins; preserve parser failures as unresolved."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
     if not isinstance(data, dict):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
         return
     for section in ("default", "develop"):
-        for name, entry in (data.get(section) or {}).items():
-            if isinstance(entry, dict):
-                version = entry.get("version")
-                if version:
-                    yield {
-                        "name": name,
-                        "version": version.lstrip("="),
-                        "ecosystem": "PyPI",
-                        "version_source": "lockfile",
-                    }
+        entries = data.get(section, {})
+        if entries is None:
+            continue
+        if not isinstance(entries, dict):
+            yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+            continue
+        for name, entry in entries.items():
+            version = entry.get("version") if isinstance(entry, dict) else None
+            if isinstance(name, str) and isinstance(version, str) and version.lstrip("="):
+                yield {
+                    "name": name, "version": version.lstrip("="),
+                    "ecosystem": "PyPI", "version_source": "lockfile",
+                }
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "lockfile-version-unresolved",
+                    name=name if isinstance(name, str) else None,
+                )
 
 
 def _read_cargo_lock(path):
-    """Yield {name, version, ecosystem, version_source} from Cargo.lock."""
+    """Yield exact Cargo.lock pins; preserve parser failures as unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "crates.io", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "crates.io", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "crates.io", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
+            yield _unresolved_manifest(path, "crates.io", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
+        if isinstance(name, str) and isinstance(version, str) and version:
             yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "crates.io",
+                "name": name, "version": version, "ecosystem": "crates.io",
                 "version_source": "lockfile",
             }
+        else:
+            yield _unresolved_manifest(
+                path, "crates.io", "lockfile-version-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def _read_uv_lock(path):
-    """Yield {name, version, ecosystem, version_source} from uv.lock (TOML).
-
-    Registry-sourced entries are exact locked versions — the strongest
-    provenance. Non-registry sources (the workspace root, local members,
-    git/path dependencies) are never queried as PyPI packages here; the
-    dependency-scanner path keeps them visible with the documented
-    unresolved contract, so this reader deliberately yields registry
-    truth only.
-    """
+    """Yield registry pins and keep non-registry uv sources unresolved."""
     try:
         try:
             import tomllib
         except ImportError:
             import tomli as tomllib
         data = tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except ImportError:
+        yield _unresolved_manifest(path, "PyPI", "manifest-parser-unavailable")
         return
-    if not isinstance(data, dict):
+    except (OSError, UnicodeError, ValueError):
+        yield _unresolved_manifest(path, "PyPI", "manifest-parse-error")
         return
-    for pkg in data.get("package", []):
+    packages = data.get("package") if isinstance(data, dict) else None
+    if not isinstance(packages, list):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+        return
+    for pkg in packages:
         if not isinstance(pkg, dict):
-            continue
-        source = pkg.get("source") or {}
-        if not isinstance(source, dict) or "registry" not in source:
+            yield _unresolved_manifest(path, "PyPI", "lockfile-entry-unresolved")
             continue
         name = pkg.get("name")
         version = pkg.get("version")
-        if name and version:
-            yield {
-                "name": name,
-                "version": version,
-                "ecosystem": "PyPI",
-                "version_source": "lockfile",
-            }
+        source = pkg.get("source") or {}
+        if isinstance(source, dict) and "registry" in source:
+            if isinstance(name, str) and isinstance(version, str) and version:
+                yield {
+                    "name": name, "version": version, "ecosystem": "PyPI",
+                    "version_source": "lockfile",
+                }
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "lockfile-version-unresolved",
+                    name=name if isinstance(name, str) else None,
+                )
+        else:
+            # Local, workspace, path and git packages are not PyPI pins.
+            # Keep them visible as unresolved instead of silently dropping.
+            yield _unresolved_manifest(
+                path, "PyPI", "lockfile-source-unresolved",
+                name=name if isinstance(name, str) else None,
+            )
 
 
 def iter_locked_packages(files):
