@@ -23,8 +23,10 @@ class SemgrepScanner:
     def _run_bandit(self):
         report_path = os.path.abspath("bandit.sarif")
         target_root = os.path.abspath(self.target_dir)
+        # Run from the target root so Bandit emits repository-relative
+        # SARIF URIs. Prefix exclusions with ./ to match its discovered paths.
         excluded_paths = [
-            os.path.join(target_root, name)
+            "./" + name
             for name in (
                 ".venv", "venv", "node_modules", "run_mizan.py",
                 "tests/fixtures", "tests/rules/fixtures",
@@ -34,9 +36,9 @@ class SemgrepScanner:
             if os.path.exists(report_path):
                 os.remove(report_path)
             result = subprocess.run(
-                ["bandit", "-r", target_root, "-f", "sarif", "-o", report_path,
+                ["bandit", "-r", ".", "-f", "sarif", "-o", report_path,
                  "-q", "-x", ",".join(excluded_paths)],
-                capture_output=True, text=True
+                cwd=target_root, capture_output=True, text=True
             )
             if result.returncode not in (0, 1):
                 # Preserve the actionable tool diagnostic without dumping
