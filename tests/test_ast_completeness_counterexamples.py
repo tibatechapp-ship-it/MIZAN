@@ -54,7 +54,7 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
         self.assertGreaterEqual(len(item_symbols), 1)
         self.assertTrue(
             any(span.start_line == 4 for span in item_symbols[0].declarations),
-            "capture definition must be represented separately from the earlier assignment",
+            "capture must be recorded as an additional definition event on the local binding",
         )
         refs = [ref for ref in result.references if ref.name == "item"]
         self.assertTrue(refs)
@@ -74,6 +74,22 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
             "complete",
             "supported mapping captures and guards must be included in analysis",
         )
+
+    def test_capture_binding_is_uncertain_after_match_join(self):
+        result = analyze_python_symbols(
+            "def route(subject):\\n"
+            "    match subject:\\n"
+            "        case item:\\n"
+            "            consume(item)\\n"
+            "    return item\\n"
+        )
+        after = [
+            ref for ref in result.references
+            if ref.name == "item" and ref.span.start_line == 5
+        ]
+        self.assertEqual(len(after), 1)
+        self.assertEqual(after[0].resolution, "ambiguous-rebound")
+        self.assertIsNone(after[0].symbol_id)
 
     def test_or_pattern_does_not_invent_capture_symbols(self):
         result = analyze_python_symbols(
