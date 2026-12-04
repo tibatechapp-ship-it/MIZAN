@@ -85,7 +85,8 @@ legacy = ["requests==2.0.0"]
                 "python = '^3.12'\n"
                 "requests = '2.0.0'\n"
                 "flask = '^2.3.0'\n"
-                "django = '~4.2.0'\n",
+                "django = '~4.2.0'\n"
+                "localpkg = { path = '../localpkg' }\n",
                 encoding="utf-8",
             )
             from mizan.detector import _read_pyproject_dependencies
@@ -93,6 +94,7 @@ legacy = ["requests==2.0.0"]
             self.assertIn(("requests", "2.0.0"), deps)
             self.assertIn(("flask", None), deps)
             self.assertIn(("django", None), deps)
+            self.assertIn(("localpkg", None), deps)
             self.assertNotIn("python", {d["name"] for d in _read_pyproject_dependencies(path)})
 
 
@@ -123,13 +125,15 @@ class RequirementsTxtTests(unittest.TestCase):
                 "flask>=1.0.0\n"
                 "# comment\n"
                 "-r base.txt\n"
-                "django==3.2.0  # pinned\n",
+                "django==3.2.0  # pinned\n"
+                "-e git+https://example.org/project.git#egg=editable_pkg\n",
                 encoding="utf-8",
             )
             deps = {(d["name"], d["version"]) for d in parse_requirements_txt(path, root=temp)}
             self.assertEqual(deps, {
                 ("requests", "2.0.0"), ("flask", None),
                 ("django", "3.2.0"), ("urllib3", "1.0.0"),
+                ("editable_pkg", None),
             })
 
 
