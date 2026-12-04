@@ -181,7 +181,7 @@ class ValidationBenchmark(unittest.TestCase):
             _write(root, "requirements.txt", "requests==2.0.0\n")
             plans = [_fix_plan()]
             with patch("mizan.fix.run_tests", return_value=(True, "OK")):
-                result = apply_fixes(root, plans, validate=True)
+                result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertTrue(result.tests_passed)
             self.assertFalse(result.rolled_back)
             self.assertEqual(len(result.applied), 1)
@@ -194,7 +194,7 @@ class ValidationBenchmark(unittest.TestCase):
             _write(root, "requirements.txt", "requests==2.0.0\n")
             plans = [_fix_plan()]
             with patch("mizan.fix.run_tests", return_value=(False, "FAIL")):
-                result = apply_fixes(root, plans, validate=True)
+                result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertFalse(result.tests_passed)
             self.assertTrue(result.rolled_back)
             self.assertEqual(result.applied, [])
@@ -207,7 +207,7 @@ class ValidationBenchmark(unittest.TestCase):
             _write(root, "requirements.txt", original)
             plans = [_fix_plan()]
             with patch("mizan.fix.run_tests", return_value=(False, "FAIL")):
-                apply_fixes(root, plans, validate=True)
+                apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertEqual(
                 (root / "requirements.txt").read_text(encoding="utf-8"),
                 original,
@@ -220,7 +220,7 @@ class ValidationBenchmark(unittest.TestCase):
             _write(root, "requirements.txt", "requests==2.0.0\n")
             plans = [_fix_plan()]
             with patch("mizan.fix.run_tests", return_value=(True, "OK")):
-                apply_fixes(root, plans, validate=True)
+                apply_fixes(root, plans, validate=True, trust_tests=True)
             backup_dir = root / ".mizan" / "backup"
             self.assertTrue(backup_dir.exists())
             backups = list(backup_dir.rglob("requirements.txt"))
@@ -301,7 +301,7 @@ class EndToEndBenchmark(unittest.TestCase):
             plans = plan_fixes(scan)
             self.assertEqual(plans[0].target_version, "2.33.0")
             with patch("mizan.fix.run_tests", return_value=(True, "OK")):
-                result = apply_fixes(root, plans, validate=True)
+                result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertEqual(len(result.applied), 1)
             content = (root / "requirements.txt").read_text(encoding="utf-8")
             self.assertIn("requests==2.33.0", content)
@@ -324,7 +324,7 @@ class EndToEndBenchmark(unittest.TestCase):
             plans = plan_fixes(scan)
             self.assertEqual(plans[0].target_version, "2.33.0")
             with patch("mizan.fix.run_tests", return_value=(True, "OK")):
-                result = apply_fixes(root, plans, validate=True)
+                result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertEqual(len(result.applied), 1)
             content = (root / "pyproject.toml").read_text(encoding="utf-8")
             self.assertIn('"requests==2.33.0"', content)
