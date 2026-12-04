@@ -12,7 +12,7 @@ except ModuleNotFoundError:
 from pathlib import Path
 
 from mizan._version import __version__
-from mizan.rule_catalog import DEPENDENCY_FINDING_RULE_IDS
+from mizan.rule_catalog import DEPENDENCY_FINDING_RULE_IDS, OSV_FINDING_ID_PREFIX
 from mizan.reachability import annotate_reachability
 from mizan.vulnerabilities import (
     build_advisory,
@@ -1073,7 +1073,7 @@ def scan_dependencies(directory="."):
             severity = severity_of(vuln)
             finding = {
                 "file": dep.get("source") or dep.get("name", ""),
-                "rule": f"osv-{vuln.get('id', 'unknown')}",
+                "rule": f"{OSV_FINDING_ID_PREFIX}{vuln.get('id', 'unknown')}",
                 "severity": severity,
                 "message": f"{dep.get('name', '?')}@{dep.get('version', '?')}: "
                            f"{vuln.get('summary') or vuln.get('id', '')}",
