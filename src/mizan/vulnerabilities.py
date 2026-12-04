@@ -21,6 +21,7 @@ import time
 from urllib.parse import urlsplit
 
 from mizan._version import __version__
+from mizan.rule_catalog import DEPENDENCY_ADVISORY_SCHEMA_ID
 from mizan.detector import (
     iter_locked_packages,
     _read_pyproject_dependencies,
