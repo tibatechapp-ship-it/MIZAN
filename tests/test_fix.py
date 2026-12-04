@@ -329,5 +329,34 @@ class ApplyFixesTests(unittest.TestCase):
             self.assertEqual(second.read_text(encoding="utf-8"), second_original)
             self.assertEqual(result.rollback_errors, [])
 
+    def test_partial_write_exception_restores_manifest_and_aborts_batch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            manifest = root / "requirements.txt"
+            original = "requests==2.0.0\\n"
+            manifest.write_text(original, encoding="utf-8")
+            plan = FixPlan(
+                manifest="requirements.txt", package="requests",
+                ecosystem="PyPI", current_version="2.0.0",
+                target_version="2.32.5", vuln_ids=["X"],
+            )
+
+            def partial_write_then_fail(root_arg, plan_arg):
+                (root_arg / plan_arg.manifest).write_text(
+                    "requests==9.9.9\\n", encoding="utf-8"
+                )
+                raise OSError("simulated disk write failure")
+
+            with patch("mizan.fix._apply_plan", side_effect=partial_write_then_fail):
+                result = apply_fixes(root, [plan], validate=True)
+
+            self.assertEqual(manifest.read_text(encoding="utf-8"), original)
+            self.assertEqual(result.applied, [])
+            self.assertEqual(result.rolled_back, ["requirements.txt"])
+            self.assertEqual(result.rollback_errors, [])
+            self.assertIsNone(result.tests_passed)
+            self.assertEqual(result.skipped[0]["reason"], "apply_failed")
+
+
 if __name__ == "__main__":
     unittest.main()
