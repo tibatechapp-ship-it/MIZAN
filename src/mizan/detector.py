@@ -560,9 +560,13 @@ def _read_uv_lock(path):
                     path, "PyPI", "lockfile-version-unresolved",
                     name=name if isinstance(name, str) else None,
                 )
+        elif isinstance(source, dict) and source.get("editable") == ".":
+            # The root workspace package is the project itself, not a
+            # dependency to query against PyPI.
+            continue
         else:
-            # Local, workspace, path and git packages are not PyPI pins.
-            # Keep them visible as unresolved instead of silently dropping.
+            # Local workspace members, path and git packages are not PyPI
+            # pins. Keep them visible as unresolved instead of dropping them.
             yield _unresolved_manifest(
                 path, "PyPI", "lockfile-source-unresolved",
                 name=name if isinstance(name, str) else None,
