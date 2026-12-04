@@ -11,6 +11,9 @@ from mizan.rule_catalog import (
     SECURITY_PLUGIN_RULE_IDS,
     SECURITY_RULE_IDS,
     UNAUTHORIZED_OBJECT_ACCESS_RULE_ID,
+    CI_FINDING_RULES,
+    REPO_HEALTH_CHECKS,
+    DEPENDENCY_FINDING_RULES,
 )
 
 
@@ -45,6 +48,26 @@ class RuleCatalogTests(unittest.TestCase):
                 UNAUTHORIZED_OBJECT_ACCESS_RULE_ID,
             },
         )
+
+
+    def test_subsystem_signal_ids_are_unique_and_provenanced(self):
+        groups = (CI_FINDING_RULES, REPO_HEALTH_CHECKS, DEPENDENCY_FINDING_RULES)
+        all_ids = [item.signal_id for group in groups for item in group]
+        self.assertEqual(len(all_ids), 22)
+        self.assertEqual(len(set(all_ids)), len(all_ids))
+        root = Path(__file__).resolve().parents[1]
+        for group in groups:
+            for item in group:
+                with self.subTest(signal=item.signal_id):
+                    self.assertTrue((root / item.implementation).is_file())
+                    self.assertTrue(item.test_paths)
+                    for path in item.test_paths:
+                        self.assertTrue((root / path).is_file(), path)
+
+    def test_subsystem_signal_kinds_keep_semantics_separate(self):
+        self.assertEqual({x.signal_kind for x in CI_FINDING_RULES}, {"scanner-finding"})
+        self.assertEqual({x.signal_kind for x in REPO_HEALTH_CHECKS}, {"posture-check"})
+        self.assertEqual({x.signal_kind for x in DEPENDENCY_FINDING_RULES}, {"inventory-finding")
 
     def test_every_rule_has_implementation_and_test_provenance(self):
         root = Path(__file__).resolve().parents[1]
