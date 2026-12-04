@@ -339,11 +339,31 @@ def apply_fixes(root, plans, validate=True):
 
     # backup + apply
     applied_manifests = []
+    root_resolved = root.resolve()
     for manifest, mplans in by_manifest.items():
-        manifest_path = root / manifest
-        if not manifest_path.exists():
+        manifest_relative = Path(manifest)
+        if manifest_relative.is_absolute() or ".." in manifest_relative.parts:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "unsafe_manifest_path",
+            })
             continue
-        backup_path = backup_dir / Path(manifest)
+        manifest_path = (root_resolved / manifest_relative).resolve()
+        try:
+            manifest_path.relative_to(root_resolved)
+        except ValueError:
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "unsafe_manifest_path",
+            })
+            continue
+        if not manifest_path.is_file():
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "manifest_not_found",
+            })
+            continue
+        backup_path = backup_dir / manifest_relative
         try:
             backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
