@@ -131,8 +131,17 @@ def main():
         print("🚨 توجد نتائج تحتاج مراجعة؛ راجع التقرير التفصيلي وملفات SARIF.")
     else:
         print("✅ لم تُرجع أدوات الفحص نتائج.")
-    # This command publishes findings; severity gating remains an explicit
-    # separate policy decision (mizan scan --gate ...).
+    # Exit contract: findings are not clean; scanner execution failures are
+    # incomplete. A report file is not proof that every scanner completed.
+    scanner_failed = (
+        (not quality_success and not quality_results)
+        or (not security_success and not security_results)
+    )
+    findings_present = bool(quality_results) or bool(security_results)
+    if scanner_failed:
+        sys.exit(2)
+    if findings_present or not quality_success or not security_success:
+        sys.exit(1)
     sys.exit(0)
 
 
