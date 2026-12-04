@@ -7,11 +7,17 @@ class SemgrepScanner:
 
     def __init__(self, target_dir="."):
         self.target_dir = target_dir
+        self.failures = []
 
     def run_semgrep(self):
         print("🌍 [MIZAN] بدء الفحص الأمني متعدد اللغات...")
+        self.failures = []
         bandit_success, bandit_results = self._run_bandit()
         semgrep_success, semgrep_results = self._run_semgrep_tool()
+        if not bandit_success and not bandit_results:
+            self.failures.append("Bandit")
+        if not semgrep_success and not semgrep_results:
+            self.failures.append("Semgrep")
         return (bandit_success and semgrep_success), (bandit_results + semgrep_results)
 
     def _run_bandit(self):
