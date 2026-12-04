@@ -657,6 +657,7 @@ def _read_pyproject_dependencies(path):
 
     def _emit(value):
         if not isinstance(value, str):
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
             return
         requirement = value.split(";", 1)[0].strip()
         match = pin.fullmatch(requirement)
@@ -666,6 +667,7 @@ def _read_pyproject_dependencies(path):
             return
         m = name_re.match(value)
         if not m:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
             return
         if _env_resolve_enabled():
             resolved = _resolve_installed_version(m.group(1))
@@ -678,24 +680,50 @@ def _read_pyproject_dependencies(path):
                "version_source": "manifest-range-unresolved"}
 
     project = data.get("project", {})
-    if isinstance(project, dict):
-        for value in project.get("dependencies", []):
-            yield from _emit(value)
+    if not isinstance(project, dict):
+        yield _unresolved_manifest(path, "PyPI", "manifest-schema-unresolved")
+    else:
+        dependencies = project.get("dependencies", [])
+        if isinstance(dependencies, list):
+            for value in dependencies:
+                yield from _emit(value)
+        else:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
+
         optional = project.get("optional-dependencies", {})
         if isinstance(optional, dict):
-            for group in optional.values():
+            for group_name, group in optional.items():
                 if isinstance(group, list):
                     for value in group:
                         yield from _emit(value)
-        for value in project.get("dev-dependencies", []):
-            yield from _emit(value)
+                else:
+                    yield _unresolved_manifest(
+                        path, "PyPI", "manifest-entry-unresolved",
+                        name=f"<optional-group:{group_name}>",
+                    )
+        else:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
+
+        dev_dependencies = project.get("dev-dependencies", [])
+        if isinstance(dev_dependencies, list):
+            for value in dev_dependencies:
+                yield from _emit(value)
+        elif "dev-dependencies" in project:
+            yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
 
     groups = data.get("dependency-groups", {})
     if isinstance(groups, dict):
-        for group in groups.values():
+        for group_name, group in groups.items():
             if isinstance(group, list):
                 for value in group:
                     yield from _emit(value)
+            else:
+                yield _unresolved_manifest(
+                    path, "PyPI", "manifest-entry-unresolved",
+                    name=f"<dependency-group:{group_name}>",
+                )
+    elif "dependency-groups" in data:
+        yield _unresolved_manifest(path, "PyPI", "manifest-entry-unresolved")
 
     tool = data.get("tool", {})
     if isinstance(tool, dict):
@@ -716,6 +744,9 @@ def _read_pyproject_dependencies(path):
             )
             for section in sections:
                 if not isinstance(section, dict):
+                    yield _unresolved_manifest(
+                        path, "PyPI", "manifest-entry-unresolved"
+                    )
                     continue
                 for name, spec in section.items():
                     if not isinstance(name, str) or name.lower() == "python":
