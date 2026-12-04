@@ -14,6 +14,9 @@ from mizan.rule_catalog import (
     CI_FINDING_RULES,
     REPO_HEALTH_CHECKS,
     DEPENDENCY_FINDING_RULES,
+    DEPENDENCY_ADVISORY_SCHEMA_ID,
+    MIZAN_SBOM_SCHEMA_ID,
+    OSV_FINDING_ID_PREFIX,
 )
 
 
@@ -63,6 +66,11 @@ class RuleCatalogTests(unittest.TestCase):
                     self.assertTrue(item.test_paths)
                     for path in item.test_paths:
                         self.assertTrue((root / path).is_file(), path)
+
+    def test_output_contract_ids_and_osv_namespace_are_stable(self):
+        self.assertEqual(DEPENDENCY_ADVISORY_SCHEMA_ID, "dependency-advisory.v1")
+        self.assertEqual(MIZAN_SBOM_SCHEMA_ID, "mizan-sbom.v1")
+        self.assertEqual(OSV_FINDING_ID_PREFIX, "osv-")
 
     def test_subsystem_signal_kinds_keep_semantics_separate(self):
         self.assertEqual({x.signal_kind for x in CI_FINDING_RULES}, {"scanner-finding"})
