@@ -99,9 +99,9 @@ def main():
     print("\n" + "-" * 40 + "\n")
 
     print("--- [2/2] فحص الأمان متعدد اللغات ---")
-    security_success, security_results = SemgrepScanner(
-        target_dir="."
-    ).run_semgrep()
+    security_scanner = SemgrepScanner(target_dir=".")
+    security_success, security_results = security_scanner.run_semgrep()
+    security_failures = list(getattr(security_scanner, "failures", []))
     if security_success:
         report_lines.append("✅ **الفحص الأمني:** لم تُرجع الأدوات نتائج.")
     elif not security_results:
@@ -118,6 +118,11 @@ def main():
             report_lines, "تفاصيل Bandit / Semgrep",
             _sarif_details(security_results), len(security_results)
         )
+        if security_failures:
+            report_lines.append(
+                "- **تغطية غير مكتملة:** تعذر إكمال " +
+                "، ".join(security_failures) + "؛ النتائج لا تمثل فحصاً كاملاً."
+            )
 
     report_lines.extend([
         "",
@@ -140,6 +145,7 @@ def main():
     # incomplete. A report file is not proof that every scanner completed.
     scanner_failed = (
         (not quality_success and not quality_results)
+        or bool(security_failures)
         or (not security_success and not security_results)
     )
     findings_present = bool(quality_results) or bool(security_results)
