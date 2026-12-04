@@ -1,0 +1,20 @@
+import unittest
+from pathlib import Path
+
+
+class AutoFixActionSafetyTests(unittest.TestCase):
+    def test_pr_requires_validated_fix_status(self):
+        action = (Path(__file__).resolve().parents[1] / "action" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn("steps.fix.outputs.fix-status == 'applied'", action)
+        self.assertIn('result.get("tests_passed") is True', action)
+        self.assertNotIn("git add -A", action)
+
+    def test_only_manifest_paths_from_fix_result_are_staged(self):
+        action = (Path(__file__).resolve().parents[1] / "action" / "action.yml").read_text(encoding="utf-8")
+        self.assertIn('result.get("applied", [])', action)
+        self.assertIn('subprocess.run(["git", "add", "--", manifest], check=True)', action)
+        self.assertIn('".. " in path.parts', action.replace('".."', '".. "'))
+
+
+if __name__ == "__main__":
+    unittest.main()
