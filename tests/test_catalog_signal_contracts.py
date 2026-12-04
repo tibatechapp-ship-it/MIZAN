@@ -155,7 +155,7 @@ class DependencySignalContractTests(unittest.TestCase):
             "manifest-too-large",
             [item["rule"] for item in result["findings"]],
         )
-        (root / "small-requirements.txt").write_text(
+        (root / "requirements.txt").write_text(
             "requests==2.32.0\n", encoding="utf-8"
         )
         small = collect_dependency_inventory(root)
