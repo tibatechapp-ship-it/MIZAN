@@ -11,6 +11,10 @@ on:
       - "experiments/a1-parser-spike/**"
       - ".github/workflows/a1-parser-spike.yml"
 
+concurrency:
+  group: a1-parser-spike-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
