@@ -350,8 +350,9 @@ def apply_fixes(root, plans, validate=True):
         passed, output = run_tests(root)
         result.test_output = output
         result.tests_passed = passed
-        if passed is False:
-            # rollback
+        if passed is not True:
+            # A missing test command is not evidence that the change is safe.
+            # Roll back unless validation explicitly completed successfully.
             for manifest_path, backup_path in applied_manifests:
                 try:
                     shutil.copy2(backup_path, manifest_path)
