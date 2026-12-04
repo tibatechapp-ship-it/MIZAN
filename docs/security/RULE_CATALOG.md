@@ -106,7 +106,7 @@ registry and checked against the measured JSON in `docs/MEASUREMENT.md`.
 
 ## Additional subsystem inventory (separate signal classes)
 
-The first source-code catalog remains **34 rules**. The following identities are now
+The source-code catalog remains **34 rules**. The following subsystem identities are now
 registered centrally as subsystem signals; they are deliberately not added to the
 34-rule source-analyzer count.
 
@@ -155,7 +155,10 @@ is external advisory identity, not a new MIZAN detector rule. The vulnerability
 module enriches these findings with advisory schema `dependency-advisory.v1`
 and KEV evidence/status. It does not emit an independent detector-rule family.
 
-### SBOM contract — inventory output, not a finding family
+### Advisory and SBOM contracts — schemas, not finding families
+
+`vulnerabilities.py` enriches OSV findings using the stable schema
+`dependency-advisory.v1`; it is tested in `tests/test_dependency_intelligence.py`.
 
 `sbom.py` consumes the dependency inventory and emits CycloneDX 1.5 under
 `mizan-sbom.v1`. It does not emit vulnerability findings or advisory claims.
@@ -168,7 +171,8 @@ read-only contracts are tested in `tests/test_sbom.py`.
 - 7 CI scanner finding identifiers.
 - 10 repository posture checks.
 - 5 dependency-inventory finding identifiers, plus dynamic upstream OSV advisory IDs.
-- 1 SBOM output contract; not counted as a detection rule.
+- 2 output contracts (`dependency-advisory.v1`, `mizan-sbom.v1`); neither is a detection rule.
+- OSV-derived finding IDs use the stable `osv-` prefix plus the upstream OSV ID; they are not counted as MIZAN-authored rules.
 
 These are counts of registered identities/contracts, not a coverage percentage,
 not a count of unique vulnerability classes, and not a measured accuracy claim.
