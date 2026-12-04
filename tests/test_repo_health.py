@@ -62,6 +62,8 @@ HEALTHY = {
         "    steps:\n"
         "      - uses: actions/checkout@"
         "8f4b7f84864484a7bf31766abe9204da3cbe65b3\n"
+        "        with:\n"
+        "          persist-credentials: false\n"
         "      - run: pytest -q\n"
         "      - run: mizan ci-scan .\n"
     ),
