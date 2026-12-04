@@ -1039,6 +1039,8 @@ def scan_dependencies(directory="."):
     go_candidate_inventory = inventory["go_candidate_inventory"]
     dependencies = inventory["dependencies"]
     findings = inventory["findings"]
+    incomplete_sources = list(inventory.get("incomplete_sources", []))
+    traversal_errors = list(inventory.get("traversal_errors", []))
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED in the report — never silently dropped, never matched
@@ -1046,6 +1048,8 @@ def scan_dependencies(directory="."):
     unresolved_dependencies = [
         d for d in dependencies if not d.get("version")
     ]
+    if unresolved_dependencies:
+        incomplete_sources.append("deps-unresolved")
     # A manifest record reconciled to uv.lock describes the same concrete
     # package as the lock record. Query each ecosystem/name/version once,
     # preferring the lockfile-provenance record to avoid duplicate OSV calls.
@@ -1148,6 +1152,14 @@ def scan_dependencies(directory="."):
                     finding["vuln"], finding["dependency"],
                     kev_catalog=kev_catalog)
 
+    if osv_errors:
+        incomplete_sources.append("osv")
+    if osv_unchecked:
+        incomplete_sources.append("osv-offline")
+    if go_sum_candidates:
+        incomplete_sources.append("go-sum-candidates")
+    incomplete_sources = sorted(set(incomplete_sources))
+
     # v0.11.0 — shallow reachability annotation (informational ONLY:
     # "not-imported" never downgrades anything; see reachability.py).
     reachability_annotated = annotate_reachability(findings, root)
@@ -1179,6 +1191,10 @@ def scan_dependencies(directory="."):
         "kev_feed_checked": kev_catalog is not None,
         "osv_errors": osv_errors,
         "osv_unchecked": osv_unchecked,
+        "traversal_errors": traversal_errors,
+        "incomplete_sources": incomplete_sources,
+        "scan_state": "incomplete" if incomplete_sources else "completed",
+        "complete": not incomplete_sources,
         "mode": "read-only",
         "execution_performed": False,
     }
