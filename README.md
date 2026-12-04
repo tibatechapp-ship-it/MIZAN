@@ -18,6 +18,10 @@ pass, explained in plain language, never executed.
 
 </div>
 
+**MIZAN** من إنتاج **Vixona Technologies** — استوديو هندسة ذكاء اصطناعي. للاستفسار التجاري أو التكامل أو الدعم: [vixonasupport@gmail.com](mailto:vixonasupport@gmail.com?subject=%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%D8%A9%20MIZAN).
+
+[مشاريع Vixona](https://github.com/tibatechapp-ship-it/vixona) · [طلب استشارة](mailto:vixonasupport@gmail.com?subject=%D8%A7%D8%B3%D8%AA%D9%81%D8%B3%D8%A7%D8%B1%D8%A9%20MIZAN) · [الإبلاغ عن ثغرة](SECURITY.md) · [دليل المساهمة](CONTRIBUTING.md) · [قواعد السلوك](CODE_OF_CONDUCT.md) · [سجل الإصدارات](CHANGELOG.md) · [التوثيق](https://tibatechapp-ship-it.github.io/MIZAN/)
+
 ## Why MIZAN
 
 Security tooling usually forces a trade: heavyweight platforms that own your
