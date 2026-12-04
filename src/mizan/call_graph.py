@@ -101,9 +101,25 @@ class _RelationshipCollector(ast.NodeVisitor):
         scope = self.scope_by_key.get((kind, name, _span_key(_span(node))))
         if scope is None or scope.parent_id is None:
             return None
+        parent_id = scope.parent_id
+        # Generic function/class scopes are nested under a PEP 695 type
+        # parameter scope, while the declared callable symbol remains outside.
+        while (
+            parent_id is not None
+            and any(
+                item.scope_id == parent_id and item.kind == "type_parameters"
+                for item in self.symbols.scopes
+            )
+        ):
+            parent_scope = next(
+                item for item in self.symbols.scopes if item.scope_id == parent_id
+            )
+            parent_id = parent_scope.parent_id
+        if parent_id is None:
+            return None
         for symbol in self.symbols.symbols:
             if (
-                symbol.scope_id == scope.parent_id
+                symbol.scope_id == parent_id
                 and symbol.name == name
                 and symbol.kind == kind
                 and any(
