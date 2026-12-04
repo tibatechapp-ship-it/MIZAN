@@ -1,0 +1,9 @@
+{
+  "name": "mizan-a1-parser-spike",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Isolated parser evaluation; not a MIZAN runtime dependency.",
+  "scripts": {
+    "evaluate": "node evaluate.mjs --output results.json"
+  }
+}
