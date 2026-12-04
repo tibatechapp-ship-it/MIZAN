@@ -130,7 +130,7 @@ runs:
     # actually happened.
     - name: Apply fixes (local only)
       id: fix
-      if: inputs.auto-fix == 'true' && steps.scan.outputs.findings-count != '0'
+      if: (inputs.auto-fix == 'true' || inputs.create-pr == 'true') && steps.scan.outputs.findings-count != '0'
       shell: bash
       env:
         FIX_PATH: ${{ inputs.path }}
