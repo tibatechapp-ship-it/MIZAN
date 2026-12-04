@@ -22,6 +22,7 @@ def _vuln(vid, fixed):
     return {
         "id": vid,
         "affected": [{
+            "package": {"name": "requests", "ecosystem": "PyPI"},
             "ranges": [{
                 "type": "ECOSYSTEM",
                 "events": [{"introduced": "0"}, {"fixed": fixed}],
@@ -42,6 +43,41 @@ class MinFixedTests(unittest.TestCase):
 
     def test_no_fix(self):
         self.assertIsNone(_min_fixed_for_vuln({"id": "X", "affected": []}))
+
+    def test_fixed_version_requires_matching_package_and_ecosystem(self):
+        vuln = {
+            "id": "X",
+            "affected": [
+                {
+                    "package": {"name": "other-package", "ecosystem": "PyPI"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "99.0.0"}]}],
+                },
+                {
+                    "package": {"name": "requests", "ecosystem": "npm"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "88.0.0"}]}],
+                },
+                {
+                    "package": {"name": "requests", "ecosystem": "PyPI"},
+                    "ranges": [{"events": [{"introduced": "0"}, {"fixed": "2.32.5"}]}],
+                },
+            ],
+        }
+        self.assertEqual(
+            _min_fixed_for_vuln(vuln, package="requests", ecosystem="PyPI"),
+            "2.32.5",
+        )
+
+    def test_does_not_borrow_fixed_version_from_another_package(self):
+        vuln = {
+            "id": "X",
+            "affected": [{
+                "package": {"name": "other-package", "ecosystem": "PyPI"},
+                "ranges": [{"events": [{"introduced": "0"}, {"fixed": "99.0.0"}]}],
+            }],
+        }
+        self.assertIsNone(
+            _min_fixed_for_vuln(vuln, package="requests", ecosystem="PyPI")
+        )
 
 
 class PlanTests(unittest.TestCase):
