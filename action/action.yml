@@ -237,7 +237,7 @@ runs:
             path = Path(manifest)
             if not manifest or path.is_absolute() or ".." in path.parts:
                 raise SystemExit("unsafe manifest path in fix result")
-            if not path.is_file():
+            if path.is_symlink() or not path.is_file():
                 raise SystemExit(f"reported manifest is missing: {manifest}")
             subprocess.run(["git", "add", "--", manifest], check=True)
         PY
