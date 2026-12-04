@@ -19,6 +19,7 @@ from mizan.vulnerabilities import (
     check_vulnerabilities_batch,
     fetch_kev_catalog,
     severity_of,
+    parse_requirements_txt,
 )
 
 MAX_MANIFEST_SIZE = 2 * 1024 * 1024
@@ -258,38 +259,22 @@ def _is_requirements_file(name):
     )
 
 
-def parse_requirements(path):
-    """Parse a requirements*.txt file into dependency records.
-
-    Wave 7-A: only ``==`` pins resolve to a version (``manifest-pin``);
-    every other constraint stays honestly unresolved instead of being
-    matched against a version the scanner never verified.
-    """
+def parse_requirements(path, root=None):
+    """Use the shared requirements parser for exact pins, ranges and includes."""
+    root_path = Path(root).resolve() if root is not None else path.resolve().parent
     dependencies = []
-
-    for line in path.read_text(
-        encoding="utf-8", errors="replace"
-    ).splitlines():
-        line = line.strip()
-
-        if not line or line.startswith(("#", "-")):
-            continue
-
-        match = re.match(
-            r"^([A-Za-z0-9_.-]+)\s*(.*)$", line
-        )
-
-        if match:
-            constraint = match.group(2).strip()
-            version, provenance = _exact_pin(constraint, "PyPI")
-            dependencies.append({
-                "name": match.group(1),
-                "constraint": constraint,
-                "version": version,
-                "version_source": provenance,
-                "source": path.name,
-            })
-
+    for record in parse_requirements_txt(path, root=root_path):
+        manifest_path = Path(record.pop("manifest_path")).resolve()
+        try:
+            source = manifest_path.relative_to(root_path).as_posix()
+        except ValueError:
+            source = manifest_path.name
+        scope = "dev" if "dev" in manifest_path.stem.lower() else "runtime"
+        dependencies.append({
+            **record,
+            "source": source,
+            "scope": scope,
+        })
     return dependencies
 
 
@@ -357,12 +342,12 @@ def _split_requirement(req):
     return match.group(1), match.group(3).strip()
 
 
-def parse_manifest(path):
+def parse_manifest(path, root=None):
     """Parse a dependency manifest into dependency records."""
     name = path.name
 
     if _is_requirements_file(name):
-        return _pypi_records(path, parse_requirements(path))
+        return parse_requirements(path, root=root)
 
     if name == "package.json":
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -953,7 +938,7 @@ def collect_dependency_inventory(directory="."):
             continue
 
         try:
-            items = parse_lockfile(path) if is_lockfile else parse_manifest(path)
+            items = parse_lockfile(path) if is_lockfile else parse_manifest(path, root=root)
             (lockfiles if is_lockfile else manifests).append(
                 str(path.relative_to(root)))
             dependencies.extend(items)
