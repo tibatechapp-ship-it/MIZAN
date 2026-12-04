@@ -104,6 +104,11 @@ def main():
     ).run_semgrep()
     if security_success:
         report_lines.append("✅ **الفحص الأمني:** لم تُرجع الأدوات نتائج.")
+    elif not security_results:
+        report_lines.append(
+            "⚠️ **الفحص الأمني غير مكتمل:** تعذر تشغيل إحدى الأدوات أو "
+            "التحقق من تقريرها؛ لا تُفسر هذه الحالة على أنها نتيجة نظيفة."
+        )
     else:
         report_lines.append(
             f"🚨 **الفحص الأمني:** {len(security_results)} نتيجة "
