@@ -292,7 +292,7 @@ class TestReadOnlyPolicy(unittest.TestCase):
             os.path.exists(os.path.join(root, "eslint.config.js")),
             "read-only policy violated: config file was written",
         )
-        self.assertTrue(success)  # skipped, not failed
+        self.assertFalse(success)  # skipped means coverage is incomplete
         self.assertEqual(results, [])
 
     def test_rw_114b_run_mizan_imports_installed_package(self):
