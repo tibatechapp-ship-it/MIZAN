@@ -65,15 +65,15 @@ class ScannerFailureSemanticsTests(unittest.TestCase):
                     ):
                         with patch(
                             "mizan.semgrep_scanner.os.remove",
-                        side_effect=lambda path: Path(temp, path).unlink(),
-                    ):
-                        with patch(
-                            "builtins.open",
-                            side_effect=lambda path, *args, **kwargs: real_open(
-                                Path(temp, path), *args, **kwargs
-                            ),
+                            side_effect=lambda path: Path(temp, path).unlink(),
                         ):
-                            success, results = scanner._run_semgrep_tool()
+                            with patch(
+                                "builtins.open",
+                                side_effect=lambda path, *args, **kwargs: real_open(
+                                    Path(temp, path), *args, **kwargs
+                                ),
+                            ):
+                                success, results = scanner._run_semgrep_tool()
         self.assertFalse(success)
         self.assertEqual(results, [])
 
