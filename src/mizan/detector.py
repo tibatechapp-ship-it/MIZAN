@@ -653,6 +653,14 @@ def _read_pyproject_dependencies(path):
                         if isinstance(v, str):
                             raw = v
                     if raw is None:
+                        if isinstance(spec, dict) and any(
+                            key in spec for key in ("path", "git", "url")
+                        ):
+                            yield {
+                                "name": name, "version": None,
+                                "ecosystem": "PyPI",
+                                "version_source": "manifest-source-unresolved",
+                            }
                         continue
                     exact = raw.strip()
                     if _exact_version_re.fullmatch(exact):
