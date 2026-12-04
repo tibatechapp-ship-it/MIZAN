@@ -56,7 +56,7 @@ function countTypeScriptNodes(root) {
     if (count >= limits.maxNodes) return { count, truncated: true };
     const node = pending.pop();
     count += 1;
-    ts.forEachChild(node, (child) => pending.push(child));
+    ts.forEachChild(node, (child) => { pending.push(child); });
   }
   return { count, truncated: false };
 }
