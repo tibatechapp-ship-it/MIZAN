@@ -7,7 +7,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from mizan.dependency_scanner import scan_dependencies
+from mizan.dependency_scanner import MAX_MANIFEST_SIZE, scan_dependencies
 
 
 def _offline_env(testcase):
@@ -343,3 +343,60 @@ class UvLockfileCoverageTests(unittest.TestCase):
                 "invalid-dependency-manifest",
                 [finding["rule"] for finding in result["findings"]],
             )
+
+
+class DependencyInventoryCompletenessTests(unittest.TestCase):
+
+    def setUp(self):
+        _offline_env(self)
+
+    def test_malformed_manifest_is_incomplete_not_clean(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "package.json").write_text("{ invalid json", encoding="utf-8")
+            result = scan_dependencies(root)
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertFalse(result["complete"])
+        self.assertIn("manifest-parse-error", result["incomplete_sources"])
+        self.assertTrue(any(
+            finding["rule"] == "invalid-dependency-manifest"
+            for finding in result["findings"]
+        ))
+
+    def test_oversized_manifest_is_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "package.json").write_text(
+                " " * (MAX_MANIFEST_SIZE + 1), encoding="utf-8"
+            )
+            result = scan_dependencies(root)
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertIn("manifest-size-limit", result["incomplete_sources"])
+
+    def test_skipped_symlinked_dependency_paths_are_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            outside = Path(temp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (outside / "package.json").write_text(
+                '{"dependencies":{"requests":"2.0.0"}}', encoding="utf-8"
+            )
+            try:
+                (root / "package-link.json").symlink_to(outside / "package.json")
+                (root / "vendor-link").symlink_to(
+                    outside, target_is_directory=True
+                )
+            except OSError as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+            result = scan_dependencies(root)
+
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertEqual(
+            sum(error["error"] == "SymlinkSkipped"
+                for error in result["traversal_errors"]),
+            2,
+        )
+        self.assertEqual(result["dependencies_count"], 0)
+
+
