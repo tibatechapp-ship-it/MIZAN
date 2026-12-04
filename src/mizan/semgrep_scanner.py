@@ -21,13 +21,21 @@ class SemgrepScanner:
         return (bandit_success and semgrep_success), (bandit_results + semgrep_results)
 
     def _run_bandit(self):
-        report_path = "bandit.sarif"
+        report_path = os.path.abspath("bandit.sarif")
+        target_root = os.path.abspath(self.target_dir)
+        excluded_paths = [
+            os.path.join(target_root, name)
+            for name in (
+                ".venv", "venv", "node_modules", "run_mizan.py",
+                "tests/fixtures", "tests/rules/fixtures",
+            )
+        ]
         try:
             if os.path.exists(report_path):
                 os.remove(report_path)
             result = subprocess.run(
-                ["bandit", "-r", self.target_dir, "-f", "sarif", "-o", report_path,
-                 "-q", "-x", ".venv,venv,node_modules,run_mizan.py,tests/fixtures/**,tests/rules/fixtures/**"],
+                ["bandit", "-r", target_root, "-f", "sarif", "-o", report_path,
+                 "-q", "-x", ",".join(excluded_paths)],
                 capture_output=True, text=True
             )
             if result.returncode not in (0, 1):
