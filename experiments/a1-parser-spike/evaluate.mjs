@@ -53,15 +53,16 @@ function countAcornNodes(root) {
   return count;
 }
 
-function parseWithTypeScript(relativePath, scriptKind) {
+function parseWithTypeScript(relativePath) {
   const source = readFixture(relativePath);
   const started = performance.now();
+  // Let the compiler infer JS / TS / TSX from the explicit fixture suffix.
+  // TypeScript 7 no longer exposes the legacy ScriptKind enum.
   const file = ts.createSourceFile(
     relativePath,
     source,
     ts.ScriptTarget.Latest,
     true,
-    scriptKind,
   );
   const durationMs = Number((performance.now() - started).toFixed(3));
   const diagnostics = file.parseDiagnostics ?? [];
@@ -111,7 +112,7 @@ const cases = [
     expected: "parsed",
     parsers: [
       parseWithAcorn("javascript/valid-modern.mjs"),
-      parseWithTypeScript("javascript/valid-modern.mjs", ts.ScriptKind.JS),
+      parseWithTypeScript("javascript/valid-modern.mjs"),
     ],
   },
   {
@@ -119,28 +120,28 @@ const cases = [
     expected: "failed",
     parsers: [
       parseWithAcorn("javascript/invalid.mjs"),
-      parseWithTypeScript("javascript/invalid.mjs", ts.ScriptKind.JS),
+      parseWithTypeScript("javascript/invalid.mjs"),
     ],
   },
   {
     path: "typescript/valid.ts",
     expected: "parsed",
     parsers: [
-      parseWithTypeScript("typescript/valid.ts", ts.ScriptKind.TS),
+      parseWithTypeScript("typescript/valid.ts"),
     ],
   },
   {
     path: "typescript/valid.tsx",
     expected: "parsed",
     parsers: [
-      parseWithTypeScript("typescript/valid.tsx", ts.ScriptKind.TSX),
+      parseWithTypeScript("typescript/valid.tsx"),
     ],
   },
   {
     path: "typescript/invalid.ts",
     expected: "failed",
     parsers: [
-      parseWithTypeScript("typescript/invalid.ts", ts.ScriptKind.TS),
+      parseWithTypeScript("typescript/invalid.ts"),
     ],
   },
 ];
