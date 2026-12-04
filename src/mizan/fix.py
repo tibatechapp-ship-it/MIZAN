@@ -33,6 +33,7 @@ class FixResult:
     skipped: list = field(default_factory=list)
     test_output: str = ""
     tests_passed: bool | None = None
+    rollback_errors: list = field(default_factory=list)
 
 
 # ----- version helpers -----
@@ -327,8 +328,9 @@ def apply_fixes(root, plans, validate=True):
         manifest_path = root / manifest
         if not manifest_path.exists():
             continue
-        backup_path = backup_dir / manifest_path.name
+        backup_path = backup_dir / Path(manifest)
         try:
+            backup_path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(manifest_path, backup_path)
         except OSError:
             continue
@@ -354,8 +356,11 @@ def apply_fixes(root, plans, validate=True):
                 try:
                     shutil.copy2(backup_path, manifest_path)
                     result.rolled_back.append(str(manifest_path.relative_to(root)))
-                except OSError:
-                    pass
+                except OSError as exc:
+                    result.rollback_errors.append({
+                        "manifest": str(manifest_path.relative_to(root)),
+                        "error": str(exc),
+                    })
             result.applied = []
 
     return result
@@ -438,7 +443,11 @@ def main(argv=None):
             print(result.test_output)
         elif result.tests_passed is None:
             print("Tests: not run (no test command detected)")
+        if result.rollback_errors:
+            print("Rollback errors:")
+            for error in result.rollback_errors:
+                print(f"  ! {error['manifest']}: {error['error']}")
 
-    if result.rolled_back:
+    if result.rolled_back or result.rollback_errors or result.tests_passed is False:
         return 1
     return 0
