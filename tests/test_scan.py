@@ -30,14 +30,25 @@ class LockFileTests(unittest.TestCase):
             self.assertIn(("express", "4.17.0"), deps)
             self.assertIn(("@scope/pkg", "1.0.0"), deps)
 
-    def test_malformed_package_lock_is_unresolved(self):
+    def test_malformed_lockfiles_are_unresolved(self):
+        invalid_contents = {
+            "package-lock.json": "{ invalid json",
+            "Pipfile.lock": "{ invalid json",
+            "poetry.lock": "[[package]\\n",
+            "Cargo.lock": "[[package\\n",
+            "uv.lock": "[[package\\n",
+        }
         with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / "package-lock.json"
-            path.write_text("{ invalid json", encoding="utf-8")
-            records = list(iter_locked_packages([path]))
-        self.assertEqual(len(records), 1)
-        self.assertIsNone(records[0]["version"])
-        self.assertEqual(records[0]["version_source"], "manifest-parse-error")
+            for name, content in invalid_contents.items():
+                path = Path(temp) / name
+                path.write_text(content, encoding="utf-8")
+                with self.subTest(manifest=name):
+                    records = list(iter_locked_packages([path]))
+                    self.assertEqual(len(records), 1)
+                    self.assertIsNone(records[0]["version"])
+                    self.assertEqual(
+                        records[0]["version_source"], "manifest-parse-error"
+                    )
 
 
     def test_reads_poetry_lock(self):
