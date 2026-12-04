@@ -134,11 +134,17 @@ runs:
       shell: bash
       env:
         FIX_PATH: ${{ inputs.path }}
+        FIX_RESULT_PATH: ${{ runner.temp }}/mizan-fix-result.json
         FAIL_ON_FIX_ERROR: ${{ inputs.fail-on-fix-error }}
       run: |
         echo "::group::MIZAN fix --apply"
+        if [ -n "$(git status --porcelain)" ]; then
+          echo "fix-status=failed" >> "$GITHUB_OUTPUT"
+          echo "::error::Refusing auto-fix because the working tree was already dirty."
+          exit 1
+        fi
         set +e
-        mizan fix "$FIX_PATH" --apply
+        mizan fix "$FIX_PATH" --apply --format json > "$FIX_RESULT_PATH"
         RC=$?
         set -e
         echo "::endgroup::"
@@ -163,11 +169,12 @@ runs:
     # pr-status instead of guessing.
     - name: Create Pull Request with fixes
       id: pr
-      if: inputs.create-pr == 'true' && steps.scan.outputs.findings-count != '0'
+      if: inputs.create-pr == 'true' && steps.scan.outputs.findings-count != '0' && steps.fix.outputs.fix-status == 'applied'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
         PR_FINDINGS: ${{ steps.scan.outputs.findings-count }}
+        FIX_RESULT_PATH: ${{ runner.temp }}/mizan-fix-result.json
         FAIL_ON_PR_ERROR: ${{ inputs.fail-on-pr-error }}
         EVENT_BASE_REF: ${{ github.event.pull_request.base.ref }}
         REPO_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
@@ -187,8 +194,32 @@ runs:
         git config user.name "MIZAN Bot"
         git config user.email "mizan-bot@users.noreply.github.com"
         git checkout -b "$BRANCH" || fail_pr "could not create branch $BRANCH"
-        git add -A
-        git reset -- '*.sarif' 2>/dev/null || true
+        python - "$FIX_RESULT_PATH" <<'PY'
+        import json
+        import subprocess
+        import sys
+        from pathlib import Path
+
+        result_path = Path(sys.argv[1])
+        try:
+            result = json.loads(result_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise SystemExit(f"invalid fix result: {type(exc).__name__}")
+        manifests = sorted({
+            item.get("manifest", "")
+            for item in result.get("applied", [])
+            if isinstance(item, dict)
+        })
+        if not manifests:
+            raise SystemExit("no validated manifest changes were reported")
+        for manifest in manifests:
+            path = Path(manifest)
+            if not manifest or path.is_absolute() or ".." in path.parts:
+                raise SystemExit("unsafe manifest path in fix result")
+            if not path.is_file():
+                raise SystemExit(f"reported manifest is missing: {manifest}")
+            subprocess.run(["git", "add", "--", manifest], check=True)
+        PY
         if [ -z "$(git diff --cached --name-only)" ]; then
           echo "pr-status=no-changes" >> "$GITHUB_OUTPUT"
           echo "::notice::No committable changes after excluding SARIF"
