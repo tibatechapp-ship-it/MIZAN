@@ -32,19 +32,34 @@ class CISignalContractTests(unittest.TestCase):
         readable = self._inspect("name: CI\n")
         self.assertNotIn("ci-file-read-error", [item["rule"] for item in readable])
 
-    def test_persisted_credentials_positive_and_negative(self):
-        positive = self._inspect(
+    def test_persisted_credentials_explicit_true_false_and_default(self):
+        explicit_true = self._inspect(
             "name: CI\njobs:\n  test:\n    steps:\n"
             "      - uses: actions/checkout@v4\n"
             "        with:\n          persist-credentials: true\n"
         )
-        negative = self._inspect(
+        explicit_false = self._inspect(
             "name: CI\njobs:\n  test:\n    steps:\n"
             "      - uses: actions/checkout@v4\n"
             "        with:\n          persist-credentials: false\n"
         )
-        self.assertIn("persisted-git-credentials", [x["rule"] for x in positive])
-        self.assertNotIn("persisted-git-credentials", [x["rule"] for x in negative])
+        omitted_default = self._inspect(
+            "name: CI\njobs:\n  test:\n    steps:\n"
+            "      - uses: actions/checkout@v4\n"
+        )
+        quoted_false = self._inspect(
+            "name: CI\njobs:\n  test:\\n    steps:\\n"
+            "      - uses: actions/checkout@v4\\n"
+            "        with:\\n          persist-credentials: \"false\"\\n"
+        )
+        self.assertIn("persisted-git-credentials", [x["rule"] for x in explicit_true])
+        self.assertNotIn("persisted-git-credentials", [x["rule"] for x in explicit_false])
+        self.assertIn("persisted-git-credentials", [x["rule"] for x in omitted_default])
+        self.assertNotIn("persisted-git-credentials", [x["rule"] for x in quoted_false])
+        default_finding = next(
+            x for x in omitted_default if x["rule"] == "persisted-git-credentials"
+        )
+        self.assertIn("default is true", default_finding["message"])
 
     def test_continue_on_error_positive_and_negative(self):
         positive = self._inspect(

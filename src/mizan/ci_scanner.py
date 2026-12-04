@@ -15,6 +15,66 @@ IGNORED_DIRS = {
     ".pytest_cache", ".mypy_cache",
 }
 
+def _checkout_credential_findings(document, content, relative):
+    """Flag checkout steps unless credential persistence is explicitly disabled."""
+    findings = []
+    jobs = document.get("jobs", {}) if isinstance(document, dict) else {}
+    if not isinstance(jobs, dict):
+        return findings
+
+    checkout_lines = iter(
+        content.count("\n", 0, match.start()) + 1
+        for match in re.finditer(
+            r"""(?im)^\s*(?:-\s*)?uses\s*:\s*["']?actions/checkout@""",
+            content,
+        )
+    )
+    missing = object()
+
+    for job in jobs.values():
+        if not isinstance(job, dict):
+            continue
+        steps = job.get("steps", [])
+        if not isinstance(steps, list):
+            continue
+        for step in steps:
+            if not isinstance(step, dict):
+                continue
+            uses = step.get("uses")
+            if not isinstance(uses, str) or not uses.lower().startswith(
+                "actions/checkout@"
+            ):
+                continue
+
+            line = next(checkout_lines, 1)
+            options = step.get("with")
+            if not isinstance(options, dict):
+                options = {}
+            persist = options.get("persist-credentials", missing)
+            explicitly_false = persist is False or (
+                isinstance(persist, str) and persist.strip().lower() == "false"
+            )
+            if explicitly_false:
+                continue
+
+            state = (
+                "omitted (the action default is true)"
+                if persist is missing
+                else "not explicitly false"
+            )
+            findings.append({
+                "file": relative,
+                "line": line,
+                "rule": CI_FINDING_RULE_IDS[4],
+                "severity": "medium",
+                "message": (
+                    "Checkout persists Git credentials: "
+                    f"persist-credentials is {state}."
+                ),
+            })
+    return findings
+
+
 def find_ci_files(root):
     """Locate CI configuration files in the repository."""
     for current, dirs, filenames in os.walk(root):
@@ -63,6 +123,10 @@ def inspect_ci_file(path, root):
             "message": "CI configuration contains invalid YAML.",
         }]
 
+    findings.extend(_checkout_credential_findings(
+        yaml.safe_load(content), content, relative
+    ))
+
     rules = [
         (
             r"(?m)^\s*permissions\s*:\s*write-all\s*$",
@@ -75,12 +139,6 @@ def inspect_ci_file(path, root):
             CI_FINDING_RULE_IDS[3],
             "warning",
             "Review privileged pull_request_target workflows carefully."
-        ),
-        (
-            r"(?m)^\s*persist-credentials\s*:\s*true\s*$",
-            CI_FINDING_RULE_IDS[4],
-            "medium",
-            "Checkout persists Git credentials in the workspace."
         ),
         (
             r"(?m)^\s*continue-on-error\s*:\s*true\s*$",
