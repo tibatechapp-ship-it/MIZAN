@@ -1,0 +1,229 @@
+{
+  "schema": "mizan.a1-parser-corpus.v1",
+  "purpose": "bounded parser syntax evaluation; not semantic analysis or a production accuracy claim",
+  "limits": {
+    "max_files": 32,
+    "max_file_bytes": 65536,
+    "max_total_bytes": 262144,
+    "max_ast_nodes_per_parser": 100000
+  },
+  "repositories": [
+    {
+      "id": "express",
+      "repository": "expressjs/express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "license_spdx": "MIT",
+      "license_path": "LICENSE",
+      "license_blob_sha": "aa927e44e31d486f807634887662efa39256bf84",
+      "license_copy": "corpus/licenses/express-MIT.txt"
+    },
+    {
+      "id": "vue",
+      "repository": "vuejs/core",
+      "commit": "ad81e5497830228a152df858a5b0516a2e7fc42b",
+      "license_spdx": "MIT",
+      "license_path": "LICENSE",
+      "license_blob_sha": "8fd17290c81906dc34d5a12c41609fcb9f810e62",
+      "license_copy": "corpus/licenses/vue-MIT.txt"
+    },
+    {
+      "id": "vite",
+      "repository": "vitejs/vite",
+      "commit": "c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3",
+      "license_spdx": "MIT",
+      "license_path": "LICENSE",
+      "license_blob_sha": "b7e97ecb6aa4dd70b3e3a637afa2ae16feb7cd12",
+      "license_copy": "corpus/licenses/vite-MIT.txt"
+    }
+  ],
+  "samples": [
+    {
+      "id": "express-lib-express-js",
+      "path": "corpus/real-world/express/express.js",
+      "language": "javascript",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "express",
+        "repository": "expressjs/express",
+        "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+        "path": "lib/express.js",
+        "git_blob_sha": "2d502eb54e4d7e2f2374494e32071d9416d56418"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact file is tracked at the immutable upstream commit and was reviewed as source syntax; semantic/type-check success is not asserted."
+      }
+    },
+    {
+      "id": "express-lib-view-js",
+      "path": "corpus/real-world/express/view.js",
+      "language": "javascript",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "express",
+        "repository": "expressjs/express",
+        "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+        "path": "lib/view.js",
+        "git_blob_sha": "d66b4a2d89cda638ca1dcbba3da090e631175fc1"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact file is tracked at the immutable upstream commit and was reviewed as source syntax; semantic/type-check success is not asserted."
+      }
+    },
+    {
+      "id": "vue-api-computed-ts",
+      "path": "corpus/real-world/vue/apiComputed.ts",
+      "language": "typescript",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "vue",
+        "repository": "vuejs/core",
+        "commit": "ad81e5497830228a152df858a5b0516a2e7fc42b",
+        "path": "packages/runtime-core/src/apiComputed.ts",
+        "git_blob_sha": "2ebb2d4e63a40796b7757e833078f8a8009542cf"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact file is tracked at the immutable upstream commit and was reviewed as source syntax; semantic/type-check success is not asserted."
+      }
+    },
+    {
+      "id": "vue-api-inject-ts",
+      "path": "corpus/real-world/vue/apiInject.ts",
+      "language": "typescript",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "vue",
+        "repository": "vuejs/core",
+        "commit": "ad81e5497830228a152df858a5b0516a2e7fc42b",
+        "path": "packages/runtime-core/src/apiInject.ts",
+        "git_blob_sha": "af59984fe00483e41adad7359e7ae3eaf0c3166b"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact file is tracked at the immutable upstream commit and was reviewed as source syntax; semantic/type-check success is not asserted."
+      }
+    },
+    {
+      "id": "vue-tsx-test-d-tsx",
+      "path": "corpus/real-world/vue/tsx.test-d.tsx",
+      "language": "tsx",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "vue",
+        "repository": "vuejs/core",
+        "commit": "ad81e5497830228a152df858a5b0516a2e7fc42b",
+        "path": "packages-private/dts-test/tsx.test-d.tsx",
+        "git_blob_sha": "6d2af4bee5642f28b5b33e5182106847d94e701f"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact file is tracked at the immutable upstream commit and was reviewed as source syntax; type-test expectations are not syntax errors."
+      }
+    },
+    {
+      "id": "vite-react-app-tsx",
+      "path": "corpus/real-world/vite/App.tsx",
+      "language": "tsx",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "vite",
+        "repository": "vitejs/vite",
+        "commit": "c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3",
+        "path": "packages/create-vite/template-react-ts/src/App.tsx",
+        "git_blob_sha": "9ca8e8d41e0ccaf5a523f33491a5d2672f1051a0"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact TSX starter source is tracked at the immutable upstream commit and was reviewed as syntax."
+      }
+    },
+    {
+      "id": "vite-react-app-jsx",
+      "path": "corpus/real-world/vite/App.jsx",
+      "language": "jsx",
+      "expected": "parsed",
+      "source": {
+        "repository_id": "vite",
+        "repository": "vitejs/vite",
+        "commit": "c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3",
+        "path": "packages/create-vite/template-react/src/App.jsx",
+        "git_blob_sha": "174b3f1dc0bb2db2b7e2581ce35d5bf440f617cc"
+      },
+      "adjudication": {
+        "status": "reviewed",
+        "method": "pinned upstream tracked-source provenance plus manual syntax review; label assigned without consulting candidate parser output",
+        "basis": "Exact JSX starter source is tracked at the immutable upstream commit and was reviewed as syntax."
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "smoke-js-valid",
+      "path": "fixtures/javascript/valid-modern.mjs",
+      "language": "javascript",
+      "expected": "parsed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored positive syntax control; reviewed independently of parser output"
+      }
+    },
+    {
+      "id": "smoke-js-invalid",
+      "path": "fixtures/javascript/invalid.mjs",
+      "language": "javascript",
+      "expected": "failed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored malformed syntax control; incomplete variable declaration is invalid by construction"
+      }
+    },
+    {
+      "id": "smoke-ts-valid",
+      "path": "fixtures/typescript/valid.ts",
+      "language": "typescript",
+      "expected": "parsed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored positive syntax control; reviewed independently of parser output"
+      }
+    },
+    {
+      "id": "smoke-ts-invalid",
+      "path": "fixtures/typescript/invalid.ts",
+      "language": "typescript",
+      "expected": "failed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored malformed syntax control; missing type annotation after colon is invalid by construction"
+      }
+    },
+    {
+      "id": "smoke-tsx-valid",
+      "path": "fixtures/typescript/valid.tsx",
+      "language": "tsx",
+      "expected": "parsed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored positive TSX syntax control; reviewed independently of parser output"
+      }
+    },
+    {
+      "id": "smoke-tsx-invalid",
+      "path": "fixtures/typescript/invalid.tsx",
+      "language": "tsx",
+      "expected": "failed",
+      "adjudication": {
+        "status": "reviewed",
+        "method": "hand-authored malformed TSX control; unclosed JSX element is invalid by construction"
+      }
+    }
+  ]
+}

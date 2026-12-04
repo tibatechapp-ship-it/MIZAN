@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   evaluate:
-    name: Parser fixture evaluation
+    name: Parser corpus evaluation
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -40,15 +40,15 @@ jobs:
           npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false \
             @typescript/typescript6@6.0.2 acorn@8.19.0
 
-      - name: Evaluate parser fixtures
+      - name: Evaluate bounded corpus
         working-directory: experiments/a1-parser-spike
-        run: node evaluate.mjs --output results.json
+        run: node --max-old-space-size=512 evaluate.mjs --output results.json
 
       - name: Upload evaluation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: a1-parser-spike-report
+          name: a1-parser-corpus-report
           path: experiments/a1-parser-spike/results.json
           if-no-files-found: warn
           retention-days: 14

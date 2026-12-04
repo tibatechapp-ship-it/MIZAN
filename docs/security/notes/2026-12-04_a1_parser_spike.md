@@ -1,78 +1,61 @@
-# A1 JavaScript / TypeScript parser evaluation spike — 2026-12-04
+# A1 JavaScript / TypeScript parser evaluation — 2026-12-04
 
 ## Decision boundary
 
-The A1 foundation currently provides a Python standard-library AST adapter.
-It explicitly rejects JavaScript and TypeScript paths and makes no production
-scanner integration claim. The next documented increment is parser evaluation,
-not enabling new language security rules.
+A1 remains a Python standard-library AST prototype. This experiment adds no
+production JS/TS adapter, scanner integration, security findings, or Python
+runtime dependencies.
 
-This change adds an isolated Node-based fixture harness under
-`experiments/a1-parser-spike/`. It is not imported by MIZAN and adds no Python
-runtime dependency.
+## Pinned real-repository corpus
 
-## Candidates selected for the first smoke slice
+Seven upstream source files are copied without editing. Each file is pinned to
+an immutable repository commit and verified by its upstream Git blob SHA-1 at
+evaluation time. Exact upstream LICENSE files are included and verified too.
 
-- TypeScript compiler parser: `@typescript/typescript6@6.0.2`, the published compatibility package that
-  re-exports the TypeScript 6 compiler API, used for JS, TS, and TSX syntax-tree
-  construction and parser diagnostics.
-- Acorn: `acorn@8.19.0`, used as an independent ECMAScript parser for the
-  JavaScript fixtures.
+| Repository | Commit | SPDX | Files |
+|---|---|---|---:|
+| expressjs/express | `43fca52d28a422c8be48fd489cbd4f2d6152bab6` | MIT | 2 |
+| vuejs/core | `ad81e5497830228a152df858a5b0516a2e7fc42b` | MIT | 3 |
+| vitejs/vite | `c126c33a8bf9d7b7ad0adce2a37d8b434c6a76c3` | MIT | 2 |
 
-The versions are exact and asserted at runtime. An initial CI run against
-`typescript@7.0.2` failed because the expected JavaScript compiler API enums
-were not exposed by that package. The experiment was corrected to use the
-explicit TypeScript 6 compatibility package rather than assuming the legacy
-API exists in the TypeScript 7 package. TypeScript's compiler API guide
-warns that the 7.1 API differs; the 6.0.2 compatibility package exposes the
-legacy API needed for this isolated evaluation.
-Acorn is a small ECMAScript parser with no runtime dependencies and supports
-ESM / CommonJS parsing. These facts justify evaluating them, not selecting
-them for production.
+Source paths, blob hashes, repository commits, license provenance, and
+adjudication notes are recorded in
+`experiments/a1-parser-spike/corpus/manifest.json`. The corpus covers
+JavaScript, JSX, TypeScript, and TSX. Original source headers are preserved.
 
-## Corpus in this slice
+The upstream files are positive syntax samples because they are tracked at the
+pinned commits and were manually reviewed for syntax validity before candidate
+parser execution. This is a small reference set, not an ecosystem-wide sample.
+Six hand-authored controls are kept separate: valid JS/TS/TSX and deliberately
+malformed JS/TS/TSX. Their labels are declared in the manifest, not inferred
+from parser output.
 
-Five hand-authored fixtures:
-- modern JavaScript valid / invalid;
-- TypeScript valid / invalid;
-- TSX valid.
+## Evaluation behavior
 
-The harness records parser versions, Node runtime, parse status, diagnostics,
-AST node counts, and elapsed time. It asserts expected parse status and
-cross-parser agreement for the JavaScript fixtures. CI runs in a separate
-read-only workflow and uploads a 14-day JSON artifact.
+- TypeScript compatibility package: `@typescript/typescript6@6.0.2`; API asserted as `6.0.3`.
+- Acorn: `8.19.0`; applied only to JavaScript samples.
+- Node.js: major version 24.
+- Source and license Git blob hashes are recomputed and checked.
+- Budgets: 32 files, 64 KiB per file, 256 KiB total input, 100,000 AST nodes per parser.
+- Node heap capped at 512 MiB; workflow timeout is five minutes.
+- Report includes true accepts/rejects, false accepts/rejects, diagnostics,
+  AST node counts, and elapsed time.
+
+A parser-recovered tree with syntax diagnostics remains a failed parse. Node
+counts are diagnostic context only and are not treated as complete trees.
 
 ## What this does not establish
 
-- No real-repository coverage or independent accuracy rate.
-- No support for decorators, Flow, JSX variants beyond the included TSX
-  sample, import attributes, proposal syntax, or every compiler option.
-- No symbol resolution, call graph, taint analysis, or security-rule support
-  for JS / TS.
-- No production dependency approval.
-- No claim that parser error recovery is safe for security decisions.
+- No type checking, symbol resolution, call graph, taint analysis, or security findings.
+- No support claim for every decorator, import attribute, proposal syntax, or compiler configuration.
+- No ecosystem-wide accuracy rate from this small corpus.
+- No production dependency approval or runtime integration.
+- No Unicode source-span parity claim yet; that remains a separate gate.
 
-## Acceptance gates before any production adapter
+## Next evidence gate
 
-1. Expand to a pinned, license-reviewed corpus of real JS / TS / TSX files.
-2. Have syntax-validity labels adjudicated independently; include malformed,
-   ambiguous, generated, and edge syntax.
-3. Measure false accepts, false rejects, parser disagreement, and time / memory
-   under explicit file and node budgets.
-4. Compare source coordinates and Unicode offsets against the A1
-   `SourceSpan` contract.
-5. Require incomplete / partial status on parser errors or budget exhaustion;
-   never treat a recovered partial tree as a complete parse.
-6. Keep all adapters opt-in until the corpus and regression gates pass.
-
-## External references checked 2026-12-04
-
-- TypeScript compiler API guide:
-  https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
-- TypeScript 6 compatibility package:
-  https://www.npmjs.com/package/@typescript/typescript6
-- Acorn 8.19.0 package and API:
-  https://www.npmjs.com/package/acorn
-
-The references establish candidate identity and documented API shape only.
-All performance and parse outcomes must come from the committed CI artifact.
+Expand the sample across more independent repositories and language features;
+add adversarial/malformed cases with separately reviewed labels; compare source
+coordinates and Unicode offsets; then measure parser disagreements and bounded
+CPU/memory behavior. Do not merge this experiment or add a production adapter
+until those gates are met.
