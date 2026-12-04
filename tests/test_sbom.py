@@ -286,7 +286,7 @@ class CliTests(_OfflineTree):
 
     def test_incomplete_inventory_emits_marked_sbom_and_exits_two(self):
         tree = _write_tree({
-            "requirements.txt": "requests==2.0.0\\n",
+            "requirements.txt": "requests==2.0.0\n",
             "package.json": "{ invalid json",
         })
         try:
