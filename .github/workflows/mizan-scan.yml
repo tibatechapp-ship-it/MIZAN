@@ -70,7 +70,7 @@ jobs:
       - name: Install scanners (pinned minor versions)
         run: |
           # Bandit SARIF output is an optional extra; base install alone cannot satisfy -f sarif.
-pip install "bandit[sarif]==1.9.4" "semgrep==1.187.0"
+          pip install "bandit[sarif]==1.9.4" "semgrep==1.187.0"
           npm install --no-save --package-lock=false "eslint@10.15.0"
 
       # إنشاء الملفات أولاً لضمان وجودها
