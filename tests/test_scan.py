@@ -74,6 +74,7 @@ legacy = ["requests==2.0.0"]
             from mizan.detector import _read_pyproject_dependencies
             deps = {(d["name"], d["version"]) for d in _read_pyproject_dependencies(path)}
             self.assertIn(("requests", "2.0.0"), deps)
+            self.assertIn(("flask", None), deps)
 
     def test_reads_poetry_dependencies(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -81,12 +82,16 @@ legacy = ["requests==2.0.0"]
             path.write_text(
                 "[tool.poetry.dependencies]\n"
                 "python = '^3.12'\n"
-                "requests = '2.0.0'\n",
+                "requests = '2.0.0'\n"
+                "flask = '^2.3.0'\n"
+                "django = '~4.2.0'\n",
                 encoding="utf-8",
             )
             from mizan.detector import _read_pyproject_dependencies
             deps = {(d["name"], d["version"]) for d in _read_pyproject_dependencies(path)}
             self.assertIn(("requests", "2.0.0"), deps)
+            self.assertIn(("flask", None), deps)
+            self.assertIn(("django", None), deps)
             self.assertNotIn("python", {d["name"] for d in _read_pyproject_dependencies(path)})
 
 
