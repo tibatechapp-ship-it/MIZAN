@@ -879,83 +879,121 @@ def resolve_lockfile_intelligence(dependencies, lockfiles, root):
 
 
 def collect_dependency_inventory(directory="."):
-    """Wave 7-D: the OFFLINE dependency inventory walk.
+    """Walk dependency sources and preserve every coverage limitation.
 
-    Extracted verbatim from scan_dependencies so that the SBOM export
-    reuses the exact same manifest/lockfile/go.sum reading as the
-    vulnerability scanner — one inventory, two consumers, zero drift.
-    Performs NO network I/O: no OSV, no KEV, no cache writes. Returns
-    manifests/lockfiles relative-path lists, the raw dependency records
-    (each with version_source from 7.1), go.sum candidate inventory,
-    and parse findings.
+    The inventory is offline. Unreadable, oversized, malformed, or skipped
+    symlinked inputs are returned as incomplete sources rather than silently
+    disappearing from an otherwise clean inventory.
     """
     root = Path(directory).expanduser().resolve()
-
     if not root.is_dir():
         raise ValueError(f"Invalid directory: {root}")
 
     ignored = {
         ".git", ".venv", "venv", "node_modules",
-        "__pycache__", "dist", "build"
+        "__pycache__", "dist", "build",
     }
-
     manifests = []
     lockfiles = []
     go_sum_candidates = []
     go_candidate_inventory = []
     dependencies = []
     findings = []
+    traversal_errors = []
+    incomplete_sources = []
 
-    for path in root.rglob("*"):
-        if any(part in ignored for part in path.parts):
-            continue
+    def record_traversal_error(path, error):
+        traversal_errors.append({
+            "path": str(path),
+            "error": str(error),
+        })
+        incomplete_sources.append("filesystem-traversal-error")
 
-        is_manifest = path.name in MANIFESTS or _is_requirements_file(path.name)
-        is_lockfile = path.name in LOCKFILES
-        is_go_sum = path.name == _GO_SUM
-        if not path.is_file() or not (is_manifest or is_lockfile or is_go_sum):
-            continue
+    def on_walk_error(exc):
+        record_traversal_error(
+            getattr(exc, "filename", None) or root,
+            type(exc).__name__,
+        )
 
-        if path.stat().st_size > MAX_MANIFEST_SIZE:
-            findings.append({
-                "file": str(path.relative_to(root)),
-                "rule": DEPENDENCY_FINDING_RULE_IDS[3],
-                "severity": "warning",
-                "message": "Manifest exceeds the scanning size limit.",
-            })
-            continue
+    for current, dirs, names in os.walk(
+        root, followlinks=False, onerror=on_walk_error
+    ):
+        current_path = Path(current)
+        retained_dirs = []
+        for name in sorted(dirs):
+            if name in ignored:
+                continue
+            child = current_path / name
+            if child.is_symlink():
+                record_traversal_error(child, "SymlinkSkipped")
+                continue
+            retained_dirs.append(name)
+        dirs[:] = retained_dirs
 
-        if is_go_sum:
-            # item 7.1: go.sum candidates are recorded, never queried.
-            go_sum_candidates.append(str(path.relative_to(root)))
+        for name in sorted(names):
+            path = current_path / name
+            if path.is_symlink():
+                record_traversal_error(path, "SymlinkSkipped")
+                continue
+
+            is_manifest = path.name in MANIFESTS or _is_requirements_file(path.name)
+            is_lockfile = path.name in LOCKFILES
+            is_go_sum = path.name == _GO_SUM
+            if not (is_manifest or is_lockfile or is_go_sum):
+                continue
+
             try:
-                go_candidate_inventory.extend(parse_go_sum_candidates(path))
-            except (ValueError, OSError) as exc:
+                if not path.is_file():
+                    continue
+                size = path.stat().st_size
+            except OSError as exc:
+                record_traversal_error(path, type(exc).__name__)
+                continue
+
+            relative_path = str(path.relative_to(root))
+            if size > MAX_MANIFEST_SIZE:
                 findings.append({
-                    "file": str(path.relative_to(root)),
+                    "file": relative_path,
+                    "rule": DEPENDENCY_FINDING_RULE_IDS[3],
+                    "severity": "warning",
+                    "message": "Manifest exceeds the scanning size limit.",
+                })
+                incomplete_sources.append("manifest-size-limit")
+                continue
+
+            if is_go_sum:
+                # go.sum candidates are recorded, never queried as exact pins.
+                go_sum_candidates.append(relative_path)
+                try:
+                    go_candidate_inventory.extend(parse_go_sum_candidates(path))
+                except (ValueError, OSError, UnicodeError) as exc:
+                    findings.append({
+                        "file": relative_path,
+                        "rule": DEPENDENCY_FINDING_RULE_IDS[4],
+                        "severity": "warning",
+                        "message": str(exc)[:200],
+                    })
+                    incomplete_sources.append("go-sum-parse-error")
+                continue
+
+            try:
+                items = (
+                    parse_lockfile(path)
+                    if is_lockfile else parse_manifest(path, root=root)
+                )
+                (lockfiles if is_lockfile else manifests).append(relative_path)
+                dependencies.extend(items)
+            except (ValueError, OSError, UnicodeError, TypeError, AttributeError) as exc:
+                findings.append({
+                    "file": relative_path,
                     "rule": DEPENDENCY_FINDING_RULE_IDS[4],
                     "severity": "warning",
                     "message": str(exc)[:200],
                 })
-            continue
+                incomplete_sources.append("manifest-parse-error")
 
-        try:
-            items = parse_lockfile(path) if is_lockfile else parse_manifest(path, root=root)
-            (lockfiles if is_lockfile else manifests).append(
-                str(path.relative_to(root)))
-            dependencies.extend(items)
-
-        except (ValueError, OSError, json.JSONDecodeError) as exc:
-            findings.append({
-                "file": str(path.relative_to(root)),
-                "rule": DEPENDENCY_FINDING_RULE_IDS[4],
-                "severity": "warning",
-                "message": str(exc)[:200],
-            })
-
-    # An included requirements file may also be discovered by the
-    # repository walk. Deduplicate the same declaration by its own source
-    # path and section, not by basename or including parent.
+    # An included requirements file may also be discovered by the walk.
+    # Deduplicate by its own relative path and declaration, never basename.
     unique_dependencies = {}
     for dependency in dependencies:
         key = (
@@ -970,16 +1008,9 @@ def collect_dependency_inventory(directory="."):
         unique_dependencies.setdefault(key, dependency)
     dependencies = list(unique_dependencies.values())
 
-    # uv.lock intelligence: manifest ranges the lock vouches for (same
-    # normalized name + same specifier in the lock's own requires-dist)
-    # resolve to the locked exact version, and the workspace root is
-    # reclassified into a named inventory instead of the unresolved set.
-    # Stale constraints stay honestly unresolved for the gate to see.
     dependencies, workspace_root_package = resolve_lockfile_intelligence(
-        dependencies, lockfiles, root)
-    # Registry-resolved pyproject ranges reconciled against the lock's
-    # exact releases — only when ONE unique registry release satisfies
-    # the declared constraint; absent or ambiguous stays unresolved.
+        dependencies, lockfiles, root
+    )
     reconciliation = _reconcile_pyproject_with_uv_lock(dependencies, findings)
 
     return {
@@ -992,6 +1023,8 @@ def collect_dependency_inventory(directory="."):
         "go_candidate_inventory": go_candidate_inventory,
         "dependencies": dependencies,
         "findings": findings,
+        "traversal_errors": traversal_errors,
+        "incomplete_sources": sorted(set(incomplete_sources)),
     }
 
 
