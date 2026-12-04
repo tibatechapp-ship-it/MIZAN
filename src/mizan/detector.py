@@ -570,13 +570,16 @@ def _read_pyproject_dependencies(path):
         return
 
     import re as _re
-    pin = _re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*==\s*([^\s;#]+)")
+    pin = _re.compile(
+        r"^([A-Za-z0-9][A-Za-z0-9_.-]*)\s*==\s*([A-Za-z0-9][A-Za-z0-9.!+_-]*)$"
+    )
     name_re = _re.compile(r"^([A-Za-z0-9][A-Za-z0-9_.-]*)")
 
     def _emit(value):
         if not isinstance(value, str):
             return
-        match = pin.match(value)
+        requirement = value.split(";", 1)[0].strip()
+        match = pin.fullmatch(requirement)
         if match:
             yield {"name": match.group(1), "version": match.group(2),
                    "ecosystem": "PyPI", "version_source": "manifest-pin"}
@@ -628,7 +631,9 @@ def _read_pyproject_dependencies(path):
                     if isinstance(group, dict):
                         sections.append(group.get("dependencies", {}))
             import re as _re2
-            _ver_re = _re2.compile(r"(\d+(?:\.\d+)+)")
+            _exact_version_re = _re2.compile(
+                r"\d+(?:\.\d+){1,3}(?:[A-Za-z0-9.+_-]*)?"
+            )
             for section in sections:
                 if not isinstance(section, dict):
                     continue
@@ -644,11 +649,13 @@ def _read_pyproject_dependencies(path):
                             raw = v
                     if raw is None:
                         continue
-                    cleaned = raw.lstrip("^~<>=!* ").strip()
-                    vmatch = _ver_re.match(cleaned)
-                    if vmatch and not any(c in raw for c in "<>*"):
-                        # Exact version like "2.0.0"
-                        yield {"name": name, "version": vmatch.group(1),
+                    exact = raw.strip()
+                    if _exact_version_re.fullmatch(exact):
+                        # Only a bare complete version is treated as exact.
+                        # Caret, tilde, wildcard, comparator and compound
+                        # constraints remain unresolved instead of being
+                        # truncated into a fabricated installed version.
+                        yield {"name": name, "version": exact,
                                "ecosystem": "PyPI",
                                "version_source": "manifest-pin"}
                     else:
