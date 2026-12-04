@@ -27,11 +27,23 @@ class SemgrepScanner:
                 os.remove(report_path)
             result = subprocess.run(
                 ["bandit", "-r", self.target_dir, "-f", "sarif", "-o", report_path,
-                 "-q", "-x", ".venv,venv,node_modules,run_mizan.py,src/mizan/"],
+                 "-q", "-x", ".venv,venv,node_modules,tests,run_mizan.py"],
                 capture_output=True, text=True
             )
-            if result.returncode not in (0, 1) or not os.path.isfile(report_path):
-                print("❌ [MIZAN] تعذر إكمال Bandit؛ لا تُعد النتيجة نظيفة.")
+            if result.returncode not in (0, 1):
+                # Preserve the actionable tool diagnostic without dumping
+                # source snippets or command arguments into CI logs.
+                detail = (result.stderr or "").strip()[-800:]
+                suffix = f": {detail}" if detail else ""
+                print(
+                    f"❌ [MIZAN] فشل Bandit برمز {result.returncode}{suffix}"
+                )
+                return False, []
+            if not os.path.isfile(report_path):
+                print(
+                    "❌ [MIZAN] لم يُنتج Bandit تقرير SARIF رغم انتهاء "
+                    "الأمر برمز مقبول؛ التغطية غير مكتملة."
+                )
                 return False, []
             with open(report_path, "r", encoding="utf-8") as report:
                 data = json.load(report)
