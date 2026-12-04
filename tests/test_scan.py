@@ -9,7 +9,7 @@ from mizan.detector import (
     _read_package_lock, _read_poetry_lock, iter_locked_packages,
 )
 from mizan.sarif import build_sarif
-from mizan.scan import scan_repository
+from mizan.scan import main as scan_main, scan_repository
 from mizan.vulnerabilities import OsvScanError, check_vulnerabilities, parse_requirements_txt
 
 
@@ -193,6 +193,31 @@ class ScanEndToEndTests(unittest.TestCase):
             result = scan_repository(Path(temp))
             self.assertEqual(result["dependencies_checked"], 0)
             self.assertEqual(result["findings"], [])
+
+
+class ScanCompletenessTests(unittest.TestCase):
+    def test_truncated_scan_exits_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = {
+                "root": temp, "files_scanned": 10, "truncated": True,
+                "traversal_errors": [], "dependencies_checked": 0,
+                "dependencies_declared": 0, "unresolved_dependencies": [],
+                "findings": [], "osv_errors": [], "osv_unchecked": [],
+            }
+            with patch("mizan.scan.scan_repository", return_value=result):
+                self.assertEqual(scan_main([temp, "--format", "json"]), 2)
+
+    def test_traversal_error_exits_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            result = {
+                "root": temp, "files_scanned": 10, "truncated": False,
+                "traversal_errors": [{"path": "private", "error": "PermissionError"}],
+                "dependencies_checked": 0, "dependencies_declared": 0,
+                "unresolved_dependencies": [], "findings": [],
+                "osv_errors": [], "osv_unchecked": [],
+            }
+            with patch("mizan.scan.scan_repository", return_value=result):
+                self.assertEqual(scan_main([temp, "--format", "json"]), 2)
 
 
 if __name__ == "__main__":
