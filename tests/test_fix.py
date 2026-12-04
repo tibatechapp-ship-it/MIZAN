@@ -280,7 +280,7 @@ class ApplyFixesTests(unittest.TestCase):
                 ecosystem="PyPI", current_version="2.0.0",
                 target_version="2.32.5", vuln_ids=["X"],
             )]
-            result = apply_fixes(root, plans, validate=True)
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertFalse(result.rolled_back)
             self.assertEqual(len(result.applied), 1)
             self.assertTrue(result.tests_passed)
@@ -320,7 +320,7 @@ class ApplyFixesTests(unittest.TestCase):
                     target_version="3.0.0", vuln_ids=["B"],
                 ),
             ]
-            result = apply_fixes(root, plans, validate=True)
+            result = apply_fixes(root, plans, validate=True, trust_tests=True)
             self.assertFalse(result.tests_passed)
             self.assertEqual(set(result.rolled_back), {
                 "service_a/requirements.txt", "service_b/requirements.txt",
@@ -333,7 +333,7 @@ class ApplyFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "requirements.txt"
-            original = "requests==2.0.0\\n"
+            original = "requests==2.0.0\n"
             manifest.write_text(original, encoding="utf-8")
             plan = FixPlan(
                 manifest="requirements.txt", package="requests",
@@ -354,7 +354,7 @@ class ApplyFixesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             manifest = root / "requirements.txt"
-            original = "requests==2.0.0\\n"
+            original = "requests==2.0.0\n"
             manifest.write_text(original, encoding="utf-8")
             plan = FixPlan(
                 manifest="requirements.txt", package="requests",
@@ -364,7 +364,7 @@ class ApplyFixesTests(unittest.TestCase):
 
             def partial_write_then_fail(root_arg, plan_arg):
                 (root_arg / plan_arg.manifest).write_text(
-                    "requests==9.9.9\\n", encoding="utf-8"
+                    "requests==9.9.9\n", encoding="utf-8"
                 )
                 raise OSError("simulated disk write failure")
 
