@@ -12,7 +12,7 @@ const outputArg = process.argv.findIndex((value) => value === "--output");
 const outputPath = outputArg >= 0 ? process.argv[outputArg + 1] : "results.json";
 
 if (ts.version !== "6.0.3" || acorn.version !== "8.19.0") {
-  throw new Error(\`Unexpected parser API versions: TypeScript \${ts.version}; Acorn \${acorn.version}\`);
+  throw new Error("Unexpected parser API versions: TypeScript " + ts.version + "; Acorn " + acorn.version);
 }
 if (manifest.schema !== "mizan.a1-parser-corpus.v1") throw new Error("Unsupported corpus manifest schema");
 
@@ -27,13 +27,13 @@ if (entries.length > limits.maxFiles) throw new Error("Corpus file-count budget 
 
 function gitBlobSha(content) {
   const bytes = Buffer.from(content, "utf8");
-  return createHash("sha1").update(Buffer.from(\`blob \${bytes.length}\\0\`)).update(bytes).digest("hex");
+  return createHash("sha1").update(Buffer.from("blob " + bytes.length + "\0")).update(bytes).digest("hex");
 }
 
 function resolveCorpusPath(relativePath) {
   const normalized = path.posix.normalize(relativePath);
   if (normalized.startsWith("../") || normalized === ".." || path.isAbsolute(relativePath)) {
-    throw new Error(\`Unsafe corpus path: \${relativePath}\`);
+    throw new Error("Unsafe corpus path: " + relativePath);
   }
   return path.join(here, normalized);
 }
@@ -42,8 +42,8 @@ const total = { bytes: 0 };
 function readBounded(relativePath) {
   const fullPath = resolveCorpusPath(relativePath);
   const stat = fs.statSync(fullPath);
-  if (!stat.isFile()) throw new Error(\`Not a regular corpus file: \${relativePath}\`);
-  if (stat.size > limits.maxFileBytes) throw new Error(\`Per-file byte budget exceeded: \${relativePath}\`);
+  if (!stat.isFile()) throw new Error("Not a regular corpus file: " + relativePath);
+  if (stat.size > limits.maxFileBytes) throw new Error("Per-file byte budget exceeded: " + relativePath);
   total.bytes += stat.size;
   if (total.bytes > limits.maxTotalBytes) throw new Error("Total corpus byte budget exceeded");
   return fs.readFileSync(fullPath, "utf8");
@@ -94,11 +94,11 @@ function parseWithTypeScript(relativePath, source) {
         : ts.ScriptKind.JS;
   const file = ts.createSourceFile(relativePath, source, ts.ScriptTarget.Latest, true, scriptKind);
   const nodes = countTypeScriptNodes(file);
-  const diagnostics = file.parseDiagnostics ?? [];
+  const diagnostics = file.parseDiagnostics || [];
   const status = nodes.truncated ? "budget_exceeded" : diagnostics.length ? "failed" : "parsed";
   return {
     parser: "typescript",
-    status,
+    status: status,
     nodeCount: nodes.count,
     nodeTraversalTruncated: nodes.truncated,
     diagnosticCount: diagnostics.length,
@@ -133,7 +133,7 @@ function parseWithAcorn(relativePath, source) {
       nodeCount: 0,
       nodeTraversalTruncated: false,
       diagnosticCount: 1,
-      diagnosticCodes: [error.name ?? "ParseError"],
+      diagnosticCodes: [error.name || "ParseError"],
       durationMs: Number((performance.now() - started).toFixed(3)),
     };
   }
@@ -142,7 +142,7 @@ function parseWithAcorn(relativePath, source) {
 for (const repository of manifest.repositories) {
   const licenseText = readBounded(repository.license_copy);
   if (gitBlobSha(licenseText) !== repository.license_blob_sha) {
-    throw new Error(\`License provenance hash mismatch: \${repository.repository}\`);
+    throw new Error("License provenance hash mismatch: " + repository.repository);
   }
 }
 
@@ -164,18 +164,18 @@ function recordMetric(parser, expected, actual) {
 }
 
 for (const entry of entries) {
-  if (entry.adjudication?.status !== "reviewed" || !entry.adjudication?.method) {
-    throw new Error(\`Missing adjudication metadata: \${entry.id}\`);
+  if (!entry.adjudication || entry.adjudication.status !== "reviewed" || !entry.adjudication.method) {
+    throw new Error("Missing adjudication metadata: " + entry.id);
   }
   const source = readBounded(entry.path);
   if (entry.source) {
     const pinnedRepo = manifest.repositories.find((item) => item.id === entry.source.repository_id);
     if (!pinnedRepo || pinnedRepo.repository !== entry.source.repository ||
         pinnedRepo.commit !== entry.source.commit) {
-      throw new Error(\`Repository/commit pin mismatch: \${entry.id}\`);
+      throw new Error("Repository/commit pin mismatch: " + entry.id);
     }
     if (gitBlobSha(source) !== entry.source.git_blob_sha) {
-      throw new Error(\`Upstream Git blob SHA mismatch: \${entry.id}\`);
+      throw new Error("Upstream Git blob SHA mismatch: " + entry.id);
     }
   }
 
@@ -192,7 +192,7 @@ for (const entry of entries) {
     path: entry.path,
     language: entry.language,
     expected: entry.expected,
-    provenance: entry.source ?? { kind: "hand-authored-control" },
+    provenance: entry.source || { kind: "hand-authored-control" },
     adjudication: entry.adjudication,
     parsers: parserResults,
   });
@@ -203,18 +203,16 @@ const report = {
   purpose: "bounded parser syntax evaluation; not semantic analysis or a production accuracy claim",
   runtime: { node: process.version, platform: process.platform, arch: process.arch },
   parsers: { typescript_compat_package: "6.0.2", typescript_api: ts.version, acorn: acorn.version },
-  budgets: { ...limits, total_bytes_read: total.bytes },
+  budgets: { max_files: limits.maxFiles, max_file_bytes: limits.maxFileBytes, max_total_bytes: limits.maxTotalBytes, max_ast_nodes_per_parser: limits.maxNodes, total_bytes_read: total.bytes },
   corpus: {
     files: entries.length,
     real_world_files: manifest.samples.length,
     hand_authored_controls: manifest.controls.length,
-    repositories: manifest.repositories.map(({ id, repository, commit, license_spdx }) => ({
-      id, repository, commit, license_spdx,
-    })),
+    repositories: manifest.repositories.map(({ id, repository, commit, license_spdx }) => ({ id, repository, commit, license_spdx })),
   },
   metrics: Object.fromEntries(metrics),
-  results,
-  failures,
+  results: results,
+  failures: failures,
   passed: failures.length === 0,
 };
 
