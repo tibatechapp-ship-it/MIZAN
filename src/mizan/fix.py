@@ -64,11 +64,14 @@ def _min_fixed_for_vuln(vuln, package=None, ecosystem=None):
             affected_package = affected.get("package")
             if not isinstance(affected_package, dict):
                 continue
-            affected_name = str(affected_package.get("name", "")).casefold()
+            normalize_name = lambda value: re.sub(
+                r"[-_.]+", "-", str(value).casefold()
+            )
+            affected_name = normalize_name(affected_package.get("name", ""))
             affected_ecosystem = str(
                 affected_package.get("ecosystem", "")
             ).casefold()
-            if package is not None and affected_name != str(package).casefold():
+            if package is not None and affected_name != normalize_name(package):
                 continue
             if ecosystem is not None and affected_ecosystem != str(ecosystem).casefold():
                 continue
