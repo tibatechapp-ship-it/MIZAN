@@ -370,29 +370,55 @@ def detect_project(directory="."):
     }
 
 
+def _unresolved_manifest(path, ecosystem, reason="manifest-parse-error", name=None):
+    """Represent a manifest the parser could not safely interpret."""
+    return {
+        "name": name or f"<{reason}:{path.name}>",
+        "version": None,
+        "ecosystem": ecosystem,
+        "version_source": reason,
+    }
+
+
 def _read_package_lock(path):
     """Yield {name, version, ecosystem, version_source} from package-lock.json (v2/v3)."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeError):
+        yield _unresolved_manifest(path, "npm", "manifest-read-error")
+        return
+    except json.JSONDecodeError:
+        yield _unresolved_manifest(path, "npm", "manifest-parse-error")
         return
     if not isinstance(data, dict):
+        yield _unresolved_manifest(path, "npm", "manifest-schema-unresolved")
         return
-    packages = data.get("packages") or {}
+    packages = data.get("packages")
     if not isinstance(packages, dict):
+        # package-lock v1 and malformed lockfiles are not silently clean.
+        yield _unresolved_manifest(path, "npm", "manifest-schema-unresolved")
         return
     for key, entry in packages.items():
-        if not key or not isinstance(entry, dict):
+        if not key:
             continue
         name = key.split("node_modules/")[-1]
+        if not isinstance(entry, dict):
+            yield _unresolved_manifest(
+                path, "npm", "lockfile-entry-unresolved", name=name
+            )
+            continue
         version = entry.get("version")
-        if name and version:
+        if name and isinstance(version, str) and version:
             yield {
                 "name": name,
                 "version": version,
                 "ecosystem": "npm",
                 "version_source": "lockfile",
             }
+        elif name:
+            yield _unresolved_manifest(
+                path, "npm", "lockfile-version-unresolved", name=name
+            )
 
 
 def _read_poetry_lock(path):
