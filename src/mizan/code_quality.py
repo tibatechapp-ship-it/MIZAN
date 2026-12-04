@@ -37,13 +37,26 @@ class CodeQualityScanner:
                 text=True
             )
             
-            # التحقق من وجود أخطاء تقنية في تشغيل ESLint نفسه
+            # Exit 2 and above are tool/configuration failures, not clean scans.
+            if result.returncode not in (0, 1):
+                print(f"❌ [MIZAN] فشل تشغيل ESLint (exit {result.returncode}):\n{result.stderr}")
+                return False, []
             if result.stderr and not result.stdout:
                 print(f"❌ [MIZAN] خطأ في تشغيل ESLint:\n{result.stderr}")
                 return False, []
 
-            # تحليل النتائج
-            issues = json.loads(result.stdout) if result.stdout else []
+            # Parse the report strictly; malformed output is incomplete.
+            try:
+                issues = json.loads(result.stdout) if result.stdout else []
+            except (TypeError, json.JSONDecodeError) as exc:
+                print(f"❌ [MIZAN] تقرير ESLint غير صالح: {type(exc).__name__}")
+                return False, []
+            if not isinstance(issues, list):
+                print("❌ [MIZAN] تقرير ESLint لا يحتوي قائمة نتائج.")
+                return False, []
+            if result.returncode == 1 and not issues:
+                print("❌ [MIZAN] انتهى ESLint برمز خطأ دون نتائج قابلة للتحقق.")
+                return False, []
             total_errors = sum(item.get("errorCount", 0) for item in issues)
             total_warnings = sum(item.get("warningCount", 0) for item in issues)
 
