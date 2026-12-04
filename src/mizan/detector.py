@@ -104,12 +104,21 @@ def _read_manifest_text(path, *, errors="strict"):
         return None
 
 
-def collect_files(root: Path):
-    """Collect regular project files without following symlinks."""
+def collect_files(root: Path, *, return_errors=False):
+    """Collect files; optionally expose traversal errors for completeness checks."""
     files = []
     truncated = False
+    traversal_errors = []
 
-    for current, dirs, names in os.walk(root, followlinks=False):
+    def record_walk_error(error):
+        traversal_errors.append({
+            "path": str(getattr(error, "filename", "") or ""),
+            "error": type(error).__name__,
+        })
+
+    for current, dirs, names in os.walk(
+        root, followlinks=False, onerror=record_walk_error
+    ):
         current_path = Path(current)
 
         dirs[:] = sorted(
@@ -127,10 +136,12 @@ def collect_files(root: Path):
 
             if len(files) >= MAX_FILES:
                 truncated = True
-                return files, truncated
+                return (files, truncated, traversal_errors) if return_errors else (files, truncated)
 
             files.append(path)
 
+    if return_errors:
+        return files, truncated, traversal_errors
     return files, truncated
 
 
