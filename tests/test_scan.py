@@ -309,6 +309,34 @@ class ScanCompletenessTests(unittest.TestCase):
         )
         self.assertEqual(result["findings"], [])
 
+    def test_skipped_symlinks_make_scan_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            outside = Path(temp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (outside / "requirements.txt").write_text(
+                "requests==2.0.0\\n", encoding="utf-8"
+            )
+            try:
+                (root / "requirements-link.txt").symlink_to(
+                    outside / "requirements.txt"
+                )
+                (root / "vendor-link").symlink_to(
+                    outside, target_is_directory=True
+                )
+            except OSError as exc:
+                self.skipTest(f"symlink creation unavailable: {exc}")
+
+            result = scan_repository(root)
+
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertEqual(
+            sum(item["error"] == "SymlinkSkipped" for item in result["traversal_errors"]),
+            2,
+        )
+        self.assertEqual(result["dependencies_checked"], 0)
+
     def test_traversal_error_exits_incomplete(self):
         with tempfile.TemporaryDirectory() as temp:
             result = {
