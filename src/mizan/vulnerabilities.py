@@ -516,6 +516,10 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
 
 def parse_dependencies(files, *, root=None):
     """Extract deduplicated dependencies with exact manifest provenance."""
+    if root is None and files:
+        candidates = [str(Path(path).resolve()) for path in files]
+        common = Path(os.path.commonpath(candidates))
+        root = common if common.is_dir() else common.parent
     seen = set()
     result = []
 
