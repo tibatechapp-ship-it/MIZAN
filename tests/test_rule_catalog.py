@@ -67,7 +67,7 @@ class RuleCatalogTests(unittest.TestCase):
     def test_subsystem_signal_kinds_keep_semantics_separate(self):
         self.assertEqual({x.signal_kind for x in CI_FINDING_RULES}, {"scanner-finding"})
         self.assertEqual({x.signal_kind for x in REPO_HEALTH_CHECKS}, {"posture-check"})
-        self.assertEqual({x.signal_kind for x in DEPENDENCY_FINDING_RULES}, {"inventory-finding")
+        self.assertEqual({x.signal_kind for x in DEPENDENCY_FINDING_RULES}, {"inventory-finding"})
 
     def test_every_rule_has_implementation_and_test_provenance(self):
         root = Path(__file__).resolve().parents[1]
