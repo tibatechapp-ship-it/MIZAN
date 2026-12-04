@@ -284,7 +284,7 @@ class ScanCompletenessTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "pyproject.toml").write_text(
-                "[project\\nname = 'broken'\\n", encoding="utf-8"
+                "[project\nname = 'broken'\n", encoding="utf-8"
             )
             result = scan_repository(root)
         self.assertEqual(result["scan_state"], "incomplete")
