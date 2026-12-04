@@ -39,6 +39,57 @@ class DependencyScannerTests(unittest.TestCase):
 
             self.assertEqual(result["dependencies_count"], 2)
 
+    def test_requirements_includes_and_ranges_are_not_dropped(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "requirements.txt").write_text(
+                "requests>=2.0\n"
+                "PyYAML==6.0\n"
+                "-r base.txt\n",
+                encoding="utf-8",
+            )
+            (root / "base.txt").write_text(
+                "urllib3==2.0.0\n", encoding="utf-8"
+            )
+            result = scan_dependencies(root)
+            self.assertEqual(result["dependencies_count"], 3)
+            by_name = {item["name"]: item for item in result["dependencies"]}
+            self.assertIsNone(by_name["requests"]["version"])
+            self.assertEqual(
+                by_name["requests"]["version_source"],
+                "manifest-range-unresolved",
+            )
+            self.assertEqual(by_name["urllib3"]["version"], "2.0.0")
+            self.assertEqual(by_name["urllib3"]["source"], "base.txt")
+
+    def test_compound_pypi_constraint_is_not_misclassified_as_exact(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "requirements.txt").write_text(
+                "requests==2.31.0,!=2.32.0\n", encoding="utf-8"
+            )
+            result = scan_dependencies(root)
+            dependency = result["dependencies"][0]
+            self.assertIsNone(dependency["version"])
+            self.assertEqual(
+                dependency["version_source"],
+                "manifest-range-unresolved",
+            )
+
+    def test_poetry_prerelease_pin_preserves_full_version(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "pyproject.toml").write_text(
+                "[tool.poetry.dependencies]\n"
+                'requests = "==2.31.0rc1"\n',
+                encoding="utf-8",
+            )
+            result = scan_dependencies(root)
+            dependency = result["dependencies"][0]
+            self.assertEqual(dependency["version"], "2.31.0rc1")
+            self.assertEqual(dependency["version_source"], "manifest-pin")
+
+
     def test_detects_package_json(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
