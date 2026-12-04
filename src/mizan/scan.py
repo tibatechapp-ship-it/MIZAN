@@ -24,7 +24,7 @@ def scan_repository(root):
     query per package. Local caching is opt-in via MIZAN_OSV_CACHE=1.
     """
     files, truncated, traversal_errors = collect_files(root, return_errors=True)
-    dependencies = parse_dependencies(files)
+    dependencies = parse_dependencies(files, root=root)
 
     # Wave 7-A (item 7.3): dependencies without an exact version are
     # NAMED, never silently dropped and never matched against a guessed
