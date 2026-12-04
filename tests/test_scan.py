@@ -228,7 +228,7 @@ class ManifestIdentityTests(unittest.TestCase):
             second.parent.mkdir()
             first.write_text("requests==2.0.0\n", encoding="utf-8")
             second.write_text("requests==2.0.0\n", encoding="utf-8")
-            dependencies = parse_dependencies([first, second], root=root)
+            dependencies = parse_dependencies([first, second])
             manifests = {item["manifest"] for item in dependencies}
             self.assertEqual(manifests, {
                 "service_a/requirements.txt",
