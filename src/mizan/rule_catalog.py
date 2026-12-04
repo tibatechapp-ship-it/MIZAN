@@ -174,3 +174,9 @@ DEPENDENCY_FINDING_RULES = (
 CI_FINDING_RULE_IDS = tuple(item.signal_id for item in CI_FINDING_RULES)
 REPO_HEALTH_CHECK_IDS = tuple(item.signal_id for item in REPO_HEALTH_CHECKS)
 DEPENDENCY_FINDING_RULE_IDS = tuple(item.signal_id for item in DEPENDENCY_FINDING_RULES)
+
+
+# Stable output-contract identifiers (not detector rules).
+DEPENDENCY_ADVISORY_SCHEMA_ID = "dependency-advisory.v1"
+MIZAN_SBOM_SCHEMA_ID = "mizan-sbom.v1"
+OSV_FINDING_ID_PREFIX = "osv-"
