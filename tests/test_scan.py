@@ -10,6 +10,7 @@ from mizan.detector import (
 )
 from mizan.sarif import build_sarif
 from mizan.scan import main as scan_main, scan_repository
+from mizan.vulnerabilities import parse_dependencies
 from mizan.vulnerabilities import OsvScanError, check_vulnerabilities, parse_requirements_txt
 
 
@@ -211,6 +212,24 @@ class BackupIgnoredTests(unittest.TestCase):
                 any(".mizan" in str(f) for f in files),
                 "Backup files must be excluded from scan"
             )
+
+
+class ManifestIdentityTests(unittest.TestCase):
+    def test_same_named_requirements_files_keep_distinct_relative_paths(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root / "service_a" / "requirements.txt"
+            second = root / "service_b" / "requirements.txt"
+            first.parent.mkdir()
+            second.parent.mkdir()
+            first.write_text("requests==2.0.0\n", encoding="utf-8")
+            second.write_text("requests==2.0.0\n", encoding="utf-8")
+            dependencies = parse_dependencies([first, second], root=root)
+            manifests = {item["manifest"] for item in dependencies}
+            self.assertEqual(manifests, {
+                "service_a/requirements.txt",
+                "service_b/requirements.txt",
+            })
 
 
 class ScanEndToEndTests(unittest.TestCase):
