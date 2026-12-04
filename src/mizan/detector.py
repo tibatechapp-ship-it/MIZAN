@@ -120,18 +120,30 @@ def collect_files(root: Path, *, return_errors=False):
         root, followlinks=False, onerror=record_walk_error
     ):
         current_path = Path(current)
-
-        dirs[:] = sorted(
-            name
-            for name in dirs
-            if name not in IGNORED
-            and not (current_path / name).is_symlink()
-        )
+        retained_dirs = []
+        for name in sorted(dirs):
+            if name in IGNORED:
+                continue
+            child = current_path / name
+            if child.is_symlink():
+                traversal_errors.append({
+                    "path": str(child),
+                    "error": "SymlinkSkipped",
+                })
+                continue
+            retained_dirs.append(name)
+        dirs[:] = retained_dirs
 
         for name in sorted(names):
             path = current_path / name
 
-            if path.is_symlink() or not path.is_file():
+            if path.is_symlink():
+                traversal_errors.append({
+                    "path": str(path),
+                    "error": "SymlinkSkipped",
+                })
+                continue
+            if not path.is_file():
                 continue
 
             if len(files) >= MAX_FILES:
