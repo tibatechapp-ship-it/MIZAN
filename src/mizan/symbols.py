@@ -224,14 +224,7 @@ class _SymbolCollector(ast.NodeVisitor):
         self.scope_stack.pop()
 
     def _visit_outer_function_expressions(self, node) -> None:
-        """Visit decorators/defaults and annotations in their execution scopes."""
-        for decorator in node.decorator_list:
-            self.visit(decorator)
-        for default in node.args.defaults:
-            self.visit(default)
-        for default in node.args.kw_defaults:
-            if default is not None:
-                self.visit(default)
+        """Visit function annotations in the active lexical annotation scope."""
         for arg in (
             list(node.args.posonlyargs)
             + list(node.args.args)
