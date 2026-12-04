@@ -76,6 +76,26 @@ class DependencyScannerTests(unittest.TestCase):
                 "manifest-range-unresolved",
             )
 
+    def test_git_and_path_dependencies_remain_unresolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "pyproject.toml").write_text(
+                "[project]\n"
+                'dependencies = ["internal-lib @ git+https://example.invalid/lib.git"]\n'
+                "\n"
+                "[tool.poetry.dependencies]\n"
+                'local-lib = {path = "../local-lib", version = "2.0.0"}\n',
+                encoding="utf-8",
+            )
+            result = scan_dependencies(root)
+            by_name = {item["name"]: item for item in result["dependencies"]}
+            self.assertIsNone(by_name["internal-lib"]["version"])
+            self.assertIsNone(by_name["local-lib"]["version"])
+            self.assertEqual(
+                by_name["local-lib"]["version_source"],
+                "manifest-source-unresolved",
+            )
+
     def test_poetry_prerelease_pin_preserves_full_version(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
