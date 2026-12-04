@@ -27,6 +27,10 @@ inputs:
     description: 'Path to write the SARIF report'
     required: false
     default: 'mizan-results.sarif'
+  upload-sarif:
+    description: 'Upload SARIF to GitHub Code Scanning; disable in read-only jobs and publish from a trusted job'
+    required: false
+    default: 'true'
   python-version:
     description: 'Python version to use'
     required: false
@@ -113,7 +117,7 @@ runs:
         echo "::notice::MIZAN scan completed (exit $RC): $COUNT vulnerabilities"
 
     - name: Upload SARIF to GitHub Code Scanning
-      if: always() && hashFiles(inputs.sarif-output) != ''
+      if: inputs.upload-sarif == 'true' && always() && hashFiles(inputs.sarif-output) != ''
       uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4 (pinned; bumped from v3)
       with:
         sarif_file: ${{ inputs.sarif-output }}
