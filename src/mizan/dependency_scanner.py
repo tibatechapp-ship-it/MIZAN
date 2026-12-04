@@ -954,6 +954,23 @@ def collect_dependency_inventory(directory="."):
                 "message": str(exc)[:200],
             })
 
+    # An included requirements file may also be discovered by the
+    # repository walk. Deduplicate the same declaration by its own source
+    # path and section, not by basename or including parent.
+    unique_dependencies = {}
+    for dependency in dependencies:
+        key = (
+            dependency.get("source"),
+            dependency.get("ecosystem"),
+            dependency.get("name"),
+            dependency.get("constraint"),
+            dependency.get("version"),
+            dependency.get("scope"),
+            dependency.get("section"),
+        )
+        unique_dependencies.setdefault(key, dependency)
+    dependencies = list(unique_dependencies.values())
+
     # uv.lock intelligence: manifest ranges the lock vouches for (same
     # normalized name + same specifier in the lock's own requires-dist)
     # resolve to the locked exact version, and the workspace root is
