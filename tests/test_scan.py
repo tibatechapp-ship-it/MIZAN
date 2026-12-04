@@ -109,6 +109,9 @@ class RequirementsTxtTests(unittest.TestCase):
     def test_extracts_exact_pins_only(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "requirements.txt"
+            (Path(temp) / "base.txt").write_text(
+                "urllib3==1.0.0\n", encoding="utf-8"
+            )
             path.write_text(
                 "requests==2.0.0\n"
                 "flask>=1.0.0\n"
@@ -117,8 +120,11 @@ class RequirementsTxtTests(unittest.TestCase):
                 "django==3.2.0  # pinned\n",
                 encoding="utf-8",
             )
-            deps = {(d["name"], d["version"]) for d in parse_requirements_txt(path)}
-            self.assertEqual(deps, {("requests", "2.0.0"), ("django", "3.2.0")})
+            deps = {(d["name"], d["version"]) for d in parse_requirements_txt(path, root=temp)}
+            self.assertEqual(deps, {
+                ("requests", "2.0.0"), ("flask", None),
+                ("django", "3.2.0"), ("urllib3", "1.0.0"),
+            })
 
 
 class OsvClientTests(unittest.TestCase):
