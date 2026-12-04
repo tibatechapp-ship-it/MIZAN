@@ -52,6 +52,10 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
         )
         item_symbols = [symbol for symbol in result.symbols if symbol.name == "item"]
         self.assertGreaterEqual(len(item_symbols), 1)
+        self.assertTrue(
+            any(span.start_line == 4 for span in item_symbols[0].declarations),
+            "capture definition must be represented separately from the earlier assignment",
+        )
         refs = [ref for ref in result.references if ref.name == "item"]
         self.assertTrue(refs)
         self.assertTrue(
