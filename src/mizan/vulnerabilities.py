@@ -495,7 +495,7 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
             constraint = requirement
             version = None
             version_source = "manifest-url-unresolved"
-        elif requirement.startswith(("git+", "hg+", "svn+", "bzr+", "file:", "./", "../", "/")):
+        elif requirement.startswith(("git+", "hg+", "svn+", "bzr+", "file:", "http://", "https://", "./", "../", "/")):
             name = f"<direct-reference:{Path(requirement).name or 'local'}>"
             constraint = requirement
             version = None
