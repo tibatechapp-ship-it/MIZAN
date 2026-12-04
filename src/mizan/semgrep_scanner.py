@@ -15,18 +15,31 @@ class SemgrepScanner:
         return (bandit_success and semgrep_success), (bandit_results + semgrep_results)
 
     def _run_bandit(self):
+        report_path = "bandit.sarif"
         try:
+            if os.path.exists(report_path):
+                os.remove(report_path)
             result = subprocess.run(
-                ["bandit", "-r", self.target_dir, "-f", "sarif", "-o", "bandit.sarif", "-q", "-x", ".venv,venv,node_modules,run_mizan.py,src/mizan/"],
+                ["bandit", "-r", self.target_dir, "-f", "sarif", "-o", report_path,
+                 "-q", "-x", ".venv,venv,node_modules,run_mizan.py,src/mizan/"],
                 capture_output=True, text=True
             )
-            if os.path.exists("bandit.sarif"):
-                with open("bandit.sarif", "r") as f:
-                    data = json.load(f)
-                    runs = data.get("runs", [])
-                    if runs and len(runs[0].get("results", [])) > 0:
-                        print(f"🚨 [MIZAN] اكتشف Bandit {len(runs[0]['results'])} مشاكل/ثغرات في Python!")
-                        return False, runs[0]["results"]
+            if result.returncode not in (0, 1) or not os.path.isfile(report_path):
+                print("❌ [MIZAN] تعذر إكمال Bandit؛ لا تُعد النتيجة نظيفة.")
+                return False, []
+            with open(report_path, "r", encoding="utf-8") as report:
+                data = json.load(report)
+            runs = data.get("runs", [])
+            if not runs or not isinstance(runs[0].get("results"), list):
+                print("❌ [MIZAN] تقرير Bandit غير مكتمل أو غير صالح.")
+                return False, []
+            findings = runs[0]["results"]
+            if findings:
+                print(f"🚨 [MIZAN] اكتشف Bandit {len(findings)} مشاكل/ثغرات في Python!")
+                return False, findings
+            if result.returncode != 0:
+                print("❌ [MIZAN] انتهى Bandit برمز غير متوقع دون نتائج قابلة للتحقق.")
+                return False, []
             print("✅ [MIZAN] لم يكتشف Bandit أي مشاكل في Python.")
             return True, []
         except Exception as e:
@@ -34,25 +47,38 @@ class SemgrepScanner:
             return False, []
 
     def _run_semgrep_tool(self):
+        report_path = "semgrep.sarif"
         try:
             subprocess.run(["semgrep", "--version"], capture_output=True, check=True)
-        except (FileNotFoundError, subprocess.CalledProcessError):
-            print("⚠️ Semgrep غير مثبت على هذا النظام. تغطية الفحص غير مكتملة.")
+        except Exception:
+            print("⚠️ Semgrep غير متاح. تغطية الفحص غير مكتملة.")
             return False, []
 
         print("🔍 [MIZAN] جاري الفحص الشامل باستخدام Semgrep (جميع اللغات)...")
         try:
+            if os.path.exists(report_path):
+                os.remove(report_path)
             result = subprocess.run(
-                ["semgrep", "scan", "--config=auto", "--sarif", "--output", "semgrep.sarif", self.target_dir],
+                ["semgrep", "scan", "--config=auto", "--sarif", "--output",
+                 report_path, self.target_dir],
                 capture_output=True, text=True
             )
-            if os.path.exists("semgrep.sarif"):
-                with open("semgrep.sarif", "r") as f:
-                    data = json.load(f)
-                    runs = data.get("runs", [])
-                    if runs and len(runs[0].get("results", [])) > 0:
-                        print(f"🚨 [MIZAN] اكتشف Semgrep {len(runs[0]['results'])} مشاكل/ثغرات في لغات متعددة!")
-                        return False, runs[0]["results"]
+            if result.returncode not in (0, 1) or not os.path.isfile(report_path):
+                print("❌ [MIZAN] تعذر إكمال Semgrep؛ لا تُعد النتيجة نظيفة.")
+                return False, []
+            with open(report_path, "r", encoding="utf-8") as report:
+                data = json.load(report)
+            runs = data.get("runs", [])
+            if not runs or not isinstance(runs[0].get("results"), list):
+                print("❌ [MIZAN] تقرير Semgrep غير مكتمل أو غير صالح.")
+                return False, []
+            findings = runs[0]["results"]
+            if findings:
+                print(f"🚨 [MIZAN] اكتشف Semgrep {len(findings)} مشاكل/ثغرات في لغات متعددة!")
+                return False, findings
+            if result.returncode != 0:
+                print("❌ [MIZAN] انتهى Semgrep برمز غير متوقع دون نتائج قابلة للتحقق.")
+                return False, []
             print("✅ [MIZAN] لم يكتشف Semgrep أي مشاكل.")
             return True, []
         except Exception as e:
