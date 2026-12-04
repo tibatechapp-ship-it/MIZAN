@@ -112,6 +112,17 @@ def build_sarif(scan_result):
             scan_result.get("traversal_errors") or []),
     }
 
+    execution_successful = scan_state == "completed"
+    invocation = {"executionSuccessful": execution_successful}
+    if not execution_successful:
+        reason = ", ".join(incomplete_sources) or scan_state
+        invocation["toolExecutionNotifications"] = [{
+            "level": "warning",
+            "message": {
+                "text": f"MIZAN scan incomplete: {reason}",
+            },
+        }]
+
     document = {
         "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
         "version": SARIF_VERSION,
@@ -125,6 +136,7 @@ def build_sarif(scan_result):
                 }
             },
             "properties": run_properties,
+            "invocations": [invocation],
             "results": results,
         }],
     }
