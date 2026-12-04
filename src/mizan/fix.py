@@ -54,12 +54,24 @@ def _parse_version(v):
     return tuple(parts)
 
 
-def _min_fixed_for_vuln(vuln):
-    """Return the minimum fixed version for a single OSV record, or None."""
+def _min_fixed_for_vuln(vuln, package=None, ecosystem=None):
+    """Return a fixed version only from the matching OSV package/ecosystem."""
     fixed_versions = []
     for affected in vuln.get("affected", []):
         if not isinstance(affected, dict):
             continue
+        if package is not None or ecosystem is not None:
+            affected_package = affected.get("package")
+            if not isinstance(affected_package, dict):
+                continue
+            affected_name = str(affected_package.get("name", "")).casefold()
+            affected_ecosystem = str(
+                affected_package.get("ecosystem", "")
+            ).casefold()
+            if package is not None and affected_name != str(package).casefold():
+                continue
+            if ecosystem is not None and affected_ecosystem != str(ecosystem).casefold():
+                continue
         for rng in affected.get("ranges", []):
             if not isinstance(rng, dict):
                 continue
@@ -97,7 +109,7 @@ def plan_fixes(scan_result):
         fixed_candidates = []
         unfixed = False
         for v in vulns:
-            mf = _min_fixed_for_vuln(v)
+            mf = _min_fixed_for_vuln(v, package=package, ecosystem=ecosystem)
             if mf is None:
                 unfixed = True
             else:
