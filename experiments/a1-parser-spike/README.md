@@ -36,3 +36,8 @@ Production acceptance still requires a larger adjudicated corpus of pinned
 real-world JavaScript / TypeScript / TSX files, malformed and edge syntax,
 source-span parity checks, bounded traversal, deterministic IDs, parser
 failure behavior, and an explicit dependency / license / maintenance review.
+
+A parser may recover and retain AST nodes even when it reports syntax diagnostics
+(the TypeScript candidate does so for the invalid fixtures). The harness treats
+any non-empty parse-diagnostic list as `failed`; the reported node count is
+diagnostic context only and must never be consumed as a complete syntax tree.
