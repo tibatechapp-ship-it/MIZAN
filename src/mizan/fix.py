@@ -6,6 +6,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
@@ -319,6 +320,36 @@ def run_tests(root, timeout=180):
 
 # ----- orchestrator -----
 
+def _create_backup_directory(root):
+    """Create a unique backup directory without following repository symlinks."""
+    root_resolved = Path(root).resolve()
+    state_dir = root_resolved / ".mizan"
+    backup_parent = state_dir / "backup"
+
+    for directory in (state_dir, backup_parent):
+        if directory.is_symlink():
+            raise OSError("backup directory path contains a symlink")
+        directory.mkdir(exist_ok=True)
+        if directory.resolve() != directory:
+            raise OSError("backup directory resolves outside its expected path")
+
+    prefix = time.strftime("%Y%m%d-%H%M%S") + "-"
+    backup_dir = Path(tempfile.mkdtemp(prefix=prefix, dir=str(backup_parent)))
+    if backup_dir.is_symlink() or backup_dir.resolve() != backup_dir:
+        raise OSError("created backup directory failed path validation")
+    return backup_dir
+
+
+def _contains_symlink(root, relative_path):
+    """Return true when any existing path component beneath root is a symlink."""
+    current = Path(root)
+    for part in Path(relative_path).parts:
+        current = current / part
+        if current.is_symlink():
+            return True
+    return False
+
+
 def apply_fixes(root, plans, validate=True, trust_tests=False):
     """Apply plans with backup + validation + rollback.
 
@@ -333,9 +364,18 @@ def apply_fixes(root, plans, validate=True, trust_tests=False):
     if not to_apply:
         return result
 
-    # backup directory
-    backup_dir = root / ".mizan" / "backup" / time.strftime("%Y%m%d-%H%M%S")
-    backup_dir.mkdir(parents=True, exist_ok=True)
+    # Backups must remain inside the target repository. A tracked .mizan
+    # symlink must never redirect manifest copies outside the worktree.
+    root_resolved = root.resolve()
+    try:
+        backup_dir = _create_backup_directory(root_resolved)
+    except OSError as exc:
+        result.skipped.append({
+            "manifest": ".mizan/backup",
+            "reason": "backup_directory_unsafe_or_unavailable",
+            "error": str(exc),
+        })
+        return result
 
     # group plans by manifest
     by_manifest = {}
@@ -344,13 +384,18 @@ def apply_fixes(root, plans, validate=True, trust_tests=False):
 
     # backup + apply
     applied_manifests = []
-    root_resolved = root.resolve()
     for manifest, mplans in by_manifest.items():
         manifest_relative = Path(manifest)
         if manifest_relative.is_absolute() or ".." in manifest_relative.parts:
             result.skipped.append({
                 "manifest": manifest,
                 "reason": "unsafe_manifest_path",
+            })
+            continue
+        if _contains_symlink(root_resolved, manifest_relative):
+            result.skipped.append({
+                "manifest": manifest,
+                "reason": "symlinked_manifest_path",
             })
             continue
         manifest_path = (root_resolved / manifest_relative).resolve()
