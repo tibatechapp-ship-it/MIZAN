@@ -86,3 +86,26 @@ path separately distinguishes trusted host execution from containerized
 untrusted execution. Benchmark scripts intentionally invoke fixed Git/Python
 commands. These call sites were not marked as zero-risk; the 54 low advisories
 remain in SARIF for ongoing review.
+
+## Artifact revalidation at PR #59 head `82316e0a6d1efd69838909cf50f53e91e573251a`
+
+The GitHub Actions artifact for run
+`47385748903` (artifact `15869185774`, SHA-256
+`396c9717b96f1afaa665b706b52f2456a3e1ff6487128923646bfc6ddeab7e3c`)
+was downloaded and its SARIF files inspected directly.
+
+- Bandit: 54 results, every result has SARIF level `note`; rule counts:
+  B404 = 13, B603 = 24, B607 = 17.
+- Semgrep: 4 results, all `HTTPSConnection` API-pattern warnings at the
+  previously reviewed call sites.
+- The 54 Bandit results are not 54 proven vulnerabilities. B404 flags use
+  of the subprocess module; B603 flags subprocess calls requiring argument
+  provenance review; B607 flags executable lookup through `PATH`. The latter
+  remains a real environment-trust consideration even when argv is an array.
+- No Bandit B602/B605 result appears in this artifact. This is only a statement
+  about this tool output, not proof that no shell-execution path exists.
+- No finding was suppressed to obtain this result. The automated job remains
+  non-zero because findings remain visible.
+
+This exact artifact is evidence for the stated head only. It does not replace
+review of future commits, and it does not authorize merging the Draft PR.
