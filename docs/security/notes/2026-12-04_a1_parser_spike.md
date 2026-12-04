@@ -13,15 +13,19 @@ runtime dependency.
 
 ## Candidates selected for the first smoke slice
 
-- TypeScript compiler parser: `typescript@7.0.2`, used for JS, TS, and TSX
-  syntax-tree construction and parser diagnostics.
+- TypeScript compiler parser: `@typescript/typescript6@6.0.2`, the published compatibility package that
+  re-exports the TypeScript 6 compiler API, used for JS, TS, and TSX syntax-tree
+  construction and parser diagnostics.
 - Acorn: `acorn@8.19.0`, used as an independent ECMAScript parser for the
   JavaScript fixtures.
 
-The versions are exact and asserted at runtime. TypeScript's compiler API
-documentation describes source-file construction and AST traversal, while
-warning that the upcoming 7.1 API differs; therefore this spike pins the
-stable 7.0.2 candidate rather than tracking a floating tag.
+The versions are exact and asserted at runtime. An initial CI run against
+`typescript@7.0.2` failed because the expected JavaScript compiler API enums
+were not exposed by that package. The experiment was corrected to use the
+explicit TypeScript 6 compatibility package rather than assuming the legacy
+API exists in the TypeScript 7 package. TypeScript's compiler API guide
+warns that the 7.1 API differs; the 6.0.2 compatibility package exposes the
+legacy API needed for this isolated evaluation.
 Acorn is a small ECMAScript parser with no runtime dependencies and supports
 ESM / CommonJS parsing. These facts justify evaluating them, not selecting
 them for production.
@@ -65,8 +69,8 @@ read-only workflow and uploads a 14-day JSON artifact.
 
 - TypeScript compiler API guide:
   https://github.com/microsoft/TypeScript/wiki/Using-the-Compiler-API
-- TypeScript 7.0.2 package:
-  https://www.npmjs.com/package/typescript
+- TypeScript 6 compatibility package:
+  https://www.npmjs.com/package/@typescript/typescript6
 - Acorn 8.19.0 package and API:
   https://www.npmjs.com/package/acorn
 
