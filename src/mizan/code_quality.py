@@ -27,7 +27,7 @@ class CodeQualityScanner:
                 "⚠️ [MIZAN] لا يوجد eslint.config.js في المشروع المستهدف — "
                 "تم تخطي فحص الجودة (سياسة القراءة فقط: لا تُنشأ ملفات إعداد)."
             )
-            return True, []
+            return False, []
 
         try:
             result = subprocess.run(
