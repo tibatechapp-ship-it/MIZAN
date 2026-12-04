@@ -492,28 +492,28 @@ def parse_requirements_txt(path, *, root=None, _visited=None):
         egg = re.search(r"[#&]egg=([A-Za-z0-9][A-Za-z0-9_.-]*)", requirement)
         if egg:
             name = egg.group(1)
+            constraint = requirement
             version = None
             version_source = "manifest-url-unresolved"
         elif requirement.startswith(("git+", "hg+", "svn+", "bzr+", "file:", "./", "../", "/")):
             name = f"<direct-reference:{Path(requirement).name or 'local'}>"
+            constraint = requirement
             version = None
             version_source = "manifest-source-unresolved"
         else:
             exact = exact_re.fullmatch(requirement)
             if exact:
                 name, version = exact.groups()
+                constraint = f"=={version}"
                 version_source = "manifest-pin"
             else:
                 name_match = name_re.match(requirement)
                 if not name_match:
                     continue
                 name = name_match.group(1)
+                constraint = requirement[len(name):].strip()
                 version = None
                 version_source = "manifest-range-unresolved"
-        constraint = (
-            f"=={version}" if version is not None
-            else requirement[len(name):].strip()
-        )
         yield {
             "name": name,
             "constraint": constraint,
