@@ -119,7 +119,7 @@ class DependencyScannerTests(unittest.TestCase):
             root = Path(temp)
             (root / "pyproject.toml").write_text(
                 "[tool.poetry.dependencies]\n"
-                'requests = "==2.31.0rc1"\n',
+                'requests = "2.31.0rc1"\n',
                 encoding="utf-8",
             )
             result = scan_dependencies(root)
