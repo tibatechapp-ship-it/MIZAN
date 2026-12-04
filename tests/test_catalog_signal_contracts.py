@@ -89,7 +89,7 @@ class DependencySignalContractTests(unittest.TestCase):
             f'dependencies = ["{constraint}"]\n'
         )
 
-    def test_missing_lock_release_emits_signal(self):
+    def test_missing_lock_package_emits_signal(self):
         result = self._inventory({
             "pyproject.toml": self._pyproject(),
             "uv.lock": self._uv_lock(),
@@ -107,7 +107,7 @@ class DependencySignalContractTests(unittest.TestCase):
             [item["rule"] for item in matched["findings"]],
         )
 
-    def test_ambiguous_lock_releases_emit_signal(self):
+    def test_multiple_lock_releases_emit_signal(self):
         result = self._inventory({
             "pyproject.toml": self._pyproject(),
             "uv.lock": self._uv_lock("2.31.0", "2.32.0"),
