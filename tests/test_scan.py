@@ -178,6 +178,7 @@ class SarifTests(unittest.TestCase):
         self.assertEqual(sarif["version"], "2.1.0")
         self.assertEqual(len(sarif["runs"][0]["results"]), 1)
         self.assertEqual(sarif["runs"][0]["results"][0]["level"], "error")
+        self.assertTrue(sarif["runs"][0]["invocations"][0]["executionSuccessful"])
         self.assertEqual(
             sarif["runs"][0]["results"][0]["ruleId"],
             "MIZAN-PyPI-GHSA-xxxx",
@@ -198,6 +199,12 @@ class SarifTests(unittest.TestCase):
         self.assertIn("file-limit-truncated", properties["incomplete_sources"])
         self.assertIn("filesystem-traversal-errors", properties["incomplete_sources"])
         self.assertEqual(properties["filesystem_traversal_error_count"], 1)
+        invocation = sarif["runs"][0]["invocations"][0]
+        self.assertFalse(invocation["executionSuccessful"])
+        self.assertIn(
+            "file-limit-truncated",
+            invocation["toolExecutionNotifications"][0]["message"]["text"],
+        )
 
 
 class BackupIgnoredTests(unittest.TestCase):
