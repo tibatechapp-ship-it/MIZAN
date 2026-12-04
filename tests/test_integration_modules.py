@@ -122,7 +122,8 @@ class SemgrepScannerTests(_CwdTestCase):
         self.assertIn("sarif", calls[0])
         excluded = calls[0][calls[0].index("-x") + 1]
         self.assertNotIn("src/mizan", excluded)
-        self.assertIn("tests", excluded)
+        self.assertIn("tests/fixtures/**", excluded)
+        self.assertIn("tests/rules/fixtures/**", excluded)
 
     def test_bandit_missing_report(self):
         scanner = SemgrepScanner(target_dir=".")
