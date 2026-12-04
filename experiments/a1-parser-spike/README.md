@@ -8,7 +8,7 @@ MIZAN, is not a production scanner dependency, and emits no security findings.
 Requires Node.js 24 and npm:
 
 ```sh
-npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false typescript@7.0.2 acorn@8.19.0
+npm install --no-save --ignore-scripts --no-audit --no-fund --package-lock=false @typescript/typescript6@6.0.2 acorn@8.19.0
 node evaluate.mjs --output results.json
 ```
 
