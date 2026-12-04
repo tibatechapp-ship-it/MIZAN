@@ -6,7 +6,7 @@ on:
       - feature/a1-js-ts-parser-evaluation
   pull_request:
     branches:
-      - feature/a1-language-analysis-foundation
+      - main
     paths:
       - "experiments/a1-parser-spike/**"
       - ".github/workflows/a1-parser-spike.yml"
