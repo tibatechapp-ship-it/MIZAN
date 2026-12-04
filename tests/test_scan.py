@@ -30,6 +30,16 @@ class LockFileTests(unittest.TestCase):
             self.assertIn(("express", "4.17.0"), deps)
             self.assertIn(("@scope/pkg", "1.0.0"), deps)
 
+    def test_malformed_package_lock_is_unresolved(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "package-lock.json"
+            path.write_text("{ invalid json", encoding="utf-8")
+            records = list(iter_locked_packages([path]))
+        self.assertEqual(len(records), 1)
+        self.assertIsNone(records[0]["version"])
+        self.assertEqual(records[0]["version_source"], "manifest-parse-error")
+
+
     def test_reads_poetry_lock(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "poetry.lock"
@@ -52,12 +62,15 @@ class LockFileTests(unittest.TestCase):
                 '[[package]]\nname = "demo"\nversion = "1.0.0"\n'
                 'source = { editable = "." }\n',
                 encoding="utf-8")
-            deps = {(d["name"], d["version"])
-                    for d in iter_locked_packages([path])}
-        # registry entries are exact locked versions; the editable
-        # workspace root is the project itself — never yielded as a
-        # PyPI dependency record.
-        self.assertEqual(deps, {("requests", "2.31.0")})
+            records = list(iter_locked_packages([path]))
+            deps = {(d["name"], d["version"]) for d in records}
+        # Registry entries are exact locked versions; editable workspace
+        # members are retained as unresolved rather than silently dropped.
+        self.assertEqual(deps, {("requests", "2.31.0"), ("demo", None)})
+        unresolved = [d for d in records if d["version"] is None]
+        self.assertEqual(
+            unresolved[0]["version_source"], "lockfile-source-unresolved"
+        )
 
 
 class PyprojectOptionalTests(unittest.TestCase):
@@ -266,6 +279,22 @@ class ScanCompletenessTests(unittest.TestCase):
             }
             with patch("mizan.scan.scan_repository", return_value=result):
                 self.assertEqual(scan_main([temp, "--format", "json"]), 2)
+
+    def test_malformed_pyproject_is_reported_as_incomplete(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "pyproject.toml").write_text(
+                "[project\\nname = 'broken'\\n", encoding="utf-8"
+            )
+            result = scan_repository(root)
+        self.assertEqual(result["scan_state"], "incomplete")
+        self.assertFalse(result["complete"])
+        self.assertEqual(len(result["unresolved_dependencies"]), 1)
+        self.assertEqual(
+            result["unresolved_dependencies"][0]["version_source"],
+            "manifest-parse-error",
+        )
+        self.assertEqual(result["findings"], [])
 
     def test_traversal_error_exits_incomplete(self):
         with tempfile.TemporaryDirectory() as temp:
