@@ -36,9 +36,10 @@ import uuid
 from pathlib import Path
 
 from mizan._version import __version__
+from mizan.rule_catalog import MIZAN_SBOM_SCHEMA_ID
 from mizan.dependency_scanner import collect_dependency_inventory
 
-SBOM_PROFILE_SCHEMA = "mizan-sbom.v1"
+SBOM_PROFILE_SCHEMA = MIZAN_SBOM_SCHEMA_ID
 
 # CycloneDX 1.5 serialNumber grammar (bom-1.5.schema.json, measured).
 _SERIAL_RE = re.compile(

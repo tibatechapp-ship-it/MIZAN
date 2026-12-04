@@ -45,8 +45,9 @@ analyzer) — no import cycle.
 import ast
 
 from mizan import taint as _taint
+from mizan.rule_catalog import UNAUTHORIZED_OBJECT_ACCESS_RULE_ID
 
-RULE_ID = "unauthorized-object-access-candidate"
+RULE_ID = UNAUTHORIZED_OBJECT_ACCESS_RULE_ID
 
 # Route decorators that mark a handler: Flask/Blueprint ``.route`` and
 # FastAPI/APIRouter HTTP verbs. A bare ``.get`` with no positional

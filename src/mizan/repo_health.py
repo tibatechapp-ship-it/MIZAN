@@ -22,6 +22,7 @@ import re
 from pathlib import Path
 
 from ._version import __version__
+from .rule_catalog import REPO_HEALTH_CHECK_IDS
 
 REPO_HEALTH_SCHEMA = "mizan-repo-health.v1"
 
@@ -87,7 +88,7 @@ def scan_repo_health(directory="."):
         relative[p] for p, text in contents.items()
         if not re.search(r"(?m)^permissions\s*:", text)]
     checks.append({
-        "id": "token-permissions",
+        "id": REPO_HEALTH_CHECK_IDS[0],
         "name": "Workflows declare explicit token permissions",
         "pass": not missing_perm,
         "evidence": missing_perm or [
@@ -101,7 +102,7 @@ def scan_repo_health(directory="."):
         relative[p] for p, text in contents.items()
         if re.search(r"(?m)^permissions\s*:\s*write-all\s*$", text)]
     checks.append({
-        "id": "write-all-permissions",
+        "id": REPO_HEALTH_CHECK_IDS[1],
         "name": "No workflow grants permissions: write-all",
         "pass": not write_all,
         "evidence": write_all or [
@@ -127,7 +128,7 @@ def scan_repo_health(directory="."):
             if not re.search(r"@[0-9a-fA-F]{40}$", ref):
                 unpinned.append(f"{relative[p]}: {ref}")
     checks.append({
-        "id": "actions-pinned",
+        "id": REPO_HEALTH_CHECK_IDS[2],
         "name": "Remote actions pinned to full commit SHAs",
         "pass": not unpinned,
         "evidence": unpinned or [
@@ -149,7 +150,7 @@ def scan_repo_health(directory="."):
                 _DANGEROUS_CHECKOUT_RE.search(text):
             dangerous.append(relative[p])
     checks.append({
-        "id": "dangerous-checkout",
+        "id": REPO_HEALTH_CHECK_IDS[3],
         "name": "pull_request_target never checks out PR head code",
         "pass": not dangerous,
         "evidence": dangerous or [
@@ -165,7 +166,7 @@ def scan_repo_health(directory="."):
         relative[p] for p, text in contents.items()
         if _TEST_STEP_RE.search(text)]
     checks.append({
-        "id": "ci-tests-present",
+        "id": REPO_HEALTH_CHECK_IDS[4],
         "name": "CI runs tests",
         "pass": bool(test_workflows),
         "evidence": test_workflows or ["no workflow runs a test step"],
@@ -178,7 +179,7 @@ def scan_repo_health(directory="."):
         relative[p] for p, text in contents.items()
         if _SAST_TOOLS_RE.search(text)]
     checks.append({
-        "id": "sast-present",
+        "id": REPO_HEALTH_CHECK_IDS[5],
         "name": "CI runs static security analysis",
         "pass": bool(sast_workflows),
         "evidence": sast_workflows or [
@@ -195,7 +196,7 @@ def scan_repo_health(directory="."):
         for p in base.iterdir() if p.is_file()
         and _SECURITY_POLICY_RE.match(p.name)]
     checks.append({
-        "id": "security-policy",
+        "id": REPO_HEALTH_CHECK_IDS[6],
         "name": "Security policy file present",
         "pass": bool(policy_hits),
         "evidence": policy_hits or ["no SECURITY.md found"],
@@ -206,7 +207,7 @@ def scan_repo_health(directory="."):
     #    Dependency-Tool intent).
     dependabot = root / ".github" / "dependabot.yml"
     checks.append({
-        "id": "dependabot-config",
+        "id": REPO_HEALTH_CHECK_IDS[7],
         "name": "Dependabot configuration present",
         "pass": dependabot.is_file(),
         "evidence": [".github/dependabot.yml"] if dependabot.is_file()
@@ -223,7 +224,7 @@ def scan_repo_health(directory="."):
         rel for rel in _CODEOWNERS_PATHS
         if (root / rel).is_file()]
     checks.append({
-        "id": "codeowners",
+        "id": REPO_HEALTH_CHECK_IDS[8],
         "name": "CODEOWNERS present (review routing proxy)",
         "pass": bool(owners),
         "evidence": owners or ["no CODEOWNERS file found"],
@@ -238,7 +239,7 @@ def scan_repo_health(directory="."):
         p.name for p in root.iterdir() if p.is_file()
         and _LICENSE_RE.match(p.name)]
     checks.append({
-        "id": "license",
+        "id": REPO_HEALTH_CHECK_IDS[9],
         "name": "License file present",
         "pass": bool(license_hits),
         "evidence": license_hits or ["no LICENSE file at repository root"],

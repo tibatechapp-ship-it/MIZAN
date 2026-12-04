@@ -90,8 +90,13 @@ class PermissionsBenchmark(unittest.TestCase):
         return data.get("permissions", {})
 
     def test_61_security_events_write(self):
-        """BM-61: permissions.security-events == write."""
-        self.assertEqual(self._perms().get("security-events"), "write")
+        """BM-61: only the trusted-main publisher receives SARIF write access."""
+        with open(ROOT / ".github" / "workflows" / "mizan.yml") as f:
+            data = yaml.safe_load(f)
+        self.assertEqual(data.get("permissions", {}), {})
+        publish = data["jobs"]["publish"]
+        self.assertEqual(publish["permissions"].get("security-events"), "write")
+        self.assertIn("github.ref == 'refs/heads/main'", publish["if"])
 
     def test_62_no_pull_requests_write(self):
         """BM-62: SECURITY — top level must NOT grant pull-requests write.
@@ -104,8 +109,13 @@ class PermissionsBenchmark(unittest.TestCase):
         self.assertNotEqual(self._perms().get("pull-requests"), "write")
 
     def test_63_contents_read_only(self):
-        """BM-63: SECURITY — top level permissions.contents must be read-only."""
-        self.assertEqual(self._perms().get("contents"), "read")
+        """BM-63: SECURITY — the untrusted scan job gets contents: read only."""
+        with open(ROOT / ".github" / "workflows" / "mizan.yml") as f:
+            data = yaml.safe_load(f)
+        self.assertEqual(
+            data["jobs"]["scan"]["permissions"],
+            {"contents": "read"},
+        )
 
     def test_64_no_admin_permission(self):
         """BM-64: workflow must not request admin permission."""
