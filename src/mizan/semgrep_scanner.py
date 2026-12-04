@@ -28,8 +28,7 @@ class SemgrepScanner:
         excluded_paths = [
             "./" + name
             for name in (
-                ".venv", "venv", "node_modules", "run_mizan.py",
-                "tests/fixtures", "tests/rules/fixtures",
+                ".venv", "venv", "node_modules", "tests",
             )
         ]
         try:
