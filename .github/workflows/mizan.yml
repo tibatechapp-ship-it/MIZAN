@@ -1,32 +1,33 @@
 name: MIZAN Security Scan
 
 on:
+  # Scan every branch push in a read-only job. This also covers stacked PR
+  # branches whose base branch may not yet contain this workflow revision.
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
   schedule:
     - cron: '0 2 * * 1'  # Every Monday at 02:00 UTC
   workflow_dispatch:
 
-# SECURITY FIX: was `contents: write` + `pull-requests: write` at top level.
-# The scan only needs to read code and (via the composite action) upload SARIF.
-# If auto-fix/create-pr are ever enabled, grant `contents: write` to the JOB
-# only — never at top level — and only on trusted (push) context.
-permissions:
-  contents: read
-  security-events: write
+# Deny permissions by default. Each job grants only what it needs.
+permissions: {}
 
 jobs:
   scan:
-    name: MIZAN Vulnerability Scan
+    name: MIZAN Vulnerability Scan (read-only)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sarif_ready: ${{ steps.sarif_ready.outputs.ready }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
 
+      # This job may execute code from an untrusted PR revision. It has no
+      # write permissions or secrets; SARIF publication is a separate job.
       - name: Run MIZAN
         uses: ./action
         with:
@@ -34,3 +35,50 @@ jobs:
           auto-fix: 'false'
           create-pr: 'false'
           fail-on-findings: 'true'
+          sarif-output: 'mizan-results.sarif'
+          upload-sarif: 'false'
+
+      # The composite action can fail on findings after producing a valid
+      # SARIF report. Preserve that report for the trusted-main publisher.
+      - name: Check SARIF report
+        id: sarif_ready
+        if: always()
+        shell: bash
+        run: |
+          if [ -s mizan-results.sarif ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::No SARIF report was produced; publication will be skipped."
+          fi
+
+      - name: Upload SARIF artifact
+        if: always() && steps.sarif_ready.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mizan-vulnerability-sarif
+          path: mizan-results.sarif
+          retention-days: 7
+          if-no-files-found: error
+
+  # Only trusted default-branch contexts can publish SARIF. This job does
+  # not check out or execute the PR revision; it consumes only the artifact.
+  publish:
+    name: Publish SARIF (trusted main only)
+    needs: scan
+    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && needs.scan.outputs.sarif_ready == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Download SARIF artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mizan-vulnerability-sarif
+
+      - name: Upload SARIF to GitHub Code Scanning
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
+        with:
+          sarif_file: mizan-results.sarif
+          category: mizan-vulnerability-scan
