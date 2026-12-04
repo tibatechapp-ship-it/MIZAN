@@ -25,7 +25,7 @@ def _checkout_credential_findings(document, content, relative):
     checkout_lines = iter(
         content.count("\n", 0, match.start()) + 1
         for match in re.finditer(
-            r"""(?im)^\s*(?:-\s*)?uses\s*:\s*["']?actions/checkout@""",
+            r"""(?im)^[ \t]*(?:-[ \t]*)?uses[ \t]*:[ \t]*["']?actions/checkout@""",
             content,
         )
     )

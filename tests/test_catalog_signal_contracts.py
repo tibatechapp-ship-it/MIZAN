@@ -48,9 +48,9 @@ class CISignalContractTests(unittest.TestCase):
             "      - uses: actions/checkout@v4\n"
         )
         quoted_false = self._inspect(
-            "name: CI\njobs:\n  test:\\n    steps:\\n"
-            "      - uses: actions/checkout@v4\\n"
-            "        with:\\n          persist-credentials: \"false\"\\n"
+            "name: CI\njobs:\n  test:\n    steps:\n"
+            "      - uses: actions/checkout@v4\n"
+            "        with:\n          persist-credentials: \"false\"\n"
         )
         self.assertIn("persisted-git-credentials", [x["rule"] for x in explicit_true])
         self.assertNotIn("persisted-git-credentials", [x["rule"] for x in explicit_false])
