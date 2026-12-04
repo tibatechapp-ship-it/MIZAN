@@ -75,6 +75,35 @@ class PatternMatchingCompletenessTests(unittest.TestCase):
             "status=complete must not hide an AST pattern/guard omitted by analysis",
         )
 
+    def test_or_pattern_does_not_invent_capture_symbols(self):
+        result = analyze_python_symbols(
+            "def classify(value):\\n"
+            "    match value:\\n"
+            "        case 1 | 2:\\n"
+            "            consume(value)\\n"
+        )
+        names = {symbol.name for symbol in result.symbols}
+        self.assertNotIn("case", names)
+        self.assertNotIn("pattern", names)
+        self.assertIn("value", names)
+
+    def test_assignments_in_multiple_cases_are_uncertain_after_join(self):
+        result = analyze_python_symbols(
+            "def choose(value):\\n"
+            "    state = 'initial'\\n"
+            "    match value:\\n"
+            "        case 1:\\n"
+            "            state = 'one'\\n"
+            "        case 2:\\n"
+            "            state = 'two'\\n"
+            "    consume(state)\\n"
+        )
+        reference = next(
+            ref for ref in result.references
+            if ref.name == "state" and ref.span.start_line == 8
+        )
+        self.assertEqual(reference.resolution, "ambiguous-rebound")
+
 
 class ExceptionGroupControlFlowTests(unittest.TestCase):
     def test_except_star_assignment_is_uncertain_after_handler_join(self):
