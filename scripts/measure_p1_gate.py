@@ -879,9 +879,9 @@ def main():
     ap.add_argument("--pilot", default=None,
                     help="run one repo only (by directory name)")
     ap.add_argument("--json", default=None, help="output JSON path")
-    ap.add_argument("--part-a-json", default="/tmp/p1_A.json",
+    ap.add_argument("--part-a-json", default="p1_A.json",
                     help="Part A JSON for Part D adjudication")
-    ap.add_argument("--part-b-json", default="/tmp/p1_B.json",
+    ap.add_argument("--part-b-json", default="p1_B.json",
                     help="Part B JSON for Part D adjudication")
     args = ap.parse_args()
 
