@@ -304,7 +304,10 @@ def _poetry_record(package, constraint, scope, section):
         extras = constraint.get("extras") or []
         name = package + ("[" + ",".join(extras) + "]" if extras else "")
         raw = str(constraint.get("version", "*"))
-        version, provenance = _poetry_pin(raw)
+        if any(key in constraint for key in ("path", "git", "url")):
+            version, provenance = None, "manifest-source-unresolved"
+        else:
+            version, provenance = _poetry_pin(raw)
         return {
             "name": name,
             "constraint": raw,
@@ -396,8 +399,7 @@ def parse_manifest(path, root=None):
             _name, spec = _split_requirement(req)
             version, provenance = _exact_pin(spec, "PyPI")
             return {
-                "name": req.split(";")[0].split("[")[0].split("<")[0]
-                    .split(">")[0].split("=")[0].strip(),
+                "name": _name,
                 "constraint": req,
                 "version": version,
                 "version_source": provenance,
