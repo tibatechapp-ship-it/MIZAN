@@ -172,8 +172,7 @@ class SemgrepScannerTests(_CwdTestCase):
 
 class CodeQualityTests(_CwdTestCase):
     def test_no_config_is_skipped_not_created(self):
-        """Read-only policy (v0.8.2): missing config => skip cleanly,
-        NEVER write eslint.config.js into the scanned repository."""
+        """Missing config is incomplete coverage; never write into the repository."""
         scanner = CodeQualityScanner(target_dir=".")
         ok, results = scanner.run_eslint()
         self.assertFalse(ok)  # skipped means coverage is incomplete
