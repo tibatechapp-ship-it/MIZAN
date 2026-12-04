@@ -126,14 +126,15 @@ class RequirementsTxtTests(unittest.TestCase):
                 "# comment\n"
                 "-r base.txt\n"
                 "django==3.2.0  # pinned\n"
-                "-e git+https://example.org/project.git#egg=editable_pkg\n",
+                "-e git+https://example.org/project.git#egg=editable_pkg\n"
+                "git+https://example.org/vcs.git#egg=vcs_pkg\n",
                 encoding="utf-8",
             )
             deps = {(d["name"], d["version"]) for d in parse_requirements_txt(path, root=temp)}
             self.assertEqual(deps, {
                 ("requests", "2.0.0"), ("flask", None),
                 ("django", "3.2.0"), ("urllib3", "1.0.0"),
-                ("editable_pkg", None),
+                ("editable_pkg", None), ("vcs_pkg", None),
             })
 
 
