@@ -61,20 +61,20 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_augmented_assignment_preserves_source_provenance(self):
         result = analyze_python_attack_paths(
-            "import subprocess\\n"
-            "command = input()\\n"
-            "command += ' --safe'\\n"
-            "subprocess.run(command)\\n"
+            "import subprocess\n"
+            "command = input()\n"
+            "command += ' --safe'\n"
+            "subprocess.run(command)\n"
         )
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].via_names, ("command", "command"))
 
     def test_delete_clears_tainted_binding(self):
         result = analyze_python_attack_paths(
-            "import subprocess\\n"
-            "command = input()\\n"
-            "del command\\n"
-            "subprocess.run(command)\\n"
+            "import subprocess\n"
+            "command = input()\n"
+            "del command\n"
+            "subprocess.run(command)\n"
         )
         self.assertEqual(result.candidates, ())
 
@@ -113,24 +113,24 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_flow_inside_one_function_is_supported(self):
         result = analyze_python_attack_paths(
-            "def handler():\\n"
-            "    command = input()\\n"
-            "    os.system(command)\\n"
+            "def handler():\n"
+            "    command = input()\n"
+            "    os.system(command)\n"
         )
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].scope, "handler@1")
 
     def test_request_method_is_not_a_source(self):
         result = analyze_python_attack_paths(
-            "query = request.method\\n"
-            "cursor.execute(query)\\n"
+            "query = request.method\n"
+            "cursor.execute(query)\n"
         )
         self.assertEqual(result.candidates, ())
 
     def test_lambda_body_is_not_mistaken_for_outer_flow(self):
         result = analyze_python_attack_paths(
-            "import subprocess\\n"
-            "callback = lambda: subprocess.run(input())\\n"
+            "import subprocess\n"
+            "callback = lambda: subprocess.run(input())\n"
         )
         self.assertEqual(result.candidates, ())
 
