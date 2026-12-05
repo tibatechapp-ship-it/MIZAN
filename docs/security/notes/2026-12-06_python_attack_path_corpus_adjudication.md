@@ -45,7 +45,7 @@ The corpus result is therefore a **missed confirmed-positive example outside the
 
 ## 4. Metric interpretation
 
-The synthetic supported boundary corpus currently reports TP=5, TN=3, FP=0, FN=0 (precision=1.0, recall=1.0). These metrics apply **only** to the synthetic supported corpus.
+The latest CI corpus report on engine revision `8a81612151ce2399ff81f1980be54ff28d584012` reports TP=6, TN=3, FP=0, FN=0 (precision=1.0, recall=1.0) for the synthetic supported boundary corpus. These metrics apply **only** to the synthetic supported corpus.
 
 They must not be presented as:
 - real-world precision or recall;
