@@ -45,7 +45,7 @@ The corpus result is therefore a **missed confirmed-positive example outside the
 
 ## 4. Metric interpretation
 
-The latest CI corpus report for PR head `8c9cf899b91b15be5e76d6bd6bce9a0ded87e76a` (report engine revision `e1c52a3e571c792c1a1b6cc4ebca7d41806b30fd`) reports TP=6, TN=3, FP=0, FN=0 (precision=1.0, recall=1.0) for the synthetic supported boundary corpus. These metrics apply **only** to the synthetic supported corpus.
+The latest CI corpus report for PR head `3bd3a2e1e4b9eea20759d8b1ebf573b4269cc867` (report engine revision `628305ea22d18e3e64bc3186b33bb99b02df0ce5`) reports TP=6, TN=3, FP=0, FN=0 (precision=1.0, recall=1.0) for the synthetic supported boundary corpus. These metrics apply **only** to the synthetic supported corpus.
 
 They must not be presented as:
 - real-world precision or recall;
