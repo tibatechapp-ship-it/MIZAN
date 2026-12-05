@@ -1,5 +1,24 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "intake_only_no_admitted_samples",
-  "cases": []
+  "status": "one_pinned_licensed_sample_admitted_for_gap_observation",
+  "cases": [
+    {
+      "id": "dsvpwa-sqli-handler-params",
+      "file": "cases/dsvpwa_sql_injection.py",
+      "label": "out_of_scope",
+      "category": "unmodelled_request_wrapper_to_sql",
+      "assessment": "not_scored_source_family_not_modelled",
+      "rationale": "The upstream excerpt obtains request data through handler.params, which is not among the analyzer's currently modelled input()/sys.argv/request.* source forms. The SQL execute sink is recognized, but the source-to-sink relation is therefore not claimed or scored.",
+      "upstream": {
+        "project": "DSVPWA",
+        "repository_url": "https://github.com/sgabe/DSVPWA",
+        "commit_sha": "2e2abd644c39ad0d82a6a02f0e9d944f7bc123a0",
+        "file_path": "dsvpwa/attacks.py",
+        "line_range": "100-104",
+        "git_blob_sha": "e72aaf4c0f7b7e6d6d4f6c9d9e3c3c8b",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE"
+      }
+    }
+  ]
 }

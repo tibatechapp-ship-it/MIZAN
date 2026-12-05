@@ -77,6 +77,36 @@ def main() -> int:
             if not row["passed"]:
                 failures.append(case["id"])
 
+    real_world_cases = []
+    real_world_manifest_path = corpus / "real_world" / "manifest.json"
+    real_world_manifest_bytes = real_world_manifest_path.read_bytes()
+    real_world_manifest = json.loads(real_world_manifest_bytes)
+    for case in real_world_manifest.get("cases", []):
+        sample_path = corpus / "real_world" / case["file"]
+        sample_bytes = sample_path.read_bytes()
+        result = analyze_python_attack_paths(
+            sample_bytes.decode("utf-8"),
+            path=f"real_world/{case['file']}",
+        )
+        upstream = case["upstream"]
+        real_world_cases.append({
+            "id": case["id"],
+            "project": upstream["project"],
+            "upstream_repository": upstream["repository_url"],
+            "upstream_commit": upstream["commit_sha"],
+            "upstream_file": upstream["file_path"],
+            "upstream_file_git_blob_sha": upstream["git_blob_sha"],
+            "license_spdx": upstream["license_spdx"],
+            "fixture_sha256": sha256(sample_bytes),
+            "label": case["label"],
+            "category": case["category"],
+            "candidate_found": bool(result.candidates),
+            "diagnostics": [item.get("code") for item in result.diagnostics],
+            "analyzer_status": result.status,
+            "assessment": case.get("assessment", "manual_review_required"),
+            "rationale": case.get("rationale", ""),
+        })
+
     metrics = confusion(supported)
     report = {
         "schema": "mizan.attack-path-corpus-report.v1",
@@ -88,6 +118,10 @@ def main() -> int:
         "confusion_matrix": {k: metrics[k] for k in ("tp", "fp", "fn", "tn")},
         "precision": metrics["precision"], "recall": metrics["recall"],
         "category_metrics": {k: confusion(v) for k, v in sorted(by_category.items())},
+        "real_world_corpus_status": real_world_manifest.get("status", "unspecified"),
+        "real_world_manifest_sha256": sha256(real_world_manifest_bytes),
+        "real_world_sample_count": len(real_world_cases),
+        "real_world_cases": real_world_cases,
         "supported_cases": supported, "unsupported_cases": unsupported,
         "out_of_scope_cases": out_of_scope, "failures": failures,
         "limitations": [

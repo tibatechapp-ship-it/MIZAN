@@ -1,34 +1,18 @@
 {
   "id": "replace-with-stable-id",
+  "file": "cases/sample.py",
+  "label": "out_of_scope",
+  "category": "source_family_or_flow_limit",
+  "assessment": "not_scored_reason",
+  "rationale": "Why this sample is not eligible for precision/recall yet.",
   "upstream": {
-    "repository_url": "",
-    "commit_sha": "",
-    "file_path": "",
-    "file_sha256": "",
-    "license_spdx": "",
-    "license_file_path": ""
-  },
-  "extraction": {
-    "start_line": null,
-    "end_line": null,
-    "snippet_sha256": "",
-    "attribution": "",
-    "modifications": "none"
-  },
-  "assessment": {
-    "label": "positive|negative|unsupported|out_of_scope",
-    "category": "",
-    "source_rationale": "",
-    "sink_rationale": "",
-    "expected_candidate": null,
-    "expected_diagnostic": null,
-    "limitations": []
-  },
-  "review": {
-    "reviewer": "",
-    "review_date": "",
-    "independent_of_fixture_author": false,
-    "notes": ""
-  },
-  "admission_status": "not_admitted"
+    "project": "Project name",
+    "repository_url": "https://github.com/owner/repo",
+    "commit_sha": "immutable commit SHA",
+    "file_path": "path/to/file.py",
+    "line_range": "start-end",
+    "git_blob_sha": "Git blob SHA",
+    "license_spdx": "MIT or Apache-2.0",
+    "license_file_path": "LICENSE"
+  }
 }

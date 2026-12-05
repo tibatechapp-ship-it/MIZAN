@@ -1,22 +1,25 @@
-# Real-world corpus intake
+# Real-world corpus
 
-Status: **intake scaffold only; zero samples admitted**.
+Status: **one pinned, MIT-licensed upstream excerpt admitted for gap observation;
+not included in synthetic precision/recall**.
 
-Do not add an upstream sample to the scored real-world corpus until every
-required provenance field in `CASE_TEMPLATE.json` is completed and reviewed.
-Pin the upstream repository to an immutable commit. Verify the repository
-license and the exact file path at that commit; a repository-level license
-does not automatically settle the licensing of copied third-party files.
+## Sample: DSVPWA SQL injection excerpt
 
-Keep upstream source text and extracted fixture text byte-identifiable with
-SHA-256. Preserve copyright/license notices and attribution. Record any
-normalization or adaptation explicitly; adapted snippets must not be described
-as verbatim upstream samples.
+- Project: DSVPWA — deliberately vulnerable educational Python web application.
+- Repository: https://github.com/sgabe/DSVPWA
+- Immutable upstream commit: `2e2abd644c39ad0d82a6a02f0e9d944f7bc123a0`
+- Source file: `dsvpwa/attacks.py`, lines 100–104.
+- License: MIT; the upstream `LICENSE` text is included in
+  `LICENSES/DSVPWA-MIT.txt`.
+- The local fixture is an attributed excerpt with imports and unrelated
+  response-rendering code omitted. It is not executed.
+- Expected assessment: `out_of_scope`, not a positive/negative scored case.
+  The source is `handler.params`, a request wrapper not currently modelled
+  by MIZAN's Python source recognizer. The sink `cursor.execute` is modelled.
+  This is a documented coverage gap, not a pass or a false negative hidden
+  from the metric.
 
-The expected label must be reviewed independently from the fixture author.
-Record unsupported and out-of-scope behavior honestly. Never tune expected
-labels to match current analyzer output.
-
-The real-world set must be reported separately from synthetic results until
-the admission review is complete. Empty means no evidence admitted, not zero
-vulnerabilities in upstream projects.
+The runner records the local excerpt SHA-256, upstream immutable commit, file
+path, Git blob identity, license, and assessment separately from synthetic
+metrics. Before expanding this set, independently verify the upstream
+provenance and review the expected classification.
