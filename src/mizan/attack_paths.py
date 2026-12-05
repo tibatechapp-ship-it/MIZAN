@@ -249,6 +249,7 @@ def _scope_candidates(
                 "message": "Destructuring assignment is skipped to avoid assigning one source to unrelated values.",
             })
             environment.clear()
+            parser_names.clear()
             continue
         if isinstance(statement, unsupported):
             diagnostics.append({
@@ -261,6 +262,7 @@ def _scope_candidates(
             # Any binding may be changed in the unsupported region. Clear
             # state rather than carrying stale provenance across the join.
             environment.clear()
+            parser_names.clear()
             continue
 
         expressions: list[ast.AST] = []
@@ -275,6 +277,7 @@ def _scope_candidates(
             for target in statement.targets:
                 for name in _assigned_names(target):
                     environment.pop(name, None)
+                    parser_names.discard(name)
             continue
         elif isinstance(statement, ast.Expr):
             expressions.append(statement.value)
