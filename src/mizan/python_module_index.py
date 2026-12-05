@@ -216,6 +216,18 @@ def _assignment_target_names(target: ast.AST) -> tuple[str, ...]:
     return ()
 
 
+def _assignment_target_names_for_factory(
+    targets: tuple[ast.expr, ...] | list[ast.expr],
+) -> tuple[str, ...]:
+    names: list[str] = []
+    for target in targets:
+        if isinstance(target, ast.Name):
+            names.append(target.id)
+        elif isinstance(target, (ast.Tuple, ast.List)):
+            names.extend(_assignment_target_names_for_factory(target.elts))
+    return tuple(names)
+
+
 def infer_factory_return_types(
     module_path: str,
     source: str,
@@ -237,38 +249,60 @@ def infer_factory_return_types(
 
     class_maps: dict[str, dict[object, ModuleSymbol]] = {}
     for statement in tree.body:
-        if (
-            not isinstance(statement, ast.Assign)
-            or not isinstance(statement.value, ast.Dict)
-        ):
-            continue
-        targets = [
-            target.id for target in statement.targets
-            if isinstance(target, ast.Name)
-        ]
-        if not targets:
-            continue
-        mapping: dict[object, ModuleSymbol] = {}
-        complete = True
-        for key_node, value_node in zip(statement.value.keys, statement.value.values):
-            if key_node is None:
-                complete = False
-                break
-            symbol = None
-            if isinstance(value_node, (ast.Name, ast.Attribute)):
-                constructor = ast.Call(func=value_node, args=[], keywords=[])
-                symbol = index.resolve_call(path, constructor, bound_names=set())
-            if symbol is None or symbol.kind != "class":
-                complete = False
-                break
-            key = key_node.value if isinstance(key_node, ast.Constant) else None
-            if key in mapping:
-                complete = False
-                break
-            mapping[key] = symbol
-        if complete and mapping:
+        if isinstance(statement, ast.Assign):
+            targets = _assignment_target_names_for_factory(statement.targets)
+            if not isinstance(statement.value, ast.Dict):
+                for target_name in targets:
+                    class_maps.pop(target_name, None)
+                continue
+            mapping: dict[object, ModuleSymbol] = {}
+            complete = True
+            for key_node, value_node in zip(
+                statement.value.keys, statement.value.values
+            ):
+                if key_node is None:
+                    complete = False
+                    break
+                symbol = None
+                if isinstance(value_node, (ast.Name, ast.Attribute)):
+                    constructor = ast.Call(func=value_node, args=[], keywords=[])
+                    symbol = index.resolve_call(
+                        path, constructor, bound_names=set()
+                    )
+                if symbol is None or symbol.kind != "class":
+                    complete = False
+                    break
+                key = key_node.value if isinstance(key_node, ast.Constant) else None
+                if key in mapping:
+                    complete = False
+                    break
+                mapping[key] = symbol
             for target_name in targets:
-                class_maps[target_name] = mapping
+                if complete and mapping:
+                    class_maps[target_name] = mapping
+                else:
+                    class_maps.pop(target_name, None)
+        elif isinstance(statement, ast.AnnAssign):
+            if isinstance(statement.target, ast.Name):
+                class_maps.pop(statement.target.id, None)
+        elif isinstance(statement, ast.Delete):
+            for target in statement.targets:
+                for target_name in _assignment_target_names_for_factory((target,)):
+                    class_maps.pop(target_name, None)
+        elif isinstance(statement, ast.AugAssign):
+            for target_name in _assignment_target_names_for_factory((statement.target,)):
+                class_maps.pop(target_name, None)
+        elif isinstance(statement, (ast.If, ast.For, ast.AsyncFor, ast.While,
+                                    ast.Try, ast.With, ast.AsyncWith, ast.Match)):
+            class_maps.clear()
+        elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+            call_func = statement.value.func
+            if (
+                isinstance(call_func, ast.Attribute)
+                and isinstance(call_func.value, ast.Name)
+                and call_func.value.id in class_maps
+            ):
+                class_maps.pop(call_func.value.id, None)
 
     functions = [
         node for node in tree.body
