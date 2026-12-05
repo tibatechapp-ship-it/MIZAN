@@ -318,21 +318,19 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].source.family, "input")
         self.assertIn("unsafe@6:7", result.candidates[0].scope)
 
-    def test_direct_call_return_value_is_not_assumed_tainted_without_summary(self):
+    def test_direct_call_return_value_uses_explicit_source_summary(self):
         result = analyze_python_attack_paths(
-            "import subprocess\n"
-            "def produce():\n"
-            "    return input()\n"
-            "def execute(command):\n"
-            "    subprocess.run(command)\n"
-            "execute(produce())\n"
+            "import subprocess\\n"
+            "def produce():\\n"
+            "    return input()\\n"
+            "def execute(command):\\n"
+            "    subprocess.run(command)\\n"
+            "execute(produce())\\n"
         )
-        self.assertEqual(result.candidates, ())
-        self.assertEqual(result.status, "partial")
-        self.assertIn(
-            "nested_call_argument_not_analyzed",
-            [item["code"] for item in result.diagnostics],
-        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
 
     def test_shadowed_function_name_is_not_resolved_as_direct_call(self):
         result = analyze_python_attack_paths(
