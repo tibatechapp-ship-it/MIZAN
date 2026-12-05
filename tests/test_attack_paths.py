@@ -375,5 +375,43 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.status, "complete")
         self.assertEqual(result.candidates[0].sink_kind, "process_execution")
 
+    def test_exception_group_try_star_invalidates_bindings_and_reports_partial(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "try:\n"
+            "    value = 'fixed'\n"
+            "except* ValueError:\n"
+            "    value = 'also fixed'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(len(result.diagnostics), 1)
+        self.assertEqual(
+            result.diagnostics[0]["code"],
+            "control_flow_not_analyzed",
+        )
+        self.assertEqual(result.diagnostics[0]["construct"], "TryStar")
+
+    def test_nested_exception_group_try_star_is_not_silently_flattened(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    try:\n"
+            "        value = 'fixed'\n"
+            "    except* ValueError:\n"
+            "        value = 'also fixed'\n"
+            "else:\n"
+            "    value = 'safe'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(
+            [item["construct"] for item in result.diagnostics],
+            ["TryStar"],
+        )
+
 if __name__ == "__main__":
     unittest.main()
