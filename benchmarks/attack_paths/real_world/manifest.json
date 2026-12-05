@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "one_pinned_licensed_sample_admitted_for_gap_observation",
+  "status": "two_pinned_licensed_samples_one_gap_observation_one_safe_parameterized_query",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -19,6 +19,26 @@
         "license_spdx": "MIT",
         "license_file_path": "LICENSE",
         "file_sha256": "9fb10e11a6c2affca2d1ed99602cbee464f728d78f373e9e7dea28f6fd38ce13"
+      }
+    },
+    {
+      "id": "flask-auth-parameterized-sql",
+      "file": "cases/flask_parameterized_sql.py",
+      "label": "negative",
+      "category": "parameterized_sql_query",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "The excerpt reads username and password from Flask request.form, but the SQL statement passed as the first execute() argument is a fixed string with a placeholder. The untrusted username is supplied separately in the parameter tuple. This is a safe parameter-binding example, not evidence that arbitrary SQL text is tainted.",
+      "upstream": {
+        "project": "Flask",
+        "repository_url": "https://github.com/pallets/flask",
+        "commit_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+        "file_path": "examples/tutorial/flaskr/auth.py",
+        "line_range": "88-94",
+        "git_blob_sha": "34c03a204f03fdfb339640b788044174e7487eb7",
+        "license_spdx": "BSD-3-Clause",
+        "license_file_path": "LICENSE.txt",
+        "file_sha256": "a5ed5eaa05c6f6ee3e5bdb07b9e657a6e9320a115a68fd74b1cb4ac646680167"
       }
     }
   ]
