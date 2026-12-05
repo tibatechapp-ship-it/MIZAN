@@ -238,6 +238,7 @@ def _scope_candidates(
     candidates: list[AttackPathCandidate] = []
     unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
                    ast.AsyncWith, ast.Match)
+    reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
         for call in _iter_calls(expression):
@@ -262,6 +263,8 @@ def _scope_candidates(
                 ))
 
     for statement in body:
+        if not reachable:
+            break
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
 
@@ -269,7 +272,7 @@ def _scope_candidates(
             # The condition executes before either branch and can itself
             # contain a sink. Each branch receives an isolated snapshot.
             collect_expression(statement.test)
-            branch_candidates, branch_environment, branch_parsers = _scope_candidates(
+            branch_candidates, branch_environment, branch_parsers, branch_reachable = _scope_candidates(
                 statement.body,
                 scope=scope,
                 source=source,
@@ -282,7 +285,7 @@ def _scope_candidates(
             candidates.extend(branch_candidates)
 
             if statement.orelse:
-                else_candidates, else_environment, else_parsers = _scope_candidates(
+                else_candidates, else_environment, else_parsers, else_reachable = _scope_candidates(
                     statement.orelse,
                     scope=scope,
                     source=source,
@@ -298,21 +301,38 @@ def _scope_candidates(
                 # the pre-branch bindings.
                 else_environment = dict(environment)
                 else_parsers = set(parser_names)
+                else_reachable = True
 
-            # Conservative may-taint join: a binding is tainted after the
-            # branch if any continuing modeled branch carries provenance.
+            # A return/raise branch cannot reach the statement after the
+            # conditional. Join only branches that can fall through.
+            continuing = []
+            if branch_reachable:
+                continuing.append((branch_environment, branch_parsers))
+            if else_reachable:
+                continuing.append((else_environment, else_parsers))
+            if not continuing:
+                environment.clear()
+                parser_names.clear()
+                reachable = False
+                continue
+
+            # Conservative may-taint join across only reachable paths.
             joined: dict[str, tuple[_Origin, ...]] = {}
-            for name in sorted(set(branch_environment) | set(else_environment)):
+            names = set().union(*(set(item[0]) for item in continuing))
+            for name in sorted(names):
                 origins = tuple(dict.fromkeys(
-                    branch_environment.get(name, ()) + else_environment.get(name, ())
+                    origin
+                    for branch_env, _ in continuing
+                    for origin in branch_env.get(name, ())
                 ))
                 if origins:
                     joined[name] = origins
             environment = joined
 
-            # Parser identity is a must-property: retain it only when every
-            # branch preserves the known RequestParser binding.
-            parser_names = branch_parsers & else_parsers
+            # Parser identity is a must-property across reachable paths.
+            parser_names = set.intersection(
+                *(set(items[1]) for items in continuing)
+            )
             continue
 
         if isinstance(statement, ast.Assign) and any(
@@ -377,6 +397,10 @@ def _scope_candidates(
         for expression in expressions:
             collect_expression(expression)
 
+        if isinstance(statement, (ast.Return, ast.Raise)):
+            reachable = False
+            break
+
         if isinstance(statement, ast.AnnAssign) and statement.value is None:
             continue
 
@@ -405,7 +429,7 @@ def _scope_candidates(
                     environment.pop(name, None)
 
     if return_state:
-        return candidates, environment, parser_names
+        return candidates, environment, parser_names, reachable
     return candidates
 
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
