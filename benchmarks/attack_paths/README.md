@@ -26,10 +26,11 @@ single-file.
 
 ## Synthetic boundary coverage
 
-v2 covers alias propagation, request-to-SQL, dynamic evaluation, constant
+v3 covers alias propagation, request-to-SQL, dynamic evaluation, constant
 sinks, source-without-sink, reassignment, nested-function-local flow,
-unmodelled wrappers/sanitizer boundaries, branch and exception diagnostics,
-closure capture, and cross-module limits.
+unmodelled wrappers/sanitizer boundaries, positive if-branch flow with
+conservative joins, unsupported exception-flow diagnostics, closure capture,
+and cross-module limits.
 
 A value passed through `shlex.quote` remains a candidate because sanitizer
 semantics are not modelled. This tests conservative behavior; it does not
