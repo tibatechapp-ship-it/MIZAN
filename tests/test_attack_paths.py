@@ -215,26 +215,27 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.status, "complete")
         self.assertEqual(result.candidates, ())
 
-    def test_control_flow_is_reported_not_flattened(self):
+    def test_loop_control_flow_is_reported_not_flattened(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
             "value = input()\n"
-            "if enabled:\n    subprocess.run(value)\n"
+            "while enabled:\n    subprocess.run(value)\n"
         )
         self.assertEqual(result.candidates, ())
         self.assertEqual(result.status, "partial")
         self.assertEqual(result.diagnostics[0]["code"], "control_flow_not_analyzed")
 
 
-    def test_control_flow_invalidates_previously_tainted_binding(self):
+    def test_if_join_preserves_taint_on_implicit_fallthrough(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
             "command = input()\n"
             "if enabled:\n    command = 'fixed'\n"
             "subprocess.run(command)\n"
         )
-        self.assertEqual(result.candidates, ())
-        self.assertEqual(result.status, "partial")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
 
     def test_syntax_error_is_incomplete_and_has_no_paths(self):
         result = analyze_python_attack_paths("if :\n")
