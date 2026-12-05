@@ -124,7 +124,6 @@
       "assessment": "not_scored_confirmed_positive_cve_source_family_not_modelled",
       "ground_truth": "confirmed_positive_cve",
       "cve_id": "CVE-2018-25088",
-      "expected_candidate": null,
       "rationale": "This is a confirmed historical SQL-injection vulnerability in Blue Yonder postgraas_server (CVE-2018-25088). The API obtains db_name and db_username through Flask-RESTful RequestParser.parse_args(), copies them into db_credentials, and passes that mapping through PGClusterBackend.create() to check_db_or_user_exists(), where .format() interpolates them into psycopg2 cursor.execute() SQL. MIZAN's current source model recognizes request.args/form/etc. and input()/sys.argv, but does not model Flask-RESTful reqparse.parse_args(); therefore this true positive is retained as out_of_scope and excluded from precision/recall rather than mislabelled as a safe negative or claimed as detected. The upstream patch commit explicitly states and fixes the SQL injection. No runtime exploit was executed.",
       "upstream": {
         "project": "Blue Yonder postgraas_server",
