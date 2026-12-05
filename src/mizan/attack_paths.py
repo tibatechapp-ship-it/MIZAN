@@ -67,9 +67,10 @@ class AttackPathResult:
             "limitations": [
                 "python_ast_only",
                 "single_file_only",
-                "single_lexical_scope_only",
+                "bounded_same_file_direct_call_flow",
                 "bounded_if_else_control_flow_only",
-                "no_interprocedural_flow",
+                "no_return_value_summaries",
+                "no_dynamic_dispatch",
                 "no_cross_module_flow",
                 "no_runtime_validation",
                 "sanitizers_not_modelled",
@@ -661,7 +662,13 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         context = call_contexts[context_index]
         context_index += 1
         target = context["target"]
-        parameter_names = tuple(context["environment"])
+        parameter_names = tuple(
+            item.arg for item in (
+                list(target.args.posonlyargs)
+                + list(target.args.args)
+                + list(target.args.kwonlyargs)
+            )
+        )
         scope = (
             f"{target.name}@{target.lineno} via "
             f"{context['caller_scope']}:{context['call_line']}"
