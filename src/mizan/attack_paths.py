@@ -295,8 +295,9 @@ def _scope_candidates(
     environment = dict(initial_environment or {})
     parser_names = set(initial_parser_names or ())
     candidates: list[AttackPathCandidate] = []
-    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
-                   ast.AsyncWith, ast.Match)
+    # TryStar is distinct from ast.Try and models Python 3.11+ except*.
+    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.TryStar,
+                   ast.With, ast.AsyncWith, ast.Match)
     functions_by_name = functions_by_name or {}
     ambiguous_function_names = ambiguous_function_names or set()
     known_function_names = known_function_names or set(functions_by_name) | ambiguous_function_names
