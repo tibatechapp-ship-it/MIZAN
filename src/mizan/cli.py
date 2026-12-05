@@ -154,6 +154,12 @@ def _collect_incomplete_sources(result):
     # partial scan of the repo's own rules must fail loud.
     if analysis.get("custom_rules_errors"):
         incomplete.append("custom-rules")
+    # An invalid repository threat model makes contextual analysis
+    # incomplete; it must never be silently treated as absent or valid.
+    scanner = result.get("scanner")
+    scanner = scanner if isinstance(scanner, dict) else result
+    if scanner.get("threat_model_errors"):
+        incomplete.append("threat-model")
     return incomplete
 
 
