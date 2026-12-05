@@ -1,26 +1,55 @@
 # Independent Python attack-path corpus
 
-This corpus is separate from unit tests and is intended to measure the current
-isolated `analyze_python_attack_paths` API. It never executes fixture source;
-the runner reads fixture text and passes it to the static analyzer.
+Measures the isolated `analyze_python_attack_paths` API. Fixture source is
+parsed as text and never executed. The runner records fixture and manifest
+SHA-256 values and the engine Git revision.
+
+## Tiers
+
+- `synthetic_boundary_v2`: authored boundary fixtures; engineering tests, not
+  independent real-world evidence.
+- `real_world`: reserved for pinned, licensed upstream samples with complete
+  provenance and independently reviewed expected labels. No real-world sample
+  is admitted until its provenance record is complete.
 
 ## Run
-
-From the repository root, with the project installed (or with its `src` tree
-available):
 
 ```bash
 python benchmarks/attack_paths/run.py
 ```
 
-The runner writes a JSON report to stdout. It records the analyzer revision
-(`git rev-parse HEAD`), manifest SHA-256, and a SHA-256 for every fixture.
-Supported positive and negative cases contribute to TP/FP/FN/TN and
-precision/recall. Cases marked `unsupported` are reported separately and
-excluded from those metrics. Cases marked `out_of_scope` are listed as
-unassessed and are also excluded.
+Supported positive/negative cases contribute to aggregate and per-category
+TP/FP/FN/TN, precision, and recall. Unsupported cases must match their declared
+diagnostic and are excluded. Out-of-scope cases are unassessed and excluded.
+Related files are hashed for provenance but never combined: analysis remains
+single-file.
 
-This is an initial, deliberately small acceptance corpus, not a representative
-real-world benchmark and not evidence of production accuracy. Expand it only
-with independently reviewed samples and expected labels. Do not change labels
-merely to make the analyzer pass.
+## Synthetic boundary coverage
+
+v2 covers alias propagation, request-to-SQL, dynamic evaluation, constant
+sinks, source-without-sink, reassignment, nested-function-local flow,
+unmodelled wrappers/sanitizer boundaries, branch and exception diagnostics,
+closure capture, and cross-module limits.
+
+A value passed through `shlex.quote` remains a candidate because sanitizer
+semantics are not modelled. This tests conservative behavior; it does not
+assert exploitability.
+
+## Real-world sample admission policy
+
+Every real-world case must include:
+1. Upstream repository URL and immutable commit SHA.
+2. Exact file path and upstream file SHA-256.
+3. SPDX license identifier and license text/reference.
+4. Minimal extracted snippet, attribution, and preserved required notices.
+5. Source/sink rationale and expected label.
+6. Independent reviewer and review date.
+7. A note identifying a real regression, representative sample, or adaptation.
+
+Do not infer a license from popularity or a README badge. Do not silently
+rewrite behavior or change labels to make the analyzer pass. Keep real-world
+samples separate from synthetic metrics until provenance and label review pass.
+
+This is not a representative benchmark and cannot establish production
+accuracy. Static candidates are not runtime reachability or exploitability
+proofs.
