@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tibatechapp-ship-it.github.io/MIZAN/schemas/mizan-threat-model.v1.json",
+  "title": "MIZAN Project Threat Model v1",
+  "type": "object",
+  "required": [
+    "schema",
+    "version",
+    "status",
+    "project",
+    "scope",
+    "actors",
+    "assets",
+    "entry_points",
+    "trust_boundaries",
+    "security_objectives",
+    "scenarios",
+    "assumptions",
+    "out_of_scope"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mizan.threat-model.v1"
+    },
+    "version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "draft",
+        "reviewed"
+      ]
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": true
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "include",
+        "exclude"
+      ],
+      "properties": {
+        "include": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "exclude": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "actors": {
+      "$ref": "#/$defs/facts"
+    },
+    "assets": {
+      "$ref": "#/$defs/facts"
+    },
+    "entry_points": {
+      "$ref": "#/$defs/facts"
+    },
+    "trust_boundaries": {
+      "$ref": "#/$defs/facts"
+    },
+    "security_objectives": {
+      "$ref": "#/$defs/facts"
+    },
+    "assumptions": {
+      "$ref": "#/$defs/facts"
+    },
+    "out_of_scope": {
+      "$ref": "#/$defs/facts"
+    },
+    "scenarios": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "attacker",
+          "entry_point_id",
+          "asset_id",
+          "security_invariant",
+          "impact",
+          "state",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "attacker": {
+            "type": "string",
+            "minLength": 1
+          },
+          "entry_point_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "asset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "security_invariant": {
+            "type": "string",
+            "minLength": 1
+          },
+          "impact": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "enum": [
+              "hypothesis",
+              "validated",
+              "rejected",
+              "inconclusive"
+            ]
+          },
+          "prerequisites": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mitigations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "$defs": {
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "symbol": {
+            "type": "string"
+          },
+          "line_start": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "line_end": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "claim": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "evidence"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence": {
+            "$ref": "#/$defs/evidence"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

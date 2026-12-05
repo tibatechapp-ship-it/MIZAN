@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,6 +76,70 @@ class ScannerTests(unittest.TestCase):
             self.assertGreaterEqual(result["findings_count"], 2)
             self.assertEqual(result["mode"], "read-only")
             self.assertFalse(result["execution_performed"])
+
+    def test_threat_model_adds_only_exact_source_anchor_context(self):
+        from mizan.threat_model import new_threat_model
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.create_project(root)
+            model = new_threat_model(root)
+            model["entry_points"] = [{
+                "id": "EP-APP", "name": "Application entry",
+                "description": "Application source entry",
+                "evidence": [],
+            }]
+            model["assets"] = [{
+                "id": "AS-DATA", "name": "Sensitive data",
+                "description": "Protected application data",
+                "evidence": [],
+            }]
+            model["scenarios"] = [{
+                "id": "THR-001", "title": "Untrusted evaluation",
+                "attacker": "untrusted caller",
+                "entry_point_id": "EP-APP", "asset_id": "AS-DATA",
+                "security_invariant": "untrusted input is never evaluated",
+                "impact": "arbitrary code execution",
+                "state": "hypothesis",
+                "evidence": [{
+                    "path": "app.py", "line_start": 1, "line_end": 1,
+                }],
+            }]
+            model_dir = root / ".mizan"
+            model_dir.mkdir()
+            (model_dir / "threat-model.json").write_text(
+                json.dumps(model), encoding="utf-8"
+            )
+
+            result = scan_repository(root, "security")
+            context = result["threat_model_context"]
+
+            self.assertEqual(context["status"], "loaded")
+            self.assertEqual(len(context["scenario_links"]), 1)
+            link = context["scenario_links"][0]
+            self.assertEqual(link["scenario_id"], "THR-001")
+            self.assertEqual(link["relation"], "source_anchor_overlap")
+            self.assertEqual(
+                link["interpretation"],
+                "context_only_not_reachability_or_validation",
+            )
+
+    def test_invalid_threat_model_is_reported_as_incomplete_context(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.create_project(root)
+            model_dir = root / ".mizan"
+            model_dir.mkdir()
+            (model_dir / "threat-model.json").write_text(
+                "{", encoding="utf-8"
+            )
+
+            result = scan_repository(root, "security")
+
+            self.assertEqual(
+                result["threat_model_context"]["status"], "invalid"
+            )
+            self.assertTrue(result["threat_model_errors"])
 
     def test_invalid_category(self):
         with self.assertRaises(ValueError):
