@@ -36,7 +36,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/service.py": "def get_backend(config):\n    return None\n",
             "app.py": "from pkg.service import get_backend as build_backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("build_backend(config)"), bound_names=set())
+        symbol = index.resolve_call(
+            "app.py", _call("build_backend(config)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "get_backend")
         self.assertEqual(symbol.module, "pkg.service")
@@ -51,7 +53,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             ),
             "app.py": "from pkg.backend import PGClusterBackend as Backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("Backend.create(entity, info)"), bound_names=set())
+        symbol = index.resolve_call(
+            "app.py", _call("Backend.create(entity, info)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.kind, "method")
         self.assertEqual(symbol.owner, "PGClusterBackend")
@@ -75,7 +79,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/helpers.py": "def normalize(value):\n    return value\n",
             "pkg/sub/__init__.py": "from ..helpers import normalize as clean\n",
         })
-        symbol = index.resolve_call("pkg/sub/__init__.py", _call("clean(value)"), bound_names=set())
+        symbol = index.resolve_call(
+            "pkg/sub/__init__.py", _call("clean(value)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "normalize")
         self.assertEqual(symbol.module, "pkg.helpers")
@@ -99,7 +105,10 @@ class PythonModuleIndexTests(unittest.TestCase):
             bound_names=set(),
         )
         self.assertIsNotNone(symbol)
-        self.assertEqual(symbol.module, "postgraas_server.backends.postgres_cluster.postgres_cluster_driver")
+        self.assertEqual(
+            symbol.module,
+            "postgraas_server.backends.postgres_cluster.postgres_cluster_driver",
+        )
         self.assertEqual(symbol.name, "create_postgres_db")
 
     def test_pinned_postgraas_backend_class_method_symbol_is_indexed(self):
@@ -205,7 +214,13 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/backend.py": "class Backend:\n    def create(self):\n        pass\n",
             "app.py": "from pkg.backend import Backend\n",
         })
-        self.assertIsNone(index.resolve_call("app.py", _call("current_app.backend.create()"), bound_names=set()))
+        self.assertIsNone(
+            index.resolve_call(
+                "app.py",
+                _call("current_app.backend.create()"),
+                bound_names=set(),
+            )
+        )
 
     def test_import_alias_shadowed_in_module_is_not_indexed(self):
         index = build_python_module_index({
