@@ -1,10 +1,11 @@
 """Evidence-first, single-file Python attack-path candidates.
 
-This slice models straight-line statements, bounded if/else branches, and
-argument-to-parameter flow through unique synchronous module-level functions.
-It does not model return summaries, method dispatch, cross-file flow, runtime
-reachability, sanitization, or exploitability. Unsupported edges and control
-flow are reported as diagnostics instead of being invented.
+This slice models straight-line statements, bounded if/else branches,
+argument-to-parameter flow, and single-function return summaries for unique
+synchronous module-level functions. It does not compose return summaries across
+helper calls or model method dispatch, cross-file flow, runtime reachability,
+sanitization, or exploitability. Unsupported edges and control flow are
+reported as diagnostics instead of being invented.
 """
 from __future__ import annotations
 
@@ -783,12 +784,21 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             for parameter in parameter_nodes
         }
         summary_origins: list[_Origin] = []
+        summary_diagnostics: list[dict] = []
+        return_call_lines = {
+            int(getattr(call, "lineno", 1))
+            for statement in ast.walk(function)
+            if isinstance(statement, ast.Return) and statement.value is not None
+            for call in _iter_calls(statement.value)
+            if isinstance(call.func, ast.Name)
+            and call.func.id in known_function_names
+        }
         _scope_candidates(
             function.body,
             scope=f"{function.name}@{function.lineno}#return-summary",
             source=source,
             start_index=0,
-            diagnostics=[],
+            diagnostics=summary_diagnostics,
             initial_environment=symbolic_environment,
             return_state=True,
             functions_by_name={},
@@ -812,6 +822,18 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             )
             unique_summaries.setdefault(key, item)
         return_summaries[function_name] = tuple(unique_summaries.values())
+        for item in summary_diagnostics:
+            if (
+                item.get("code") == "unsupported_direct_call_target"
+                and item.get("line") in return_call_lines
+            ):
+                diagnostics.append({
+                    "code": "composed_return_summary_not_analyzed",
+                    "scope": f"{function.name}@{function.lineno}",
+                    "line": item["line"],
+                    "target": item.get("target"),
+                    "message": "Return values from helper calls are not composed into this function's return summary.",
+                })
 
     candidates.extend(_scope_candidates(
         tree.body, scope="module", source=source, start_index=0,
