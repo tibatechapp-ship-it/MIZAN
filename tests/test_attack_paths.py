@@ -130,13 +130,13 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_if_else_join_preserves_taint_from_any_branch(self):
         result = analyze_python_attack_paths(
-            "import os\\n"
-            "value = input()\\n"
-            "if enabled:\\n"
-            "    value = 'fixed'\\n"
-            "else:\\n"
-            "    value = value + ' suffix'\\n"
-            "os.system(value)\\n"
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed'\n"
+            "else:\n"
+            "    value = value + ' suffix'\n"
+            "os.system(value)\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(len(result.candidates), 1)
@@ -145,34 +145,34 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_if_without_else_keeps_implicit_fallthrough_taint(self):
         result = analyze_python_attack_paths(
-            "import os\\n"
-            "value = input()\\n"
-            "if enabled:\\n"
-            "    value = 'fixed'\\n"
-            "os.system(value)\\n"
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed'\n"
+            "os.system(value)\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(len(result.candidates), 1)
 
     def test_if_else_both_safe_reassignments_clear_taint(self):
         result = analyze_python_attack_paths(
-            "import os\\n"
-            "value = input()\\n"
-            "if enabled:\\n"
-            "    value = 'fixed-left'\\n"
-            "else:\\n"
-            "    value = 'fixed-right'\\n"
-            "os.system(value)\\n"
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed-left'\n"
+            "else:\n"
+            "    value = 'fixed-right'\n"
+            "os.system(value)\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(result.candidates, ())
 
     def test_sink_inside_if_branch_is_analyzed(self):
         result = analyze_python_attack_paths(
-            "import os\\n"
-            "value = input()\\n"
-            "if enabled:\\n"
-            "    os.system(value)\\n"
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    os.system(value)\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(len(result.candidates), 1)
