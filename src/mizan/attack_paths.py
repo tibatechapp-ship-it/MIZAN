@@ -286,6 +286,7 @@ def _scope_candidates(
     return_state: bool = False,
     functions_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
     ambiguous_function_names: set[str] | None = None,
+    known_function_names: set[str] | None = None,
     call_contexts: list[dict] | None = None,
     call_stack: tuple[int, ...] = (),
     call_depth: int = 0,
@@ -298,6 +299,7 @@ def _scope_candidates(
                    ast.AsyncWith, ast.Match)
     functions_by_name = functions_by_name or {}
     ambiguous_function_names = ambiguous_function_names or set()
+    known_function_names = known_function_names or set(functions_by_name) | ambiguous_function_names
     call_contexts = call_contexts if call_contexts is not None else []
     bound_names = bound_names if bound_names is not None else _scope_bound_names(body)
     reachable = True
@@ -338,7 +340,7 @@ def _scope_candidates(
                         if len(call.args) > len(positional):
                             unsupported_binding = True
                             unmapped_tainted = any(
-                                _expression_origins(item, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names)
                                 for item in call.args[len(positional):]
                             )
                         for index, argument in enumerate(call.args[:len(positional)]):
@@ -346,12 +348,12 @@ def _scope_candidates(
                             if isinstance(argument, ast.Starred):
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(argument, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
                                 )
                                 continue
                             nested_resolved_call = any(
                                 isinstance(inner.func, ast.Name)
-                                and inner.func.id in functions_by_name
+                                and inner.func.id in known_function_names
                                 for inner in _iter_calls(argument)
                             )
                             if nested_resolved_call:
@@ -364,7 +366,7 @@ def _scope_candidates(
                                 })
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(argument, environment, source, parser_names, set(functions_by_name) - bound_names)
+                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -374,18 +376,18 @@ def _scope_candidates(
                             if keyword.arg is None:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
                                 )
                                 continue
                             parameter = parameters.get(keyword.arg)
                             if parameter is None or keyword.arg in assigned_parameters:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
                                 )
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
+                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -417,13 +419,21 @@ def _scope_candidates(
                         "target": target_name,
                         "message": "Multiple same-file functions share this name; the call target is not resolved.",
                     })
+                elif target_name in known_function_names and target_name not in bound_names:
+                    diagnostics.append({
+                        "code": "unsupported_direct_call_target",
+                        "scope": scope,
+                        "line": int(getattr(call, "lineno", 1)),
+                        "target": target_name,
+                        "message": "Decorated or asynchronous direct-call targets are not expanded in this analysis slice.",
+                    })
 
             sink = _call_sink(call)
             if sink is None:
                 continue
             sink_kind, sink_argument = sink
             origins = _expression_origins(
-                sink_argument, environment, source, parser_names, set(functions_by_name) - bound_names
+                sink_argument, environment, source, parser_names, known_function_names - bound_names
             )
             for origin in origins:
                 candidate_id = f"ap{start_index + len(candidates):06d}"
@@ -459,6 +469,7 @@ def _scope_candidates(
                 return_state=True,
                 functions_by_name=functions_by_name,
                 ambiguous_function_names=ambiguous_function_names,
+                known_function_names=known_function_names,
                 call_contexts=call_contexts,
                 call_stack=call_stack,
                 call_depth=call_depth,
@@ -478,6 +489,7 @@ def _scope_candidates(
                     return_state=True,
                     functions_by_name=functions_by_name,
                     ambiguous_function_names=ambiguous_function_names,
+                    known_function_names=known_function_names,
                     call_contexts=call_contexts,
                     call_stack=call_stack,
                     call_depth=call_depth,
@@ -600,11 +612,11 @@ def _scope_candidates(
                 else:
                     parser_names.discard(name)
             origins = _expression_origins(
-                assigned_value, environment, source, parser_names, set(functions_by_name) - bound_names
+                assigned_value, environment, source, parser_names, known_function_names - bound_names
             )
             if isinstance(statement, ast.AugAssign):
                 prior = _expression_origins(
-                    statement.target, environment, source, parser_names, set(functions_by_name) - bound_names
+                    statement.target, environment, source, parser_names, known_function_names - bound_names
                 )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
@@ -650,10 +662,13 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
     function_counts: dict[str, int] = {}
     for function in top_level_functions:
         function_counts[function.name] = function_counts.get(function.name, 0) + 1
+    known_function_names = set(function_counts)
     functions_by_name = {
         function.name: function
         for function in top_level_functions
-        if function_counts[function.name] == 1 and not function.decorator_list
+        if isinstance(function, ast.FunctionDef)
+        and function_counts[function.name] == 1
+        and not function.decorator_list
     }
     ambiguous_function_names = {
         name for name, count in function_counts.items() if count > 1
@@ -664,6 +679,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         diagnostics=diagnostics,
         functions_by_name=functions_by_name,
         ambiguous_function_names=ambiguous_function_names,
+        known_function_names=known_function_names,
         call_contexts=call_contexts,
         bound_names=_scope_bound_names(tree.body),
     ))
