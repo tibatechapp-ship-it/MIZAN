@@ -175,6 +175,43 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].sink_kind, "dynamic_evaluation")
         self.assertEqual(result.candidates[0].scope, "handler@1")
 
+    def test_flask_restful_reqparse_parse_args_flows_to_sql_sink(self):
+        result = analyze_python_attack_paths(
+            "from flask_restful import reqparse\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    parser.add_argument('query', required=True)\n"
+            "    args = parser.parse_args()\n"
+            "    db_credentials = {'query': args['query']}\n"
+            "    cursor.execute(db_credentials['query'])\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        candidate = result.candidates[0]
+        self.assertEqual(candidate.source.family, "request")
+        self.assertEqual(candidate.source.expression, "parser.parse_args()")
+        self.assertEqual(candidate.sink_kind, "sql_execution")
+        self.assertEqual(candidate.scope, "handler@2")
+
+    def test_unrelated_parse_args_method_is_not_a_request_source(self):
+        result = analyze_python_attack_paths(
+            "def handler(parser):\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_rebound_request_parser_name_loses_source_identity(self):
+        result = analyze_python_attack_paths(
+            "from flask_restful import reqparse\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    parser = build_custom_parser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
     def test_request_method_is_not_a_source(self):
         result = analyze_python_attack_paths(
             "query = request.method\n"
@@ -195,6 +232,60 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertFalse(report["execution_performed"])
         self.assertEqual(report["runtime_reachability"], "not_assessed")
         self.assertIn("no_interprocedural_flow", report["limitations"])
+
+
+    def test_fake_reqparse_name_is_not_a_flask_restful_source(self):
+        result = analyze_python_attack_paths(
+            "reqparse = Fake\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_rebound_reqparse_import_loses_module_identity(self):
+        result = analyze_python_attack_paths(
+            "from flask_restful import reqparse\n"
+            "reqparse = Fake\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_fake_flask_restful_name_is_not_a_source(self):
+        result = analyze_python_attack_paths(
+            "import flask_restful\n"
+            "flask_restful = Fake\n"
+            "def handler():\n"
+            "    parser = flask_restful.reqparse.RequestParser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_request_parser_import_shadowed_by_function_argument(self):
+        result = analyze_python_attack_paths(
+            "from flask_restful import reqparse\n"
+            "def handler(reqparse):\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_flask_restful_module_alias_is_recognized(self):
+        result = analyze_python_attack_paths(
+            "import flask_restful as fr\n"
+            "def handler():\n"
+            "    parser = fr.reqparse.RequestParser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "request")
 
 
 if __name__ == "__main__":
