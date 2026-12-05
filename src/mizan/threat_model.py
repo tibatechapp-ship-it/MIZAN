@@ -60,7 +60,7 @@ def validate_threat_model(payload: Any) -> list[str]:
         return ["document must be a JSON object"]
     if payload.get("schema") != SCHEMA_ID:
         errors.append(f"schema must equal {SCHEMA_ID}")
-    if payload.get("version") != 1:
+    if type(payload.get("version")) is not int or payload.get("version") != 1:
         errors.append("version must equal 1")
     if payload.get("status") not in {"draft", "reviewed"}:
         errors.append("status must be 'draft' or 'reviewed'")
@@ -111,9 +111,9 @@ def validate_threat_model(payload: Any) -> list[str]:
                         continue
                     start = anchor.get("line_start")
                     end = anchor.get("line_end", start)
-                    if start is not None and (not isinstance(start, int) or start < 1):
+                    if start is not None and (type(start) is not int or start < 1):
                         errors.append(f"{label}.evidence[{e_index}].line_start must be a positive integer")
-                    if end is not None and (not isinstance(end, int) or end < 1 or (isinstance(start, int) and end < start)):
+                    if end is not None and (type(end) is not int or end < 1 or (type(start) is int and end < start)):
                         errors.append(f"{label}.evidence[{e_index}].line_end must be >= line_start")
         ids[field] = seen
 
@@ -146,6 +146,16 @@ def validate_threat_model(payload: Any) -> list[str]:
             for e_index, anchor in enumerate(evidence):
                 if not isinstance(anchor, dict) or not _valid_relative_path(anchor.get("path")):
                     errors.append(f"{label}.evidence[{e_index}].path must be a safe relative path")
+                    continue
+                start = anchor.get("line_start")
+                end = anchor.get("line_end", start)
+                if start is not None and (type(start) is not int or start < 1):
+                    errors.append(f"{label}.evidence[{e_index}].line_start must be a positive integer")
+                if end is not None and (
+                    type(end) is not int or end < 1
+                    or (type(start) is int and end < start)
+                ):
+                    errors.append(f"{label}.evidence[{e_index}].line_end must be >= line_start")
         if isinstance(item.get("entry_point_id"), str) and item["entry_point_id"] not in ids.get("entry_points", set()):
             errors.append(f"{label}.entry_point_id does not reference a declared entry point")
         if isinstance(item.get("asset_id"), str) and item["asset_id"] not in ids.get("assets", set()):
