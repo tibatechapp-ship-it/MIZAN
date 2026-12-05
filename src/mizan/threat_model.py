@@ -7,7 +7,7 @@ anchors; scenarios remain hypotheses until independently validated.
 from __future__ import annotations
 
 import json
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 SCHEMA_ID = "mizan.threat-model.v1"
@@ -50,7 +50,7 @@ def _valid_relative_path(value: Any) -> bool:
     if not isinstance(value, str) or not value or "\\" in value:
         return False
     path = PurePosixPath(value)
-    return not path.is_absolute() and ".." not in path.parts
+    return not path.is_absolute() and not PureWindowsPath(value).is_absolute() and not PureWindowsPath(value).drive and ".." not in path.parts
 
 
 def validate_threat_model(payload: Any) -> list[str]:
