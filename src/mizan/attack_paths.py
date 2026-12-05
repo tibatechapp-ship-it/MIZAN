@@ -1,9 +1,10 @@
 """Evidence-first, single-file Python attack-path candidates.
 
-This slice models straight-line statements and bounded if/else branches within
-one lexical scope. It does not infer function calls, cross-file flow, runtime
-reachability, sanitization, or exploitability. Unsupported control-flow blocks
-are reported as diagnostics instead of being flattened into a fictitious path.
+This slice models straight-line statements, bounded if/else branches, and
+argument-to-parameter flow through unique synchronous module-level functions.
+It does not model return summaries, method dispatch, cross-file flow, runtime
+reachability, sanitization, or exploitability. Unsupported edges and control
+flow are reported as diagnostics instead of being invented.
 """
 from __future__ import annotations
 
