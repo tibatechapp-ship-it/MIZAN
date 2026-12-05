@@ -36,9 +36,22 @@ does not itself perform taint propagation or report vulnerabilities.
 - Missing, ambiguous, invalid, or syntactically broken modules are reported as
   diagnostics or left unresolved; the index does not guess.
 
+## Factory return inference
+
+A separate bounded helper can inspect a module-scope dictionary of explicit
+imported class symbols and a factory function that constructs from that mapping.
+A dynamic key returns the complete possible class union; a constant key selects
+one class. If any mapping value is unresolved, the helper returns no partial
+union. `resolve_call_targets` can then return all matching method symbols for
+an explicit receiver-type union. This does not determine which backend is
+selected at runtime.
+
 ## Postgraas relevance
 
-The pinned Postgraas source demonstrates an explicit relative import from
+The pinned Postgraas backend factory maps `docker` and `pg_cluster` to the
+`DockerBackend` and `PGClusterBackend` classes. The index can report both as
+possible factory return types, but cannot select one without the runtime config.
+The pinned Postgraas source also demonstrates an explicit relative import from
 `postgraas_server.backends.postgres_cluster` to
 `postgres_cluster_driver`, which this index can resolve. It does not resolve
 the dynamic `current_app.postgraas_backend` receiver, select the configured
