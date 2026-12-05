@@ -320,12 +320,12 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_direct_call_return_value_uses_explicit_source_summary(self):
         result = analyze_python_attack_paths(
-            "import subprocess\\n"
-            "def produce():\\n"
-            "    return input()\\n"
-            "def execute(command):\\n"
-            "    subprocess.run(command)\\n"
-            "execute(produce())\\n"
+            "import subprocess\n"
+            "def produce():\n"
+            "    return input()\n"
+            "def execute(command):\n"
+            "    subprocess.run(command)\n"
+            "execute(produce())\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(len(result.candidates), 1)
