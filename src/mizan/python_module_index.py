@@ -201,30 +201,6 @@ def infer_explicit_instance_types(
                 return symbol
         return None
 
-    class AssignmentCollector(ast.NodeVisitor):
-        def __init__(self):
-            self.names: set[str] = set()
-
-        def visit_FunctionDef(self, _node):
-            return
-
-        def visit_AsyncFunctionDef(self, _node):
-            return
-
-        def visit_ClassDef(self, _node):
-            return
-
-        def visit_Name(self, node):
-            if isinstance(node.ctx, (ast.Store, ast.Del)):
-                self.names.add(node.id)
-
-        def visit_Attribute(self, node):
-            if isinstance(node.ctx, (ast.Store, ast.Del)):
-                parts = _attribute_parts(node)
-                if parts:
-                    self.names.add(".".join(parts))
-            self.generic_visit(node)
-
     unsupported = (
         ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
         ast.AsyncWith, ast.Match,
