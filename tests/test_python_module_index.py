@@ -76,6 +76,47 @@ class PythonModuleIndexTests(unittest.TestCase):
         self.assertEqual(symbol.name, "normalize")
         self.assertEqual(symbol.module, "pkg.helpers")
 
+    def test_pinned_postgraas_relative_driver_import_resolves(self):
+        index = build_python_module_index({
+            "postgraas_server/backends/postgres_cluster/__init__.py": (
+                "from . import postgres_cluster_driver as pgcd\n"
+                "class PGClusterBackend:\n"
+                "    def create(self, entity, connection_info):\n"
+                "        pgcd.create_postgres_db(connection_info, self.config)\n"
+            ),
+            "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py": (
+                "def create_postgres_db(connection_dict, config):\n"
+                "    return None\n"
+            ),
+        })
+        symbol = index.resolve_call(
+            "postgraas_server/backends/postgres_cluster/__init__.py",
+            _call("pgcd.create_postgres_db(connection_info, config)"),
+        )
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol.module, "postgraas_server.backends.postgres_cluster.postgres_cluster_driver")
+        self.assertEqual(symbol.name, "create_postgres_db")
+
+    def test_pinned_postgraas_backend_class_method_symbol_is_indexed(self):
+        index = build_python_module_index({
+            "postgraas_server/backends/__init__.py": (
+                "from .postgres_cluster import PGClusterBackend\n"
+            ),
+            "postgraas_server/backends/postgres_cluster/__init__.py": (
+                "class PGClusterBackend:\n"
+                "    def create(self, entity, connection_info):\n"
+                "        return None\n"
+            ),
+        })
+        symbol = index.resolve_call(
+            "postgraas_server/backends/__init__.py",
+            _call("PGClusterBackend.create(entity, credentials)"),
+        )
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol.kind, "method")
+        self.assertEqual(symbol.owner, "PGClusterBackend")
+        self.assertEqual(symbol.name, "create")
+
     def test_dynamic_receiver_is_not_guessed(self):
         index = build_python_module_index({
             "pkg/__init__.py": "",
