@@ -68,10 +68,16 @@ class PythonModuleIndex:
             return None
         receiver_name = ".".join(parts[:-1]) if len(parts) > 1 else ""
         receiver_symbol = (receiver_types or {}).get(receiver_name)
-        if receiver_symbol is not None and receiver_symbol.kind == "class" and len(parts) > 1:
+        if (
+            receiver_symbol is not None
+            and receiver_symbol.kind == "class"
+            and len(parts) > 1
+        ):
             receiver_module = self.modules.get(receiver_symbol.module)
             if receiver_module is not None:
-                method = receiver_module.methods.get(receiver_symbol.name, {}).get(parts[-1])
+                method = receiver_module.methods.get(
+                    receiver_symbol.name, {}
+                ).get(parts[-1])
                 if method is not None:
                     return method
 
@@ -219,7 +225,10 @@ def infer_explicit_instance_types(
                     inferred.pop(name, None)
             continue
         if isinstance(statement, ast.Assign):
-            if any(isinstance(target, (ast.Tuple, ast.List)) for target in statement.targets):
+            if any(
+                isinstance(target, (ast.Tuple, ast.List))
+                for target in statement.targets
+            ):
                 for target in statement.targets:
                     for name in _assignment_target_names(target):
                         inferred.pop(name, None)
