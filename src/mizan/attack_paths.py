@@ -222,7 +222,9 @@ def _scope_candidates(
                 "construct": type(statement).__name__,
                 "message": "Nested control flow is not flattened; paths through it remain unassessed.",
             })
-            # Do not carry assignments out of a branch/loop/exception region.
+            # Any binding may be changed in the unsupported region. Clear
+            # state rather than carrying stale provenance across the join.
+            environment.clear()
             continue
 
         expressions: list[ast.AST] = []
