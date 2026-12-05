@@ -22,8 +22,8 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 
 - No function-to-function or module-to-function propagation. The Flask-RESTful source recognition does not by itself establish a path through Postgraas-style method calls.
 - No cross-file/import/type resolution.
-- No branch, loop, exception, match, or context-manager path analysis. Such
-  constructs produce `control_flow_not_analyzed` diagnostics rather than being flattened.
+- `if/else` branches are analyzed with branch-local environments and conservative may-taint joins; an absent `else` includes the unchanged fall-through path. This can intentionally retain a candidate when any modeled branch carries tainted provenance.
+- Loops, exception handlers, match statements, and context managers remain unsupported and produce `control_flow_not_analyzed` diagnostics rather than being flattened.
 - No destructuring assignment analysis; it produces a
   `destructuring_assignment_not_analyzed` diagnostic. Annotation-only assignments
   preserve the existing binding.
