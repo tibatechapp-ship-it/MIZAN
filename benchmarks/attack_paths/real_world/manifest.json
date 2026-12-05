@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "three_pinned_licensed_samples_across_three_independent_repositories",
+  "status": "four_pinned_licensed_samples_across_four_independent_repositories",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -54,10 +54,29 @@
         "repository_url": "https://github.com/getsentry/sentry",
         "commit_sha": "1546283d7bd84ece044a870c7dc9c220b684ae65",
         "file_path": "src/sentry/releases/endpoints/organization_release_details.py",
-        "line_range": "404-414",
+        "line_range": "404-411",
         "git_blob_sha": "955a88975a4f4658f4976937764572bf535d1919",
         "license_spdx": "FSL-1.1-Apache-2.0",
         "license_file_path": "LICENSE.md"
+      }
+    },
+    {
+      "id": "ghas-pack-flask-request-sql-injection",
+      "file": "cases/ghas_pack_sql_injection.py",
+      "label": "positive",
+      "category": "request_to_interpolated_sql",
+      "assessment": "not_scored_real_world_positive_observation",
+      "expected_candidate": true,
+      "rationale": "The deliberately vulnerable Flask example reads request.args, interpolates the value into an f-string SQL statement, assigns the result to query, and passes query to cursor.execute. The source, transformation, and sink are all present in the pinned excerpt. This is a positive real-world training-repository observation, not production prevalence evidence.",
+      "upstream": {
+        "project": "GHAS-Pack",
+        "repository_url": "https://github.com/VeVarunSharma/ghas-pack",
+        "commit_sha": "055af2b2a888357a60a4385cfb5213b866f79ba6",
+        "file_path": "examples/vulnerable/python/sql_injection.py",
+        "line_range": "47, 51-52",
+        "git_blob_sha": "2b37224eaac9be50c2285617706a3832888adf07",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE"
       }
     }
   ]
