@@ -1,8 +1,8 @@
 # Real-world corpus
 
-Status: **three pinned, licensed samples from three independent repositories. The real-world set is observational and is not included in synthetic precision/recall.**
+Status: **four pinned, licensed samples from four independent repositories: one positive vulnerable example, one safe parameterized-query example, and two explicit scope-boundary observations. This observational set is not included in synthetic precision/recall.**
 
-## Sample 1: DSVPWA SQL injection excerpt
+## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
 - Project: DSVPWA — deliberately vulnerable educational Python web application.
 - Repository: https://github.com/sgabe/DSVPWA
@@ -11,7 +11,7 @@ Status: **three pinned, licensed samples from three independent repositories. Th
 - License: MIT; upstream notice is included in `LICENSES/DSVPWA-MIT.txt`.
 - Assessment: `out_of_scope`, not scored. The source is `handler.params`, a request wrapper not currently modelled by MIZAN; the SQL `execute` sink is recognized. This is a documented source-coverage gap, not a pass or hidden false negative.
 
-## Sample 2: Flask tutorial parameterized SQL
+## Sample 2: Flask tutorial parameterized SQL — safe example
 
 - Project: Flask (Pallets), maintained production framework repository.
 - Repository: https://github.com/pallets/flask
@@ -20,20 +20,29 @@ Status: **three pinned, licensed samples from three independent repositories. Th
 - Git blob SHA: `34c03a204f03fdfb339640b788044174e7487eb7`.
 - License: BSD-3-Clause; upstream notice is included in `LICENSES/FLASK-BSD-3-CLAUSE.txt`.
 - Assessment: expected no attack-path candidate. The request-derived username is supplied separately as a bound SQL parameter; the query text itself is a fixed string containing a placeholder. The fixture omits the surrounding route branch so the measured excerpt remains within the analyzer's supported straight-line scope.
-- This is a safe negative example, kept outside the synthetic confusion matrix.
 
-## Sample 3: Sentry production endpoint request-to-ORM boundary
+## Sample 3: Sentry production endpoint — ORM scope boundary
 
 - Project: Sentry, production error-monitoring platform repository.
 - Repository: https://github.com/getsentry/sentry
 - Immutable upstream commit: `1546283d7bd84ece044a870c7dc9c220b684ae65`
-- Source file: `src/sentry/releases/endpoints/organization_release_details.py`, lines 404–414.
+- Source file: `src/sentry/releases/endpoints/organization_release_details.py`, lines 404–411.
 - Git blob SHA: `955a88975a4f4658f4976937764572bf535d1919`.
 - License: FSL-1.1-Apache-2.0; the pinned upstream `LICENSE.md` notice is included in `LICENSES/SENTRY-FSL-1.1-APACHE-2.0.md`.
-- Assessment: `out_of_scope`, not scored. The excerpt reads request query parameters and validates/uses them in ORM-related request handling. MIZAN's current attack-path analyzer does not model Django ORM query sinks. A no-candidate result is therefore a scope-boundary observation, not proof that the whole endpoint is safe.
+- Assessment: `out_of_scope`, not scored. The excerpt reads request query parameters used by the endpoint's validation and ORM query construction. MIZAN's current attack-path analyzer does not model Django ORM query sinks. A no-candidate result is a scope-boundary observation, not proof that the whole endpoint is safe.
+
+## Sample 4: GHAS-Pack vulnerable Flask SQL injection — positive observation
+
+- Project: GHAS-Pack, security training/examples repository.
+- Repository: https://github.com/VeVarunSharma/ghas-pack
+- Immutable upstream commit: `055af2b2a888357a60a4385cfb5213b866f79ba6`
+- Source file: `examples/vulnerable/python/sql_injection.py`, lines 47 and 51–52.
+- Git blob SHA: `2b37224eaac9be50c2285617706a3832888adf07`.
+- License: MIT; upstream notice is included in `LICENSES/GHAS-PACK-MIT.txt`.
+- Assessment: expected candidate. The excerpt reads `request.args`, interpolates it into an f-string SQL query, and passes that query variable to `cursor.execute`. It is deliberately vulnerable training code, not production code or evidence of prevalence in deployed systems.
 
 ## Integrity and interpretation
 
-The runner records each local fixture SHA-256, pinned upstream commit, source path, Git blob identity, upstream file SHA-256 when available, license, and assessment separately from synthetic metrics. Fixtures are parsed, never executed. Expected observations declared for real-world cases are checked by CI and reported, but out-of-scope cases are not included in precision/recall. A source/sink pattern, even when reported, is only a static candidate; it does not prove runtime reachability or exploitability. Unsupported and out-of-scope samples remain visible and are not silently counted as negatives.
+The runner records each local fixture SHA-256, pinned upstream commit, source path, line range, Git blob identity, upstream file SHA-256 when available, license, and assessment separately from synthetic metrics. Fixtures are parsed, never executed. Expected observations declared for real-world cases are checked by CI and reported, but out-of-scope cases are not included in precision/recall. A source/sink pattern, even when reported, is only a static candidate; it does not prove runtime reachability or exploitability.
 
-The classifications above are preliminary corpus annotations based on the cited source excerpts and the documented analyzer scope. They are not a substitute for a separate reviewer sign-off; the manifest deliberately keeps out-of-scope examples unscored.
+The classifications are corpus annotations based on the cited source excerpts and the analyzer's documented scope. They are not independent external reviewer sign-off. Out-of-scope examples remain visible and are not silently counted as negatives.
