@@ -6,7 +6,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from mizan.cli import main
+from mizan.cli import _collect_incomplete_sources, main
 
 
 class ThreatModelCliTests(unittest.TestCase):
@@ -39,6 +39,26 @@ class ThreatModelCliTests(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 with redirect_stdout(StringIO()):
                     main(["threat-model", "init", tmp])
+
+    def test_invalid_threat_model_marks_scan_incomplete(self):
+        self.assertIn(
+            "threat-model",
+            _collect_incomplete_sources({
+                "findings": [],
+                "threat_model_errors": ["invalid document"],
+            }),
+        )
+
+    def test_full_scan_collects_nested_threat_model_error(self):
+        self.assertIn(
+            "threat-model",
+            _collect_incomplete_sources({
+                "scanner": {
+                    "findings": [],
+                    "threat_model_errors": ["invalid document"],
+                },
+            }),
+        )
 
 
 if __name__ == "__main__":
