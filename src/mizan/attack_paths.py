@@ -1,9 +1,10 @@
 """Evidence-first, single-file Python attack-path candidates.
 
-This first slice deliberately models only straight-line statements within one
-lexical scope. It does not infer function calls, cross-file flow, runtime
-reachability, sanitization, or exploitability. Unsupported control-flow blocks
-are reported as diagnostics instead of being flattened into a fictitious path.
+This slice models straight-line statements, bounded if/else branches, and
+argument-to-parameter flow through unique synchronous module-level functions.
+It does not model return summaries, method dispatch, cross-file flow, runtime
+reachability, sanitization, or exploitability. Unsupported edges and control
+flow are reported as diagnostics instead of being invented.
 """
 from __future__ import annotations
 
@@ -67,9 +68,10 @@ class AttackPathResult:
             "limitations": [
                 "python_ast_only",
                 "single_file_only",
-                "single_lexical_scope_only",
-                "straight_line_statements_only",
-                "no_interprocedural_flow",
+                "bounded_same_file_direct_call_flow",
+                "bounded_if_else_control_flow_only",
+                "no_return_value_summaries",
+                "no_dynamic_dispatch",
                 "no_cross_module_flow",
                 "no_runtime_validation",
                 "sanitizers_not_modelled",
@@ -93,25 +95,15 @@ def _source_evidence(node: ast.AST, family: str, source: str) -> SourceEvidence:
     )
 
 
-def _is_request_parser_constructor(
-    node: ast.AST,
-    reqparse_names: set[str],
-    flask_restful_names: set[str],
-) -> bool:
-    """Recognize RequestParser only through an import-verified module binding."""
-    if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute):
+def _is_request_parser_constructor(node: ast.AST) -> bool:
+    """Recognize the explicit Flask-RESTful RequestParser constructor only."""
+    if not isinstance(node, ast.Call):
         return False
-    if node.func.attr != "RequestParser":
-        return False
-    receiver = node.func.value
-    if isinstance(receiver, ast.Name):
-        return receiver.id in reqparse_names
-    return (
-        isinstance(receiver, ast.Attribute)
-        and receiver.attr == "reqparse"
-        and isinstance(receiver.value, ast.Name)
-        and receiver.value.id in flask_restful_names
-    )
+    target = ast.unparse(node.func)
+    return target in {
+        "reqparse.RequestParser",
+        "flask_restful.reqparse.RequestParser",
+    }
 
 
 def _is_request_parser_result(node: ast.AST, parser_names: set[str]) -> bool:
@@ -138,11 +130,18 @@ def _expression_origins(
     environment: dict[str, tuple[_Origin, ...]],
     source: str,
     parser_names: set[str],
+    opaque_call_names: set[str] | None = None,
 ) -> tuple[_Origin, ...]:
     if node is None or isinstance(node, (
         ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
         ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
     )):
+        return ()
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in (opaque_call_names or set())
+    ):
         return ()
     family = _source_family(node, parser_names)
     if family is not None:
@@ -151,7 +150,9 @@ def _expression_origins(
         return environment.get(node.id, ())
     found: list[_Origin] = []
     for child in ast.iter_child_nodes(node):
-        found.extend(_expression_origins(child, environment, source, parser_names))
+        found.extend(_expression_origins(
+            child, environment, source, parser_names, opaque_call_names
+        ))
     # Preserve first-seen order while removing duplicate provenance records.
     unique: dict[tuple, _Origin] = {}
     for item in found:
@@ -174,48 +175,45 @@ def _assigned_names(target: ast.AST) -> tuple[str, ...]:
     return ()
 
 
-def _module_request_parser_imports(
+def _scope_bound_names(
     body: list[ast.stmt],
-) -> tuple[set[str], set[str]]:
-    """Return module aliases still bound to Flask-RESTful imports."""
-    reqparse_names: set[str] = set()
-    flask_restful_names: set[str] = set()
+    parameters: tuple[str, ...] = (),
+    *,
+    nested_definitions_are_bindings: bool = False,
+) -> set[str]:
+    """Return names locally bound in this scope, excluding nested scopes."""
+    names = set(parameters)
+
+    class BoundNameCollector(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
+
+        def visit_AsyncFunctionDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
+
+        def visit_ClassDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                names.add(node.id)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+
+    collector = BoundNameCollector()
     for statement in body:
-        if isinstance(statement, ast.Import):
-            for alias in statement.names:
-                if alias.name == "flask_restful":
-                    flask_restful_names.add(alias.asname or "flask_restful")
-                elif alias.name == "flask_restful.reqparse":
-                    if alias.asname:
-                        reqparse_names.add(alias.asname)
-                    else:
-                        flask_restful_names.add("flask_restful")
-        elif isinstance(statement, ast.ImportFrom) and statement.level == 0:
-            if statement.module == "flask_restful":
-                for alias in statement.names:
-                    if alias.name == "reqparse":
-                        reqparse_names.add(alias.asname or alias.name)
-        elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
-            targets = (
-                tuple(name for target in statement.targets for name in _assigned_names(target))
-                if isinstance(statement, ast.Assign)
-                else _assigned_names(statement.target)
-            )
-            reqparse_names.difference_update(targets)
-            flask_restful_names.difference_update(targets)
-        elif isinstance(statement, ast.Delete):
-            for target in statement.targets:
-                names = _assigned_names(target)
-                reqparse_names.difference_update(names)
-                flask_restful_names.difference_update(names)
-        elif isinstance(statement, (
-            ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
-            ast.AsyncWith, ast.Match,
-        )):
-            # A module-level branch may rebind either imported module alias.
-            reqparse_names.clear()
-            flask_restful_names.clear()
-    return reqparse_names, flask_restful_names
+        collector.visit(statement)
+    return names
 
 
 def _call_sink(call: ast.Call) -> tuple[str, ast.AST] | None:
@@ -285,28 +283,158 @@ def _scope_candidates(
     diagnostics: list[dict],
     initial_environment: dict[str, tuple[_Origin, ...]] | None = None,
     initial_parser_names: set[str] | None = None,
-    initial_reqparse_names: set[str] | None = None,
-    initial_flask_restful_names: set[str] | None = None,
     return_state: bool = False,
+    functions_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
+    ambiguous_function_names: set[str] | None = None,
+    known_function_names: set[str] | None = None,
+    call_contexts: list[dict] | None = None,
+    call_stack: tuple[int, ...] = (),
+    call_depth: int = 0,
+    bound_names: set[str] | None = None,
 ):
     environment = dict(initial_environment or {})
     parser_names = set(initial_parser_names or ())
-    reqparse_names = set(initial_reqparse_names or ())
-    flask_restful_names = set(initial_flask_restful_names or ())
     candidates: list[AttackPathCandidate] = []
-    # TryStar is a distinct AST node for except* (Python 3.11+).
+    # TryStar is distinct from ast.Try and models Python 3.11+ except*.
     unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.TryStar,
                    ast.With, ast.AsyncWith, ast.Match)
+    functions_by_name = functions_by_name or {}
+    ambiguous_function_names = ambiguous_function_names or set()
+    known_function_names = known_function_names or set(functions_by_name) | ambiguous_function_names
+    call_contexts = call_contexts if call_contexts is not None else []
+    bound_names = bound_names if bound_names is not None else _scope_bound_names(body)
     reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
         for call in _iter_calls(expression):
+            if isinstance(call.func, ast.Name):
+                target_name = call.func.id
+                target = functions_by_name.get(target_name)
+                if target is not None and target_name not in bound_names:
+                    target_id = id(target)
+                    if target_id in call_stack:
+                        diagnostics.append({
+                            "code": "recursive_call_not_analyzed",
+                            "scope": scope,
+                            "line": int(getattr(call, "lineno", 1)),
+                            "target": target_name,
+                            "message": "Recursive call edges are not expanded; analysis stops at the recursion boundary.",
+                        })
+                    elif call_depth >= 3:
+                        diagnostics.append({
+                            "code": "interprocedural_depth_limit",
+                            "scope": scope,
+                            "line": int(getattr(call, "lineno", 1)),
+                            "target": target_name,
+                            "message": "Direct-call propagation is bounded to three call edges.",
+                        })
+                    else:
+                        positional = list(target.args.posonlyargs) + list(target.args.args)
+                        parameters = {
+                            item.arg: item
+                            for item in list(target.args.args) + list(target.args.kwonlyargs)
+                        }
+                        mapping: dict[str, tuple[_Origin, ...]] = {}
+                        assigned_parameters: set[str] = set()
+                        unsupported_binding = False
+                        unmapped_tainted = False
+                        if len(call.args) > len(positional):
+                            unsupported_binding = True
+                            unmapped_tainted = any(
+                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names)
+                                for item in call.args[len(positional):]
+                            )
+                        for index, argument in enumerate(call.args[:len(positional)]):
+                            parameter = positional[index]
+                            if isinstance(argument, ast.Starred):
+                                unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                                )
+                                continue
+                            nested_resolved_call = any(
+                                isinstance(inner.func, ast.Name)
+                                and inner.func.id in known_function_names
+                                for inner in _iter_calls(argument)
+                            )
+                            if nested_resolved_call:
+                                diagnostics.append({
+                                    "code": "nested_call_argument_not_analyzed",
+                                    "scope": scope,
+                                    "line": int(getattr(call, "lineno", 1)),
+                                    "target": target_name,
+                                    "message": "A direct-call result used as an argument is not summarized in this phase.",
+                                })
+                                continue
+                            assigned_parameters.add(parameter.arg)
+                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                            if origins:
+                                mapping[parameter.arg] = tuple(
+                                    _Origin(item.evidence, item.via_names + (parameter.arg,))
+                                    for item in origins
+                                )
+                        for keyword in call.keywords:
+                            if keyword.arg is None:
+                                unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                )
+                                continue
+                            parameter = parameters.get(keyword.arg)
+                            if parameter is None or keyword.arg in assigned_parameters:
+                                unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                )
+                                continue
+                            assigned_parameters.add(parameter.arg)
+                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                            if origins:
+                                mapping[parameter.arg] = tuple(
+                                    _Origin(item.evidence, item.via_names + (parameter.arg,))
+                                    for item in origins
+                                )
+                        if unsupported_binding and (mapping or unmapped_tainted):
+                            diagnostics.append({
+                                "code": "dynamic_call_binding_not_analyzed",
+                                "scope": scope,
+                                "line": int(getattr(call, "lineno", 1)),
+                                "target": target_name,
+                                "message": "Star arguments, excess positional arguments, or unresolved keywords prevent safe parameter binding.",
+                            })
+                        elif mapping:
+                            call_contexts.append({
+                                "target": target,
+                                "environment": mapping,
+                                "caller_scope": scope,
+                                "call_line": int(getattr(call, "lineno", 1)),
+                                "call_column": int(getattr(call, "col_offset", 0)),
+                                "call_stack": call_stack + (target_id,),
+                                "call_depth": call_depth + 1,
+                            })
+                elif target_name in ambiguous_function_names and target_name not in bound_names:
+                    diagnostics.append({
+                        "code": "ambiguous_call_target_not_analyzed",
+                        "scope": scope,
+                        "line": int(getattr(call, "lineno", 1)),
+                        "target": target_name,
+                        "message": "Multiple same-file functions share this name; the call target is not resolved.",
+                    })
+                elif target_name in known_function_names and target_name not in bound_names:
+                    diagnostics.append({
+                        "code": "unsupported_direct_call_target",
+                        "scope": scope,
+                        "line": int(getattr(call, "lineno", 1)),
+                        "target": target_name,
+                        "message": "Decorated or asynchronous direct-call targets are not expanded in this analysis slice.",
+                    })
+
             sink = _call_sink(call)
             if sink is None:
                 continue
             sink_kind, sink_argument = sink
             origins = _expression_origins(
-                sink_argument, environment, source, parser_names
+                sink_argument, environment, source, parser_names, known_function_names - bound_names
             )
             for origin in origins:
                 candidate_id = f"ap{start_index + len(candidates):06d}"
@@ -328,8 +456,10 @@ def _scope_candidates(
             continue
 
         if isinstance(statement, ast.If):
+            # The condition executes before either branch and can itself
+            # contain a sink. Each branch receives an isolated snapshot.
             collect_expression(statement.test)
-            branch_candidates, branch_environment, branch_parsers, branch_reqparse, branch_flask, branch_reachable = _scope_candidates(
+            branch_candidates, branch_environment, branch_parsers, branch_reachable = _scope_candidates(
                 statement.body,
                 scope=scope,
                 source=source,
@@ -337,14 +467,19 @@ def _scope_candidates(
                 diagnostics=diagnostics,
                 initial_environment=environment,
                 initial_parser_names=parser_names,
-                initial_reqparse_names=reqparse_names,
-                initial_flask_restful_names=flask_restful_names,
                 return_state=True,
+                functions_by_name=functions_by_name,
+                ambiguous_function_names=ambiguous_function_names,
+                known_function_names=known_function_names,
+                call_contexts=call_contexts,
+                call_stack=call_stack,
+                call_depth=call_depth,
+                bound_names=bound_names,
             )
             candidates.extend(branch_candidates)
 
             if statement.orelse:
-                else_candidates, else_environment, else_parsers, else_reqparse, else_flask, else_reachable = _scope_candidates(
+                else_candidates, else_environment, else_parsers, else_reachable = _scope_candidates(
                     statement.orelse,
                     scope=scope,
                     source=source,
@@ -352,49 +487,53 @@ def _scope_candidates(
                     diagnostics=diagnostics,
                     initial_environment=environment,
                     initial_parser_names=parser_names,
-                    initial_reqparse_names=reqparse_names,
-                    initial_flask_restful_names=flask_restful_names,
                     return_state=True,
+                    functions_by_name=functions_by_name,
+                    ambiguous_function_names=ambiguous_function_names,
+                    known_function_names=known_function_names,
+                    call_contexts=call_contexts,
+                    call_stack=call_stack,
+                    call_depth=call_depth,
+                    bound_names=bound_names,
                 )
                 candidates.extend(else_candidates)
             else:
+                # An absent else is an implicit fall-through path retaining
+                # the pre-branch bindings.
                 else_environment = dict(environment)
                 else_parsers = set(parser_names)
-                else_reqparse = set(reqparse_names)
-                else_flask = set(flask_restful_names)
                 else_reachable = True
 
+            # A return/raise branch cannot reach the statement after the
+            # conditional. Join only branches that can fall through.
             continuing = []
             if branch_reachable:
-                continuing.append((
-                    branch_environment, branch_parsers, branch_reqparse, branch_flask
-                ))
+                continuing.append((branch_environment, branch_parsers))
             if else_reachable:
-                continuing.append((
-                    else_environment, else_parsers, else_reqparse, else_flask
-                ))
+                continuing.append((else_environment, else_parsers))
             if not continuing:
                 environment.clear()
                 parser_names.clear()
-                reqparse_names.clear()
-                flask_restful_names.clear()
                 reachable = False
                 continue
 
+            # Conservative may-taint join across only reachable paths.
             joined: dict[str, tuple[_Origin, ...]] = {}
             names = set().union(*(set(item[0]) for item in continuing))
             for name in sorted(names):
                 origins = tuple(dict.fromkeys(
                     origin
-                    for branch_env, _, _, _ in continuing
+                    for branch_env, _ in continuing
                     for origin in branch_env.get(name, ())
                 ))
                 if origins:
                     joined[name] = origins
             environment = joined
-            parser_names = set.intersection(*(set(item[1]) for item in continuing))
-            reqparse_names = set.intersection(*(set(item[2]) for item in continuing))
-            flask_restful_names = set.intersection(*(set(item[3]) for item in continuing))
+
+            # Parser identity is a must-property across reachable paths.
+            parser_names = set.intersection(
+                *(set(items[1]) for items in continuing)
+            )
             continue
 
         if isinstance(statement, ast.Assign) and any(
@@ -409,8 +548,6 @@ def _scope_candidates(
             })
             environment.clear()
             parser_names.clear()
-            reqparse_names.clear()
-            flask_restful_names.clear()
             continue
 
         if isinstance(statement, unsupported):
@@ -423,25 +560,6 @@ def _scope_candidates(
             })
             environment.clear()
             parser_names.clear()
-            reqparse_names.clear()
-            flask_restful_names.clear()
-            continue
-
-        if isinstance(statement, ast.Import):
-            for alias in statement.names:
-                if alias.name == "flask_restful":
-                    flask_restful_names.add(alias.asname or "flask_restful")
-                elif alias.name == "flask_restful.reqparse":
-                    if alias.asname:
-                        reqparse_names.add(alias.asname)
-                    else:
-                        flask_restful_names.add("flask_restful")
-            continue
-        if isinstance(statement, ast.ImportFrom) and statement.level == 0:
-            if statement.module == "flask_restful":
-                for alias in statement.names:
-                    if alias.name == "reqparse":
-                        reqparse_names.add(alias.asname or alias.name)
             continue
 
         expressions: list[ast.AST] = []
@@ -457,8 +575,6 @@ def _scope_candidates(
                 for name in _assigned_names(target):
                     environment.pop(name, None)
                     parser_names.discard(name)
-                    reqparse_names.discard(name)
-                    flask_restful_names.discard(name)
             continue
         elif isinstance(statement, ast.Expr):
             expressions.append(statement.value)
@@ -492,20 +608,16 @@ def _scope_candidates(
         if targets:
             assigned_value = expressions[0] if expressions else None
             for name in targets:
-                reqparse_names.discard(name)
-                flask_restful_names.discard(name)
-                if _is_request_parser_constructor(
-                    assigned_value, reqparse_names, flask_restful_names
-                ):
+                if _is_request_parser_constructor(assigned_value):
                     parser_names.add(name)
                 else:
                     parser_names.discard(name)
             origins = _expression_origins(
-                assigned_value, environment, source, parser_names
+                assigned_value, environment, source, parser_names, known_function_names - bound_names
             )
             if isinstance(statement, ast.AugAssign):
                 prior = _expression_origins(
-                    statement.target, environment, source, parser_names
+                    statement.target, environment, source, parser_names, known_function_names - bound_names
                 )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
@@ -518,64 +630,11 @@ def _scope_candidates(
                     environment.pop(name, None)
 
     if return_state:
-        return (
-            candidates, environment, parser_names,
-            reqparse_names, flask_restful_names, reachable,
-        )
+        return candidates, environment, parser_names, reachable
     return candidates
 
-
-def _function_local_bindings(
-    function: ast.FunctionDef | ast.AsyncFunctionDef,
-) -> set[str]:
-    """Collect local bindings without descending into nested lexical scopes."""
-    names: set[str] = {
-        argument.arg
-        for argument in (
-            list(function.args.posonlyargs)
-            + list(function.args.args)
-            + list(function.args.kwonlyargs)
-        )
-    }
-    if function.args.vararg:
-        names.add(function.args.vararg.arg)
-    if function.args.kwarg:
-        names.add(function.args.kwarg.arg)
-
-    class BindingCollector(ast.NodeVisitor):
-        def visit_FunctionDef(self, node):
-            if node is function:
-                self.generic_visit(node)
-
-        def visit_AsyncFunctionDef(self, node):
-            if node is function:
-                self.generic_visit(node)
-
-        def visit_Lambda(self, _node):
-            return
-
-        def visit_ClassDef(self, _node):
-            return
-
-        def visit_Name(self, node):
-            if isinstance(node.ctx, (ast.Store, ast.Del)):
-                names.add(node.id)
-
-        def visit_Import(self, node):
-            for alias in node.names:
-                names.add(alias.asname or alias.name.split(".")[0])
-
-        def visit_ImportFrom(self, node):
-            for alias in node.names:
-                if alias.name != "*":
-                    names.add(alias.asname or alias.name)
-
-    BindingCollector().visit(function)
-    return names
-
-
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
-    """Find narrow same-scope Python source-to-sink candidates without execution."""
+    """Find bounded same-file Python source-to-sink candidates without execution."""
     try:
         tree = ast.parse(source, filename=path, type_comments=True)
     except SyntaxError as exc:
@@ -593,16 +652,41 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         )
 
     diagnostics: list[dict] = []
-    module_reqparse_names, module_flask_restful_names = (
-        _module_request_parser_imports(tree.body)
-    )
-    candidates = _scope_candidates(
+    candidates: list[AttackPathCandidate] = []
+    call_contexts: list[dict] = []
+
+    # Only unique, undecorated module-level functions are direct-call targets.
+    top_level_functions = [
+        item for item in tree.body
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    function_counts: dict[str, int] = {}
+    for function in top_level_functions:
+        function_counts[function.name] = function_counts.get(function.name, 0) + 1
+    known_function_names = set(function_counts)
+    functions_by_name = {
+        function.name: function
+        for function in top_level_functions
+        if isinstance(function, ast.FunctionDef)
+        and function_counts[function.name] == 1
+        and not function.decorator_list
+    }
+    ambiguous_function_names = {
+        name for name, count in function_counts.items() if count > 1
+    }
+
+    candidates.extend(_scope_candidates(
         tree.body, scope="module", source=source, start_index=0,
         diagnostics=diagnostics,
-    )
+        functions_by_name=functions_by_name,
+        ambiguous_function_names=ambiguous_function_names,
+        known_function_names=known_function_names,
+        call_contexts=call_contexts,
+        bound_names=_scope_bound_names(tree.body),
+    ))
 
-    # Each function is an independent lexical scope. Nested functions are
-    # analyzed separately; no caller/callee relationship is inferred.
+    # Analyze each lexical function independently, then analyze bounded
+    # direct-call contexts with isolated parameter environments.
     functions: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
 
     class FunctionCollector(ast.NodeVisitor):
@@ -617,12 +701,58 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
     FunctionCollector().visit(tree)
     for function in functions:
         scope = f"{function.name}@{function.lineno}"
-        argument_names = _function_local_bindings(function)
+        parameter_names = tuple(
+            item.arg for item in (
+                list(function.args.posonlyargs)
+                + list(function.args.args)
+                + list(function.args.kwonlyargs)
+            )
+        )
         candidates.extend(_scope_candidates(
             function.body, scope=scope, source=source,
             start_index=len(candidates), diagnostics=diagnostics,
-            initial_reqparse_names=module_reqparse_names - argument_names,
-            initial_flask_restful_names=module_flask_restful_names - argument_names,
+            functions_by_name=functions_by_name,
+            ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
+            call_contexts=call_contexts,
+            call_stack=(id(function),),
+            bound_names=_scope_bound_names(
+                function.body, parameter_names, nested_definitions_are_bindings=True
+            ),
+        ))
+
+    context_index = 0
+    while context_index < len(call_contexts):
+        context = call_contexts[context_index]
+        context_index += 1
+        target = context["target"]
+        parameter_names = tuple(
+            item.arg for item in (
+                list(target.args.posonlyargs)
+                + list(target.args.args)
+                + list(target.args.kwonlyargs)
+            )
+        )
+        scope = (
+            f"{target.name}@{target.lineno} via "
+            f"{context['caller_scope']}:{context['call_line']}"
+        )
+        candidates.extend(_scope_candidates(
+            target.body,
+            scope=scope,
+            source=source,
+            start_index=len(candidates),
+            diagnostics=diagnostics,
+            initial_environment=context["environment"],
+            functions_by_name=functions_by_name,
+            ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
+            call_contexts=call_contexts,
+            call_stack=context["call_stack"],
+            call_depth=context["call_depth"],
+            bound_names=_scope_bound_names(
+                target.body, parameter_names, nested_definitions_are_bindings=True
+            ),
         ))
 
     return AttackPathResult(
