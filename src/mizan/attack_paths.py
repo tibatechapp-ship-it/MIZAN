@@ -362,13 +362,13 @@ def _scope_candidates(
                                     "message": "A direct-call result used as an argument is not summarized in this phase.",
                                 })
                                 continue
+                            assigned_parameters.add(parameter.arg)
                             origins = _expression_origins(argument, environment, source, parser_names, set(functions_by_name) - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
                                     for item in origins
                                 )
-                                assigned_parameters.add(parameter.arg)
                         for keyword in call.keywords:
                             if keyword.arg is None:
                                 unsupported_binding = True
@@ -383,13 +383,13 @@ def _scope_candidates(
                                     _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
                                 )
                                 continue
+                            assigned_parameters.add(parameter.arg)
                             origins = _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
                                     for item in origins
                                 )
-                                assigned_parameters.add(parameter.arg)
                         if unsupported_binding and (mapping or unmapped_tainted):
                             diagnostics.append({
                                 "code": "dynamic_call_binding_not_analyzed",
