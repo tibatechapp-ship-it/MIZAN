@@ -283,19 +283,119 @@ def _scope_candidates(
     source: str,
     start_index: int,
     diagnostics: list[dict],
-    inherited_reqparse_names: set[str] | None = None,
-    inherited_flask_restful_names: set[str] | None = None,
-) -> list[AttackPathCandidate]:
-    environment: dict[str, tuple[_Origin, ...]] = {}
-    parser_names: set[str] = set()
-    reqparse_names = set(inherited_reqparse_names or ())
-    flask_restful_names = set(inherited_flask_restful_names or ())
+    initial_environment: dict[str, tuple[_Origin, ...]] | None = None,
+    initial_parser_names: set[str] | None = None,
+    initial_reqparse_names: set[str] | None = None,
+    initial_flask_restful_names: set[str] | None = None,
+    return_state: bool = False,
+):
+    environment = dict(initial_environment or {})
+    parser_names = set(initial_parser_names or ())
+    reqparse_names = set(initial_reqparse_names or ())
+    flask_restful_names = set(initial_flask_restful_names or ())
     candidates: list[AttackPathCandidate] = []
-    unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
+    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
                    ast.AsyncWith, ast.Match)
+    reachable = True
+
+    def collect_expression(expression: ast.AST) -> None:
+        for call in _iter_calls(expression):
+            sink = _call_sink(call)
+            if sink is None:
+                continue
+            sink_kind, sink_argument = sink
+            origins = _expression_origins(
+                sink_argument, environment, source, parser_names
+            )
+            for origin in origins:
+                candidate_id = f"ap{start_index + len(candidates):06d}"
+                candidates.append(AttackPathCandidate(
+                    candidate_id=candidate_id,
+                    source=origin.evidence,
+                    sink_kind=sink_kind,
+                    sink_line=int(getattr(call, "lineno", 1)),
+                    sink_column=int(getattr(call, "col_offset", 0)),
+                    sink_expression=ast.get_source_segment(source, call) or ast.unparse(call),
+                    scope=scope,
+                    via_names=origin.via_names,
+                ))
+
     for statement in body:
+        if not reachable:
+            break
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
+
+        if isinstance(statement, ast.If):
+            collect_expression(statement.test)
+            branch_candidates, branch_environment, branch_parsers, branch_reqparse, branch_flask, branch_reachable = _scope_candidates(
+                statement.body,
+                scope=scope,
+                source=source,
+                start_index=start_index + len(candidates),
+                diagnostics=diagnostics,
+                initial_environment=environment,
+                initial_parser_names=parser_names,
+                initial_reqparse_names=reqparse_names,
+                initial_flask_restful_names=flask_restful_names,
+                return_state=True,
+            )
+            candidates.extend(branch_candidates)
+
+            if statement.orelse:
+                else_candidates, else_environment, else_parsers, else_reqparse, else_flask, else_reachable = _scope_candidates(
+                    statement.orelse,
+                    scope=scope,
+                    source=source,
+                    start_index=start_index + len(candidates),
+                    diagnostics=diagnostics,
+                    initial_environment=environment,
+                    initial_parser_names=parser_names,
+                    initial_reqparse_names=reqparse_names,
+                    initial_flask_restful_names=flask_restful_names,
+                    return_state=True,
+                )
+                candidates.extend(else_candidates)
+            else:
+                else_environment = dict(environment)
+                else_parsers = set(parser_names)
+                else_reqparse = set(reqparse_names)
+                else_flask = set(flask_restful_names)
+                else_reachable = True
+
+            continuing = []
+            if branch_reachable:
+                continuing.append((
+                    branch_environment, branch_parsers, branch_reqparse, branch_flask
+                ))
+            if else_reachable:
+                continuing.append((
+                    else_environment, else_parsers, else_reqparse, else_flask
+                ))
+            if not continuing:
+                environment.clear()
+                parser_names.clear()
+                reqparse_names.clear()
+                flask_restful_names.clear()
+                reachable = False
+                continue
+
+            joined: dict[str, tuple[_Origin, ...]] = {}
+            names = set().union(*(set(item[0]) for item in continuing))
+            for name in sorted(names):
+                origins = tuple(dict.fromkeys(
+                    origin
+                    for branch_env, _, _, _ in continuing
+                    for origin in branch_env.get(name, ())
+                ))
+                if origins:
+                    joined[name] = origins
+            environment = joined
+            parser_names = set.intersection(*(set(item[1]) for item in continuing))
+            reqparse_names = set.intersection(*(set(item[2]) for item in continuing))
+            flask_restful_names = set.intersection(*(set(item[3]) for item in continuing))
+            continue
+
         if isinstance(statement, ast.Assign) and any(
             isinstance(target, (ast.Tuple, ast.List))
             for target in statement.targets
@@ -311,16 +411,15 @@ def _scope_candidates(
             reqparse_names.clear()
             flask_restful_names.clear()
             continue
+
         if isinstance(statement, unsupported):
             diagnostics.append({
                 "code": "control_flow_not_analyzed",
                 "scope": scope,
                 "line": int(getattr(statement, "lineno", 1)),
                 "construct": type(statement).__name__,
-                "message": "Nested control flow is not flattened; paths through it remain unassessed.",
+                "message": "This control-flow construct is not modeled; bindings are invalidated rather than flattened.",
             })
-            # Any binding may be changed in the unsupported region. Clear
-            # state rather than carrying stale provenance across the join.
             environment.clear()
             parser_names.clear()
             reqparse_names.clear()
@@ -363,9 +462,13 @@ def _scope_candidates(
         elif isinstance(statement, ast.Expr):
             expressions.append(statement.value)
             targets = ()
-        elif isinstance(statement, (ast.Return, ast.Raise)):
+        elif isinstance(statement, ast.Return):
             if statement.value is not None:
                 expressions.append(statement.value)
+            targets = ()
+        elif isinstance(statement, ast.Raise):
+            if statement.exc is not None:
+                expressions.append(statement.exc)
             targets = ()
         elif isinstance(statement, ast.Assert):
             expressions.append(statement.test)
@@ -375,39 +478,18 @@ def _scope_candidates(
         else:
             targets = ()
 
-        # Evaluate using the pre-statement environment; then update bindings.
         for expression in expressions:
-            for call in _iter_calls(expression):
-                sink = _call_sink(call)
-                if sink is None:
-                    continue
-                sink_kind, sink_argument = sink
-                origins = _expression_origins(
-                    sink_argument, environment, source, parser_names
-                )
-                for origin in origins:
-                    via = origin.via_names
-                    candidate_id = (
-                        f"ap{start_index + len(candidates):06d}"
-                    )
-                    candidates.append(AttackPathCandidate(
-                        candidate_id=candidate_id,
-                        source=origin.evidence,
-                        sink_kind=sink_kind,
-                        sink_line=int(getattr(call, "lineno", 1)),
-                        sink_column=int(getattr(call, "col_offset", 0)),
-                        sink_expression=ast.get_source_segment(source, call) or ast.unparse(call),
-                        scope=scope,
-                        via_names=via,
-                    ))
+            collect_expression(expression)
+
+        if isinstance(statement, (ast.Return, ast.Raise)):
+            reachable = False
+            break
 
         if isinstance(statement, ast.AnnAssign) and statement.value is None:
             continue
 
         if targets:
             assigned_value = expressions[0] if expressions else None
-            # Track only explicit RequestParser instances. Rebinding a name
-            # to another value removes its parser identity.
             for name in targets:
                 reqparse_names.discard(name)
                 flask_restful_names.discard(name)
@@ -434,8 +516,12 @@ def _scope_candidates(
                 else:
                     environment.pop(name, None)
 
+    if return_state:
+        return (
+            candidates, environment, parser_names,
+            reqparse_names, flask_restful_names, reachable,
+        )
     return candidates
-
 
 
 def _function_local_bindings(
@@ -534,8 +620,8 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         candidates.extend(_scope_candidates(
             function.body, scope=scope, source=source,
             start_index=len(candidates), diagnostics=diagnostics,
-            inherited_reqparse_names=module_reqparse_names - argument_names,
-            inherited_flask_restful_names=module_flask_restful_names - argument_names,
+            initial_reqparse_names=module_reqparse_names - argument_names,
+            initial_flask_restful_names=module_flask_restful_names - argument_names,
         ))
 
     return AttackPathResult(

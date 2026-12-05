@@ -51,12 +51,12 @@
       "description": "tainted name is overwritten with a constant before the sink"
     },
     {
-      "id": "unsupported-branch-flow",
+      "id": "positive-if-branch-flow",
       "file": "cases/unsupported_branch_flow.py",
-      "label": "unsupported",
-      "category": "control_flow",
-      "expected_diagnostic": "control_flow_not_analyzed",
-      "description": "flow crosses an if statement; excluded from precision/recall"
+      "label": "positive",
+      "category": "if_else_branch_join",
+      "description": "input() reaches subprocess.run inside a supported if branch; branch-local analysis emits a conservative static candidate",
+      "expected_candidate": true
     },
     {
       "id": "out-of-scope-interprocedural",

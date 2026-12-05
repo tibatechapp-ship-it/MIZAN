@@ -128,27 +128,6 @@ class PythonAttackPathTests(unittest.TestCase):
         )
         self.assertEqual(result.candidates, ())
 
-    def test_control_flow_is_reported_not_flattened(self):
-        result = analyze_python_attack_paths(
-            "import subprocess\n"
-            "value = input()\n"
-            "if enabled:\n    subprocess.run(value)\n"
-        )
-        self.assertEqual(result.candidates, ())
-        self.assertEqual(result.status, "partial")
-        self.assertEqual(result.diagnostics[0]["code"], "control_flow_not_analyzed")
-
-
-    def test_control_flow_invalidates_previously_tainted_binding(self):
-        result = analyze_python_attack_paths(
-            "import subprocess\n"
-            "command = input()\n"
-            "if enabled:\n    command = 'fixed'\n"
-            "subprocess.run(command)\n"
-        )
-        self.assertEqual(result.candidates, ())
-        self.assertEqual(result.status, "partial")
-
     def test_syntax_error_is_incomplete_and_has_no_paths(self):
         result = analyze_python_attack_paths("if :\n")
         self.assertEqual(result.status, "failed")
@@ -287,6 +266,114 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].source.family, "request")
 
+
+    def test_if_else_join_preserves_taint_from_any_branch(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed'\n"
+            "else:\n"
+            "    value = value + ' suffix'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_if_without_else_keeps_implicit_fallthrough_taint(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_if_else_both_safe_reassignments_clear_taint(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    value = 'fixed-left'\n"
+            "else:\n"
+            "    value = 'fixed-right'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates, ())
+
+    def test_sink_inside_if_branch_is_analyzed(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if enabled:\n"
+            "    os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_line, 4)
+
+    def test_nested_if_else_joins_preserve_tainted_path(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if outer:\n"
+            "    if inner:\n"
+            "        value = 'fixed'\n"
+            "    else:\n"
+            "        value = value + ' suffix'\n"
+            "else:\n"
+            "    value = 'also fixed'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_terminated_return_branch_is_excluded_from_join(self):
+        result = analyze_python_attack_paths(
+            "def handler():\n"
+            "    value = input()\n"
+            "    if enabled:\n"
+            "        return\n"
+            "    else:\n"
+            "        value = 'fixed'\n"
+            "    os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates, ())
+
+    def test_raise_inside_supported_if_branch_is_analyzed_without_crashing(self):
+        result = analyze_python_attack_paths(
+            "if enabled:\n"
+            "    raise RuntimeError('stop')\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates, ())
+
+    def test_loop_control_flow_is_reported_not_flattened(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "value = input()\n"
+            "while enabled:\n    subprocess.run(value)\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(result.diagnostics[0]["code"], "control_flow_not_analyzed")
+
+    def test_if_join_preserves_taint_on_implicit_fallthrough(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "command = input()\n"
+            "if enabled:\n    command = 'fixed'\n"
+            "subprocess.run(command)\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
 
 if __name__ == "__main__":
     unittest.main()
