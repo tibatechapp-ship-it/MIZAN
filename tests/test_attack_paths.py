@@ -90,6 +90,30 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates, ())
         self.assertEqual(result.diagnostics[0]["code"], "python_syntax_error")
 
+
+    def test_flow_inside_one_function_is_supported(self):
+        result = analyze_python_attack_paths(
+            "def handler():\\n"
+            "    command = input()\\n"
+            "    os.system(command)\\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].scope, "handler@1")
+
+    def test_request_method_is_not_a_source(self):
+        result = analyze_python_attack_paths(
+            "query = request.method\\n"
+            "cursor.execute(query)\\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_lambda_body_is_not_mistaken_for_outer_flow(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\\n"
+            "callback = lambda: subprocess.run(input())\\n"
+        )
+        self.assertEqual(result.candidates, ())
+
     def test_serialized_contract_disclaims_runtime_validation(self):
         report = analyze_python_attack_paths("eval(input())\n").to_dict()
         self.assertEqual(report["schema"], "mizan.attack-path-analysis.v1")
