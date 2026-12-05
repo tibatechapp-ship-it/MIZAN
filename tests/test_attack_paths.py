@@ -58,6 +58,26 @@ class PythonAttackPathTests(unittest.TestCase):
         )
         self.assertEqual(result.candidates, ())
 
+
+    def test_augmented_assignment_preserves_source_provenance(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\\n"
+            "command = input()\\n"
+            "command += ' --safe'\\n"
+            "subprocess.run(command)\\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].via_names, ("command", "command"))
+
+    def test_delete_clears_tainted_binding(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\\n"
+            "command = input()\\n"
+            "del command\\n"
+            "subprocess.run(command)\\n"
+        )
+        self.assertEqual(result.candidates, ())
+
     def test_function_scopes_do_not_leak_taint(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
