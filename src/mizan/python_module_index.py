@@ -50,6 +50,7 @@ class PythonModuleIndex:
         call: ast.Call,
         *,
         bound_names: set[str],
+        receiver_types: dict[str, ModuleSymbol] | None = None,
     ) -> ModuleSymbol | None:
         """Resolve an imported call only when the caller supplies lexical bindings."""
 
@@ -65,6 +66,15 @@ class PythonModuleIndex:
             return None
         if parts[0] in bound_names:
             return None
+        receiver_name = ".".join(parts[:-1]) if len(parts) > 1 else ""
+        receiver_symbol = (receiver_types or {}).get(receiver_name)
+        if receiver_symbol is not None and receiver_symbol.kind == "class" and len(parts) > 1:
+            receiver_module = self.modules.get(receiver_symbol.module)
+            if receiver_module is not None:
+                method = receiver_module.methods.get(receiver_symbol.name, {}).get(parts[-1])
+                if method is not None:
+                    return method
+
         binding = current.imports.get(parts[0])
         if binding is None:
             return None
@@ -141,6 +151,124 @@ def _attribute_parts(node: ast.AST) -> tuple[str, ...]:
         return ()
     parts.append(current.id)
     return tuple(reversed(parts))
+
+
+
+def _assignment_target_names(target: ast.AST) -> tuple[str, ...]:
+    if isinstance(target, ast.Name):
+        return (target.id,)
+    if isinstance(target, ast.Attribute):
+        parts = _attribute_parts(target)
+        return (".".join(parts),) if parts else ()
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return tuple(
+            name for item in target.elts
+            for name in _assignment_target_names(item)
+        )
+    return ()
+
+
+def infer_explicit_instance_types(
+    module_path: str,
+    source: str,
+    index: PythonModuleIndex,
+) -> dict[str, ModuleSymbol]:
+    """Infer module-scope receiver types from explicit class construction.
+
+    Only straight-line assignments are followed. Reassignments to unknown
+    values and assignments inside unsupported control-flow blocks invalidate
+    the affected receiver binding.
+    """
+    path = _normalise_path(module_path)
+    try:
+        tree = ast.parse(source, filename=path, type_comments=True)
+    except SyntaxError:
+        return {}
+
+    inferred: dict[str, ModuleSymbol] = {}
+
+    def assigned_class(value: ast.AST | None) -> ModuleSymbol | None:
+        if isinstance(value, ast.Name):
+            return inferred.get(value.id)
+        if isinstance(value, ast.Attribute):
+            parts = _attribute_parts(value)
+            return inferred.get(".".join(parts)) if parts else None
+        if isinstance(value, ast.Call):
+            symbol = index.resolve_call(
+                path, value, bound_names=set(), receiver_types=inferred
+            )
+            if symbol is not None and symbol.kind == "class":
+                return symbol
+        return None
+
+    class AssignmentCollector(ast.NodeVisitor):
+        def __init__(self):
+            self.names: set[str] = set()
+
+        def visit_FunctionDef(self, _node):
+            return
+
+        def visit_AsyncFunctionDef(self, _node):
+            return
+
+        def visit_ClassDef(self, _node):
+            return
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.names.add(node.id)
+
+        def visit_Attribute(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                parts = _attribute_parts(node)
+                if parts:
+                    self.names.add(".".join(parts))
+            self.generic_visit(node)
+
+    unsupported = (
+        ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
+        ast.AsyncWith, ast.Match,
+    )
+    for statement in tree.body:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        if isinstance(statement, unsupported):
+            collector = AssignmentCollector()
+            collector.visit(statement)
+            for name in collector.names:
+                inferred.pop(name, None)
+            continue
+        if isinstance(statement, ast.Delete):
+            for target in statement.targets:
+                for name in _assignment_target_names(target):
+                    inferred.pop(name, None)
+            continue
+        if isinstance(statement, ast.Assign):
+            targets = tuple(
+                name for target in statement.targets
+                for name in _assignment_target_names(target)
+            )
+            symbol = assigned_class(statement.value)
+            for name in targets:
+                if symbol is None:
+                    inferred.pop(name, None)
+                else:
+                    inferred[name] = symbol
+            continue
+        if isinstance(statement, ast.AnnAssign):
+            targets = _assignment_target_names(statement.target)
+            symbol = assigned_class(statement.value)
+            for name in targets:
+                if symbol is None:
+                    inferred.pop(name, None)
+                else:
+                    inferred[name] = symbol
+            continue
+        if isinstance(statement, ast.AugAssign):
+            for name in _assignment_target_names(statement.target):
+                inferred.pop(name, None)
+
+    return inferred
 
 
 def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
