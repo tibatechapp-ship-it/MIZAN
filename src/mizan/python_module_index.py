@@ -270,6 +270,15 @@ def _factory_function_bound_names(
                 if alias.name != "*":
                     names.add(alias.asname or alias.name)
 
+        def visit_Call(self, node):
+            if (
+                isinstance(node.func, ast.Attribute)
+                and isinstance(node.func.value, ast.Name)
+                and node.func.attr in {"clear", "pop", "popitem", "setdefault", "update"}
+            ):
+                names.add(node.func.value.id)
+            self.generic_visit(node)
+
     BoundNameCollector().visit(function)
     return names
 
@@ -296,6 +305,14 @@ def infer_factory_return_types(
     class_maps: dict[str, dict[object, ModuleSymbol]] = {}
     for statement in tree.body:
         if isinstance(statement, ast.Assign):
+            if any(
+                not isinstance(target, ast.Name) for target in statement.targets
+            ):
+                for target_name in _assignment_target_names_for_factory(
+                    statement.targets
+                ):
+                    class_maps.pop(target_name, None)
+                continue
             targets = _assignment_target_names_for_factory(statement.targets)
             if not isinstance(statement.value, ast.Dict):
                 for target_name in targets:
