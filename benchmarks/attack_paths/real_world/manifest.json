@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "six_pinned_licensed_samples_across_six_independent_repositories",
+  "status": "seven_pinned_licensed_samples_across_seven_independent_repositories",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -114,6 +114,41 @@
         "git_blob_sha": "7f81bef1044b028c596d126a15049dfb5171557b",
         "license_spdx": "MIT",
         "license_file_path": "LICENSE"
+      }
+    },
+    {
+      "id": "postgraas-server-cve-2018-25088",
+      "file": "cases/postgraas_server_cve_2018_25088.py",
+      "label": "out_of_scope",
+      "category": "flask_restful_reqparse_to_formatted_sql",
+      "assessment": "not_scored_confirmed_positive_cve_source_family_not_modelled",
+      "ground_truth": "confirmed_positive_cve",
+      "cve_id": "CVE-2018-25088",
+      "rationale": "This is a confirmed historical SQL-injection vulnerability in Blue Yonder postgraas_server (CVE-2018-25088). The API obtains db_name and db_username through Flask-RESTful RequestParser.parse_args(), copies them into db_credentials, and passes that mapping through PGClusterBackend.create() to check_db_or_user_exists(), where .format() interpolates them into psycopg2 cursor.execute() SQL. MIZAN's current source model recognizes request.args/form/etc. and input()/sys.argv, but does not model Flask-RESTful reqparse.parse_args(); therefore this true positive is retained as out_of_scope and excluded from precision/recall rather than mislabelled as a safe negative or claimed as detected. The upstream patch commit explicitly states and fixes the SQL injection. No runtime exploit was executed.",
+      "upstream": {
+        "project": "Blue Yonder postgraas_server",
+        "repository_url": "https://github.com/blue-yonder/postgraas_server",
+        "commit_sha": "6789dbbd1ad71398176885dc7edf9667f236602f",
+        "source_ref": "v2.0.0b2",
+        "file_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+        "line_range": "19-24",
+        "git_blob_sha": "b6a1d6b83c99d2a0f92aeff9cede38ad20830300",
+        "license_spdx": "Apache-2.0",
+        "license_file_path": "LICENSE.txt",
+        "related_source_files": [
+          {
+            "file_path": "postgraas_server/management_resources.py",
+            "line_range": "126-168",
+            "git_blob_sha": "e949bb4928b4bed848c278ff6c355708fef5c3c6"
+          },
+          {
+            "file_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+            "line_range": "9-12",
+            "git_blob_sha": "253dc7d3d93af73268c46292a155e2a19b27b512"
+          }
+        ],
+        "fix_commit_sha": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
+        "fixed_release": "2.0.0"
       }
     }
   ]
