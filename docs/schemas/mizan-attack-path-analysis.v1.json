@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mizan.security/schemas/mizan.attack-path-analysis.v1.json",
+  "title": "MIZAN Attack Path Analysis v1",
+  "description": "Evidence-bounded static Python source-to-sink candidates. Not runtime reachability or exploitability proof.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "status",
+    "path",
+    "source_sha256",
+    "execution_performed",
+    "runtime_reachability",
+    "candidates",
+    "diagnostics",
+    "limitations"
+  ],
+  "properties": {
+    "schema": {
+      "const": "mizan.attack-path-analysis.v1"
+    },
+    "status": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed"
+      ]
+    },
+    "path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "execution_performed": {
+      "const": false
+    },
+    "runtime_reachability": {
+      "const": "not_assessed"
+    },
+    "candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "candidate_id",
+          "source",
+          "sink_kind",
+          "sink_line",
+          "sink_column",
+          "sink_expression",
+          "scope",
+          "via_names",
+          "status",
+          "runtime_reachability",
+          "exploitability"
+        ],
+        "properties": {
+          "candidate_id": {
+            "type": "string",
+            "pattern": "^ap[0-9]{6,}$"
+          },
+          "source": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "family",
+              "line",
+              "column",
+              "expression"
+            ],
+            "properties": {
+              "family": {
+                "enum": [
+                  "input",
+                  "request"
+                ]
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "expression": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "sink_kind": {
+            "enum": [
+              "sql_execution",
+              "process_execution",
+              "dynamic_evaluation"
+            ]
+          },
+          "sink_line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sink_column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "sink_expression": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
+            "type": "string",
+            "minLength": 1
+          },
+          "via_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "const": "static_dataflow_candidate"
+          },
+          "runtime_reachability": {
+            "const": "not_assessed"
+          },
+          "exploitability": {
+            "const": "not_assessed"
+          }
+        }
+      }
+    },
+    "diagnostics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "line",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "control_flow_not_analyzed",
+              "destructuring_assignment_not_analyzed",
+              "python_syntax_error"
+            ]
+          },
+          "scope": {
+            "type": "string"
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "column": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "construct": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "python_ast_only",
+          "single_file_only",
+          "single_lexical_scope_only",
+          "straight_line_statements_only",
+          "no_interprocedural_flow",
+          "no_cross_module_flow",
+          "no_runtime_validation",
+          "sanitizers_not_modelled"
+        ]
+      }
+    }
+  }
+}
