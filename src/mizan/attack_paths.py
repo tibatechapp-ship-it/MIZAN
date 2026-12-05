@@ -620,8 +620,8 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         candidates.extend(_scope_candidates(
             function.body, scope=scope, source=source,
             start_index=len(candidates), diagnostics=diagnostics,
-            inherited_reqparse_names=module_reqparse_names - argument_names,
-            inherited_flask_restful_names=module_flask_restful_names - argument_names,
+            initial_reqparse_names=module_reqparse_names - argument_names,
+            initial_flask_restful_names=module_flask_restful_names - argument_names,
         ))
 
     return AttackPathResult(
