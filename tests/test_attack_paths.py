@@ -278,6 +278,22 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].sink_kind, "process_execution")
         self.assertIn("execute@2 via handler@4:6", result.candidates[0].scope)
 
+    def test_same_file_nested_direct_call_chain_propagates_argument(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def outer(value):\n"
+            "    inner(value)\n"
+            "def inner(command):\n"
+            "    os.system(command)\n"
+            "def handler():\n"
+            "    outer(input())\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+        self.assertIn("inner@4 via outer@2", result.candidates[0].scope)
+
     def test_same_file_direct_call_supports_keyword_argument_binding(self):
         result = analyze_python_attack_paths(
             "import os\n"
