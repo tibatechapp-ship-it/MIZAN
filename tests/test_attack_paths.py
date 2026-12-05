@@ -263,6 +263,71 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].sink_kind, "dynamic_evaluation")
         self.assertEqual(result.candidates[0].scope, "handler@1")
 
+    def test_same_file_direct_call_propagates_tainted_argument_to_parameter(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "def execute(command):\n"
+            "    subprocess.run(command)\n"
+            "def handler():\n"
+            "    command = input()\n"
+            "    execute(command)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+        self.assertIn("execute@2 via handler@4:6", result.candidates[0].scope)
+
+    def test_same_file_direct_call_supports_keyword_argument_binding(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def run(command):\n"
+            "    os.system(command)\n"
+            "run(command=input())\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
+    def test_same_file_call_contexts_do_not_leak_between_call_sites(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "def execute(command):\n"
+            "    subprocess.run(command)\n"
+            "def safe():\n"
+            "    execute('fixed')\n"
+            "def unsafe():\n"
+            "    execute(input())\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertIn("unsafe@6:7", result.candidates[0].scope)
+
+    def test_shadowed_function_name_is_not_resolved_as_direct_call(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "def execute(command):\n"
+            "    subprocess.run(command)\n"
+            "def handler(execute):\n"
+            "    execute(input())\n"
+        )
+        self.assertEqual(result.candidates, ())
+
+    def test_recursive_direct_call_is_reported_and_not_expanded(self):
+        result = analyze_python_attack_paths(
+            "def first(command):\n"
+            "    second(command)\n"
+            "def second(command):\n"
+            "    first(command)\n"
+            "def handler():\n"
+            "    first(input())\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn(
+            "recursive_call_not_analyzed",
+            [item["code"] for item in result.diagnostics],
+        )
+
     def test_flask_restful_reqparse_parse_args_flows_to_sql_sink(self):
         result = analyze_python_attack_paths(
             "from flask_restful import reqparse\n"
