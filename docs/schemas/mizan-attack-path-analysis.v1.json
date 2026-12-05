@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://mizan.security/schemas/mizan.attack-path-analysis.v1.json",
+  "$id": "urn:mizan:schemas:attack-path-analysis:v1",
   "title": "MIZAN Attack Path Analysis v1",
   "description": "Evidence-bounded static Python source-to-sink candidates. Not runtime reachability or exploitability proof.",
   "type": "object",
