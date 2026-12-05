@@ -22,6 +22,9 @@ isolated analysis API; it does not alter existing scanner findings or severity.
 - No cross-file/import/type resolution.
 - No branch, loop, exception, match, or context-manager path analysis. Such
   constructs produce `control_flow_not_analyzed` diagnostics rather than being flattened.
+- No destructuring assignment analysis; it produces a
+  `destructuring_assignment_not_analyzed` diagnostic. Annotation-only assignments
+  preserve the existing binding.
 - No sanitizer model; a candidate is not a proof that input remains unsafe.
 - No runtime reachability, exploitability, or dynamic validation.
 - No project code execution and no network access.
