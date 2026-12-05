@@ -131,6 +131,16 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].scope, "handler@1")
 
+
+    def test_return_expression_is_checked_for_sink(self):
+        result = analyze_python_attack_paths(
+            "def handler():\n"
+            "    return eval(input())\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "dynamic_evaluation")
+        self.assertEqual(result.candidates[0].scope, "handler@1")
+
     def test_request_method_is_not_a_source(self):
         result = analyze_python_attack_paths(
             "query = request.method\n"
