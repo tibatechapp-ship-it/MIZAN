@@ -294,7 +294,9 @@ def infer_factory_return_types(
                 for target_name in _assignment_target_names_for_factory((target,)):
                     class_maps.pop(target_name, None)
         elif isinstance(statement, ast.AugAssign):
-            for target_name in _assignment_target_names_for_factory((statement.target,)):
+            for target_name in _assignment_target_names_for_factory(
+                (statement.target,)
+            ):
                 class_maps.pop(target_name, None)
         elif isinstance(statement, (ast.If, ast.For, ast.AsyncFor, ast.While,
                                     ast.Try, ast.With, ast.AsyncWith, ast.Match)):
