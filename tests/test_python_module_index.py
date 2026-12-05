@@ -164,6 +164,26 @@ class PythonModuleIndexTests(unittest.TestCase):
             [item["code"] for item in index.diagnostics],
         )
 
+    def test_ambiguous_class_method_is_not_resolved(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class Backend:\n"
+                "    def create(self):\n"
+                "        return None\n"
+                "    def create(self, value):\n"
+                "        return value\n"
+            ),
+            "app.py": "from pkg.backend import Backend\n",
+        })
+        self.assertIsNone(
+            index.resolve_call("app.py", _call("Backend.create()"), bound_names=set())
+        )
+        self.assertIn(
+            "ambiguous_module_symbol",
+            [item["code"] for item in index.diagnostics],
+        )
+
     def test_star_import_and_syntax_errors_are_reported(self):
         index = build_python_module_index({
             "pkg/__init__.py": "",
