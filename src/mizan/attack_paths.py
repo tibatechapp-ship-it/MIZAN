@@ -129,11 +129,18 @@ def _expression_origins(
     environment: dict[str, tuple[_Origin, ...]],
     source: str,
     parser_names: set[str],
+    opaque_call_names: set[str] | None = None,
 ) -> tuple[_Origin, ...]:
     if node is None or isinstance(node, (
         ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
         ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
     )):
+        return ()
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in (opaque_call_names or set())
+    ):
         return ()
     family = _source_family(node, parser_names)
     if family is not None:
@@ -142,7 +149,9 @@ def _expression_origins(
         return environment.get(node.id, ())
     found: list[_Origin] = []
     for child in ast.iter_child_nodes(node):
-        found.extend(_expression_origins(child, environment, source, parser_names))
+        found.extend(_expression_origins(
+            child, environment, source, parser_names, opaque_call_names
+        ))
     # Preserve first-seen order while removing duplicate provenance records.
     unique: dict[tuple, _Origin] = {}
     for item in found:
@@ -339,7 +348,7 @@ def _scope_candidates(
                                     "message": "A direct-call result used as an argument is not summarized in this phase.",
                                 })
                                 continue
-                            origins = _expression_origins(argument, environment, source, parser_names)
+                            origins = _expression_origins(argument, environment, source, parser_names, set(functions_by_name) - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -352,7 +361,7 @@ def _scope_candidates(
                             if parameter is None:
                                 unsupported_binding = True
                                 continue
-                            origins = _expression_origins(keyword.value, environment, source, parser_names)
+                            origins = _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -390,7 +399,7 @@ def _scope_candidates(
                 continue
             sink_kind, sink_argument = sink
             origins = _expression_origins(
-                sink_argument, environment, source, parser_names
+                sink_argument, environment, source, parser_names, set(functions_by_name) - bound_names
             )
             for origin in origins:
                 candidate_id = f"ap{start_index + len(candidates):06d}"
@@ -567,11 +576,11 @@ def _scope_candidates(
                 else:
                     parser_names.discard(name)
             origins = _expression_origins(
-                assigned_value, environment, source, parser_names
+                assigned_value, environment, source, parser_names, set(functions_by_name) - bound_names
             )
             if isinstance(statement, ast.AugAssign):
                 prior = _expression_origins(
-                    statement.target, environment, source, parser_names
+                    statement.target, environment, source, parser_names, set(functions_by_name) - bound_names
                 )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
