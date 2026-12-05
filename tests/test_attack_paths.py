@@ -435,6 +435,22 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates, ())
         self.assertEqual(result.status, "complete")
 
+    def test_composed_helper_return_summary_is_diagnosed_not_inferred(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def identity(value):\n"
+            "    return value\n"
+            "def wrapper(value):\n"
+            "    return identity(value)\n"
+            "os.system(wrapper(input()))\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn(
+            "composed_return_summary_not_analyzed",
+            [item["code"] for item in result.diagnostics],
+        )
+
     def test_if_branch_return_summary_preserves_reachable_parameter(self):
         result = analyze_python_attack_paths(
             "import os\n"
