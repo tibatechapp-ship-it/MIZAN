@@ -69,6 +69,29 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].via_names, ("command", "command"))
 
+
+    def test_destructuring_assignment_is_reported_and_not_flattened(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "left, right = (input(), 'constant')\n"
+            "subprocess.run(right)\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(
+            result.diagnostics[0]["code"],
+            "destructuring_assignment_not_analyzed",
+        )
+
+    def test_annotation_only_does_not_clear_existing_binding(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "command = input()\n"
+            "command: str\n"
+            "subprocess.run(command)\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+
     def test_delete_clears_tainted_binding(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
