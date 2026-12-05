@@ -318,7 +318,7 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].source.family, "input")
         self.assertIn("unsafe@6:7", result.candidates[0].scope)
 
-    def test_direct_call_return_value_is_not_assumed_tainted_without_summary(self):
+    def test_direct_call_return_value_uses_explicit_source_summary(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
             "def produce():\n"
@@ -327,12 +327,10 @@ class PythonAttackPathTests(unittest.TestCase):
             "    subprocess.run(command)\n"
             "execute(produce())\n"
         )
-        self.assertEqual(result.candidates, ())
-        self.assertEqual(result.status, "partial")
-        self.assertIn(
-            "nested_call_argument_not_analyzed",
-            [item["code"] for item in result.diagnostics],
-        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
 
     def test_shadowed_function_name_is_not_resolved_as_direct_call(self):
         result = analyze_python_attack_paths(
@@ -389,6 +387,79 @@ class PythonAttackPathTests(unittest.TestCase):
             "recursive_call_not_analyzed",
             [item["code"] for item in result.diagnostics],
         )
+
+    def test_direct_call_returning_parameter_flows_back_to_caller(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def identity(value):\n"
+            "    return value\n"
+            "command = identity(input())\n"
+            "os.system(command)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_direct_call_returning_local_alias_preserves_provenance(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "def copy_value(value):\n"
+            "    alias = value\n"
+            "    return alias\n"
+            "command = copy_value(value=input())\n"
+            "subprocess.run(command)\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
+    def test_direct_call_returning_request_source_flows_to_sink(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def get_command():\n"
+            "    return input()\n"
+            "os.system(get_command())\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
+    def test_safe_constant_return_does_not_inherit_argument_taint(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def safe_command(value):\n"
+            "    return 'echo fixed'\n"
+            "os.system(safe_command(input()))\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "complete")
+
+    def test_composed_helper_return_summary_is_diagnosed_not_inferred(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def identity(value):\n"
+            "    return value\n"
+            "def wrapper(value):\n"
+            "    return identity(value)\n"
+            "os.system(wrapper(input()))\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn(
+            "composed_return_summary_not_analyzed",
+            [item["code"] for item in result.diagnostics],
+        )
+
+    def test_if_branch_return_summary_preserves_reachable_parameter(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def maybe(value):\n"
+            "    if enabled:\n"
+            "        return value\n"
+            "    return 'safe'\n"
+            "os.system(maybe(input()))\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
 
     def test_flask_restful_reqparse_parse_args_flows_to_sql_sink(self):
         result = analyze_python_attack_paths(
@@ -447,7 +518,8 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertFalse(report["execution_performed"])
         self.assertEqual(report["runtime_reachability"], "not_assessed")
         self.assertIn("bounded_same_file_direct_call_flow", report["limitations"])
-        self.assertIn("no_return_value_summaries", report["limitations"])
+        self.assertIn("single_function_return_summaries_only", report["limitations"])
+        self.assertIn("no_composed_return_summaries", report["limitations"])
         self.assertIn("no_cross_module_flow", report["limitations"])
 
 

@@ -1,10 +1,11 @@
 """Evidence-first, single-file Python attack-path candidates.
 
-This slice models straight-line statements, bounded if/else branches, and
-argument-to-parameter flow through unique synchronous module-level functions.
-It does not model return summaries, method dispatch, cross-file flow, runtime
-reachability, sanitization, or exploitability. Unsupported edges and control
-flow are reported as diagnostics instead of being invented.
+This slice models straight-line statements, bounded if/else branches,
+argument-to-parameter flow, and single-function return summaries for unique
+synchronous module-level functions. It does not compose return summaries across
+helper calls or model method dispatch, cross-file flow, runtime reachability,
+sanitization, or exploitability. Unsupported edges and control flow are
+reported as diagnostics instead of being invented.
 """
 from __future__ import annotations
 
@@ -70,7 +71,8 @@ class AttackPathResult:
                 "single_file_only",
                 "bounded_same_file_direct_call_flow",
                 "bounded_if_else_control_flow_only",
-                "no_return_value_summaries",
+                "single_function_return_summaries_only",
+                "no_composed_return_summaries",
                 "no_dynamic_dispatch",
                 "no_cross_module_flow",
                 "no_runtime_validation",
@@ -131,18 +133,54 @@ def _expression_origins(
     source: str,
     parser_names: set[str],
     opaque_call_names: set[str] | None = None,
+    functions_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
+    return_summaries: dict[str, tuple[_Origin, ...]] | None = None,
 ) -> tuple[_Origin, ...]:
     if node is None or isinstance(node, (
         ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
         ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
     )):
         return ()
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in (opaque_call_names or set())
-    ):
-        return ()
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        target_name = node.func.id
+        target = (functions_by_name or {}).get(target_name)
+        summary = (return_summaries or {}).get(target_name)
+        if target is not None and summary is not None:
+            bindings = _call_argument_bindings(node, target) if isinstance(target, ast.FunctionDef) else None
+            if bindings is None:
+                return ()
+            returned: list[_Origin] = []
+            for item in summary:
+                if item.evidence.family == "parameter":
+                    argument = bindings.get(item.evidence.expression)
+                    if argument is None:
+                        continue
+                    argument_origins = _expression_origins(
+                        argument, environment, source, parser_names,
+                        opaque_call_names, functions_by_name, return_summaries,
+                    )
+                    returned.extend(
+                        _Origin(
+                            origin.evidence,
+                            origin.via_names + item.via_names + (target_name,),
+                        )
+                        for origin in argument_origins
+                    )
+                else:
+                    returned.append(_Origin(
+                        item.evidence, item.via_names + (target_name,)
+                    ))
+            unique: dict[tuple, _Origin] = {}
+            for item in returned:
+                key = (
+                    item.evidence.family, item.evidence.line,
+                    item.evidence.column, item.evidence.expression,
+                    item.via_names,
+                )
+                unique.setdefault(key, item)
+            return tuple(unique.values())
+        if target_name in (opaque_call_names or set()):
+            return ()
     family = _source_family(node, parser_names)
     if family is not None:
         return (_Origin(_source_evidence(node, family, source)),)
@@ -151,7 +189,8 @@ def _expression_origins(
     found: list[_Origin] = []
     for child in ast.iter_child_nodes(node):
         found.extend(_expression_origins(
-            child, environment, source, parser_names, opaque_call_names
+            child, environment, source, parser_names, opaque_call_names,
+            functions_by_name, return_summaries,
         ))
     # Preserve first-seen order while removing duplicate provenance records.
     unique: dict[tuple, _Origin] = {}
@@ -214,6 +253,33 @@ def _scope_bound_names(
     for statement in body:
         collector.visit(statement)
     return names
+
+
+def _call_argument_bindings(
+    call: ast.Call,
+    function: ast.FunctionDef,
+) -> dict[str, ast.AST] | None:
+    """Bind a simple direct call's positional and keyword arguments."""
+    positional = list(function.args.posonlyargs) + list(function.args.args)
+    keyword_parameters = {
+        item.arg: item
+        for item in list(function.args.args) + list(function.args.kwonlyargs)
+    }
+    if len(call.args) > len(positional) or any(
+        isinstance(item, ast.Starred) for item in call.args
+    ):
+        return None
+    if any(item.arg is None for item in call.keywords):
+        return None
+    bindings = {
+        positional[index].arg: argument
+        for index, argument in enumerate(call.args)
+    }
+    for keyword in call.keywords:
+        if keyword.arg not in keyword_parameters or keyword.arg in bindings:
+            return None
+        bindings[keyword.arg] = keyword.value
+    return bindings
 
 
 def _call_sink(call: ast.Call) -> tuple[str, ast.AST] | None:
@@ -291,6 +357,8 @@ def _scope_candidates(
     call_stack: tuple[int, ...] = (),
     call_depth: int = 0,
     bound_names: set[str] | None = None,
+    return_summaries: dict[str, tuple[_Origin, ...]] | None = None,
+    return_origins: list[_Origin] | None = None,
 ):
     environment = dict(initial_environment or {})
     parser_names = set(initial_parser_names or ())
@@ -302,6 +370,8 @@ def _scope_candidates(
     known_function_names = known_function_names or set(functions_by_name) | ambiguous_function_names
     call_contexts = call_contexts if call_contexts is not None else []
     bound_names = bound_names if bound_names is not None else _scope_bound_names(body)
+    return_summaries = return_summaries or {}
+    return_origins = return_origins if return_origins is not None else []
     reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
@@ -340,7 +410,7 @@ def _scope_candidates(
                         if len(call.args) > len(positional):
                             unsupported_binding = True
                             unmapped_tainted = any(
-                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names)
+                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 for item in call.args[len(positional):]
                             )
                         for index, argument in enumerate(call.args[:len(positional)]):
@@ -348,12 +418,13 @@ def _scope_candidates(
                             if isinstance(argument, ast.Starred):
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             nested_resolved_call = any(
                                 isinstance(inner.func, ast.Name)
                                 and inner.func.id in known_function_names
+                                and inner.func.id not in return_summaries
                                 for inner in _iter_calls(argument)
                             )
                             if nested_resolved_call:
@@ -366,7 +437,7 @@ def _scope_candidates(
                                 })
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -376,18 +447,18 @@ def _scope_candidates(
                             if keyword.arg is None:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             parameter = parameters.get(keyword.arg)
                             if parameter is None or keyword.arg in assigned_parameters:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -433,7 +504,8 @@ def _scope_candidates(
                 continue
             sink_kind, sink_argument = sink
             origins = _expression_origins(
-                sink_argument, environment, source, parser_names, known_function_names - bound_names
+                sink_argument, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name, return_summaries
             )
             for origin in origins:
                 candidate_id = f"ap{start_index + len(candidates):06d}"
@@ -458,7 +530,7 @@ def _scope_candidates(
             # The condition executes before either branch and can itself
             # contain a sink. Each branch receives an isolated snapshot.
             collect_expression(statement.test)
-            branch_candidates, branch_environment, branch_parsers, branch_reachable = _scope_candidates(
+            branch_candidates, branch_environment, branch_parsers, branch_reachable, _ = _scope_candidates(
                 statement.body,
                 scope=scope,
                 source=source,
@@ -474,11 +546,13 @@ def _scope_candidates(
                 call_stack=call_stack,
                 call_depth=call_depth,
                 bound_names=bound_names,
+                return_summaries=return_summaries,
+                return_origins=return_origins,
             )
             candidates.extend(branch_candidates)
 
             if statement.orelse:
-                else_candidates, else_environment, else_parsers, else_reachable = _scope_candidates(
+                else_candidates, else_environment, else_parsers, else_reachable, _ = _scope_candidates(
                     statement.orelse,
                     scope=scope,
                     source=source,
@@ -494,6 +568,8 @@ def _scope_candidates(
                     call_stack=call_stack,
                     call_depth=call_depth,
                     bound_names=bound_names,
+                    return_summaries=return_summaries,
+                    return_origins=return_origins,
                 )
                 candidates.extend(else_candidates)
             else:
@@ -597,6 +673,13 @@ def _scope_candidates(
         for expression in expressions:
             collect_expression(expression)
 
+        if isinstance(statement, ast.Return) and statement.value is not None:
+            return_origins.extend(_expression_origins(
+                statement.value, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name,
+                return_summaries,
+            ))
+
         if isinstance(statement, (ast.Return, ast.Raise)):
             reachable = False
             break
@@ -612,11 +695,13 @@ def _scope_candidates(
                 else:
                     parser_names.discard(name)
             origins = _expression_origins(
-                assigned_value, environment, source, parser_names, known_function_names - bound_names
+                assigned_value, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name, return_summaries
             )
             if isinstance(statement, ast.AugAssign):
                 prior = _expression_origins(
-                    statement.target, environment, source, parser_names, known_function_names - bound_names
+                    statement.target, environment, source, parser_names,
+                    known_function_names - bound_names, functions_by_name, return_summaries
                 )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
@@ -629,7 +714,7 @@ def _scope_candidates(
                     environment.pop(name, None)
 
     if return_state:
-        return candidates, environment, parser_names, reachable
+        return candidates, environment, parser_names, reachable, tuple(return_origins)
     return candidates
 
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
@@ -674,6 +759,82 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         name for name, count in function_counts.items() if count > 1
     }
 
+    # Build bounded symbolic return summaries. A summary records only
+    # parameter provenance and direct request/input sources returned by a
+    # function's modeled statements; unknown direct-call results stay opaque.
+    return_summaries: dict[str, tuple[_Origin, ...]] = {}
+    for function_name, function in functions_by_name.items():
+        parameter_nodes = (
+            list(function.args.posonlyargs)
+            + list(function.args.args)
+            + list(function.args.kwonlyargs)
+        )
+        symbolic_environment = {
+            parameter.arg: (
+                _Origin(
+                    SourceEvidence(
+                        family="parameter",
+                        line=int(getattr(parameter, "lineno", function.lineno)),
+                        column=int(getattr(parameter, "col_offset", 0)),
+                        expression=parameter.arg,
+                    ),
+                    via_names=(parameter.arg,),
+                ),
+            )
+            for parameter in parameter_nodes
+        }
+        summary_origins: list[_Origin] = []
+        summary_diagnostics: list[dict] = []
+        return_call_lines = {
+            int(getattr(call, "lineno", 1))
+            for statement in ast.walk(function)
+            if isinstance(statement, ast.Return) and statement.value is not None
+            for call in _iter_calls(statement.value)
+            if isinstance(call.func, ast.Name)
+            and call.func.id in known_function_names
+        }
+        _scope_candidates(
+            function.body,
+            scope=f"{function.name}@{function.lineno}#return-summary",
+            source=source,
+            start_index=0,
+            diagnostics=summary_diagnostics,
+            initial_environment=symbolic_environment,
+            return_state=True,
+            functions_by_name={},
+            ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
+            call_contexts=[],
+            call_stack=(id(function),),
+            bound_names=_scope_bound_names(
+                function.body,
+                tuple(item.arg for item in parameter_nodes),
+                nested_definitions_are_bindings=True,
+            ),
+            return_origins=summary_origins,
+        )
+        unique_summaries: dict[tuple, _Origin] = {}
+        for item in summary_origins:
+            key = (
+                item.evidence.family, item.evidence.line,
+                item.evidence.column, item.evidence.expression,
+                item.via_names,
+            )
+            unique_summaries.setdefault(key, item)
+        return_summaries[function_name] = tuple(unique_summaries.values())
+        for item in summary_diagnostics:
+            if (
+                item.get("code") == "unsupported_direct_call_target"
+                and item.get("line") in return_call_lines
+            ):
+                diagnostics.append({
+                    "code": "composed_return_summary_not_analyzed",
+                    "scope": f"{function.name}@{function.lineno}",
+                    "line": item["line"],
+                    "target": item.get("target"),
+                    "message": "Return values from helper calls are not composed into this function's return summary.",
+                })
+
     candidates.extend(_scope_candidates(
         tree.body, scope="module", source=source, start_index=0,
         diagnostics=diagnostics,
@@ -682,6 +843,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         known_function_names=known_function_names,
         call_contexts=call_contexts,
         bound_names=_scope_bound_names(tree.body),
+        return_summaries=return_summaries,
     ))
 
     # Analyze each lexical function independently, then analyze bounded
@@ -715,6 +877,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=(id(function),),
+            return_summaries=return_summaries,
             bound_names=_scope_bound_names(
                 function.body, parameter_names, nested_definitions_are_bindings=True
             ),
@@ -748,6 +911,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=context["call_stack"],
+            return_summaries=return_summaries,
             call_depth=context["call_depth"],
             bound_names=_scope_bound_names(
                 target.body, parameter_names, nested_definitions_are_bindings=True
