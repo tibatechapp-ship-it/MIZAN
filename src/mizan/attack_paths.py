@@ -131,18 +131,54 @@ def _expression_origins(
     source: str,
     parser_names: set[str],
     opaque_call_names: set[str] | None = None,
+    functions_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
+    return_summaries: dict[str, tuple[_Origin, ...]] | None = None,
 ) -> tuple[_Origin, ...]:
     if node is None or isinstance(node, (
         ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
         ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
     )):
         return ()
-    if (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id in (opaque_call_names or set())
-    ):
-        return ()
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+        target_name = node.func.id
+        target = (functions_by_name or {}).get(target_name)
+        summary = (return_summaries or {}).get(target_name)
+        if target is not None and summary is not None:
+            bindings = _call_argument_bindings(node, target) if isinstance(target, ast.FunctionDef) else None
+            if bindings is None:
+                return ()
+            returned: list[_Origin] = []
+            for item in summary:
+                if item.evidence.family == "parameter":
+                    argument = bindings.get(item.evidence.expression)
+                    if argument is None:
+                        continue
+                    argument_origins = _expression_origins(
+                        argument, environment, source, parser_names,
+                        opaque_call_names, functions_by_name, return_summaries,
+                    )
+                    returned.extend(
+                        _Origin(
+                            origin.evidence,
+                            origin.via_names + item.via_names + (target_name,),
+                        )
+                        for origin in argument_origins
+                    )
+                else:
+                    returned.append(_Origin(
+                        item.evidence, item.via_names + (target_name,)
+                    ))
+            unique: dict[tuple, _Origin] = {}
+            for item in returned:
+                key = (
+                    item.evidence.family, item.evidence.line,
+                    item.evidence.column, item.evidence.expression,
+                    item.via_names,
+                )
+                unique.setdefault(key, item)
+            return tuple(unique.values())
+        if target_name in (opaque_call_names or set()):
+            return ()
     family = _source_family(node, parser_names)
     if family is not None:
         return (_Origin(_source_evidence(node, family, source)),)
@@ -151,7 +187,8 @@ def _expression_origins(
     found: list[_Origin] = []
     for child in ast.iter_child_nodes(node):
         found.extend(_expression_origins(
-            child, environment, source, parser_names, opaque_call_names
+            child, environment, source, parser_names, opaque_call_names,
+            functions_by_name, return_summaries,
         ))
     # Preserve first-seen order while removing duplicate provenance records.
     unique: dict[tuple, _Origin] = {}
@@ -214,6 +251,33 @@ def _scope_bound_names(
     for statement in body:
         collector.visit(statement)
     return names
+
+
+def _call_argument_bindings(
+    call: ast.Call,
+    function: ast.FunctionDef,
+) -> dict[str, ast.AST] | None:
+    """Bind a simple direct call's positional and keyword arguments."""
+    positional = list(function.args.posonlyargs) + list(function.args.args)
+    keyword_parameters = {
+        item.arg: item
+        for item in list(function.args.args) + list(function.args.kwonlyargs)
+    }
+    if len(call.args) > len(positional) or any(
+        isinstance(item, ast.Starred) for item in call.args
+    ):
+        return None
+    if any(item.arg is None for item in call.keywords):
+        return None
+    bindings = {
+        positional[index].arg: argument
+        for index, argument in enumerate(call.args)
+    }
+    for keyword in call.keywords:
+        if keyword.arg not in keyword_parameters or keyword.arg in bindings:
+            return None
+        bindings[keyword.arg] = keyword.value
+    return bindings
 
 
 def _call_sink(call: ast.Call) -> tuple[str, ast.AST] | None:
@@ -291,6 +355,8 @@ def _scope_candidates(
     call_stack: tuple[int, ...] = (),
     call_depth: int = 0,
     bound_names: set[str] | None = None,
+    return_summaries: dict[str, tuple[_Origin, ...]] | None = None,
+    return_origins: list[_Origin] | None = None,
 ):
     environment = dict(initial_environment or {})
     parser_names = set(initial_parser_names or ())
@@ -302,6 +368,8 @@ def _scope_candidates(
     known_function_names = known_function_names or set(functions_by_name) | ambiguous_function_names
     call_contexts = call_contexts if call_contexts is not None else []
     bound_names = bound_names if bound_names is not None else _scope_bound_names(body)
+    return_summaries = return_summaries or {}
+    return_origins = return_origins if return_origins is not None else []
     reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
@@ -340,7 +408,7 @@ def _scope_candidates(
                         if len(call.args) > len(positional):
                             unsupported_binding = True
                             unmapped_tainted = any(
-                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names)
+                                _expression_origins(item, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 for item in call.args[len(positional):]
                             )
                         for index, argument in enumerate(call.args[:len(positional)]):
@@ -348,7 +416,7 @@ def _scope_candidates(
                             if isinstance(argument, ast.Starred):
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             nested_resolved_call = any(
@@ -366,7 +434,7 @@ def _scope_candidates(
                                 })
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names)
+                            origins = _expression_origins(argument, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -376,18 +444,18 @@ def _scope_candidates(
                             if keyword.arg is None:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             parameter = parameters.get(keyword.arg)
                             if parameter is None or keyword.arg in assigned_parameters:
                                 unsupported_binding = True
                                 unmapped_tainted = unmapped_tainted or bool(
-                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                                    _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                                 )
                                 continue
                             assigned_parameters.add(parameter.arg)
-                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names)
+                            origins = _expression_origins(keyword.value, environment, source, parser_names, known_function_names - bound_names, functions_by_name, return_summaries)
                             if origins:
                                 mapping[parameter.arg] = tuple(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
@@ -458,7 +526,7 @@ def _scope_candidates(
             # The condition executes before either branch and can itself
             # contain a sink. Each branch receives an isolated snapshot.
             collect_expression(statement.test)
-            branch_candidates, branch_environment, branch_parsers, branch_reachable = _scope_candidates(
+            branch_candidates, branch_environment, branch_parsers, branch_reachable, _ = _scope_candidates(
                 statement.body,
                 scope=scope,
                 source=source,
@@ -474,11 +542,13 @@ def _scope_candidates(
                 call_stack=call_stack,
                 call_depth=call_depth,
                 bound_names=bound_names,
+                return_summaries=return_summaries,
+                return_origins=return_origins,
             )
             candidates.extend(branch_candidates)
 
             if statement.orelse:
-                else_candidates, else_environment, else_parsers, else_reachable = _scope_candidates(
+                else_candidates, else_environment, else_parsers, else_reachable, _ = _scope_candidates(
                     statement.orelse,
                     scope=scope,
                     source=source,
@@ -494,6 +564,8 @@ def _scope_candidates(
                     call_stack=call_stack,
                     call_depth=call_depth,
                     bound_names=bound_names,
+                    return_summaries=return_summaries,
+                    return_origins=return_origins,
                 )
                 candidates.extend(else_candidates)
             else:
@@ -597,6 +669,13 @@ def _scope_candidates(
         for expression in expressions:
             collect_expression(expression)
 
+        if isinstance(statement, ast.Return) and statement.value is not None:
+            return_origins.extend(_expression_origins(
+                statement.value, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name,
+                return_summaries,
+            ))
+
         if isinstance(statement, (ast.Return, ast.Raise)):
             reachable = False
             break
@@ -629,7 +708,7 @@ def _scope_candidates(
                     environment.pop(name, None)
 
     if return_state:
-        return candidates, environment, parser_names, reachable
+        return candidates, environment, parser_names, reachable, tuple(return_origins)
     return candidates
 
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
