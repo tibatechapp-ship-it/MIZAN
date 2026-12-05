@@ -233,6 +233,11 @@ def _scope_candidates(
             if statement.value is not None:
                 expressions.append(statement.value)
             targets = _assigned_names(statement.target)
+        elif isinstance(statement, ast.Delete):
+            for target in statement.targets:
+                for name in _assigned_names(target):
+                    environment.pop(name, None)
+            continue
         elif isinstance(statement, ast.Expr):
             expressions.append(statement.value)
             targets = ()
@@ -267,6 +272,9 @@ def _scope_candidates(
             origins = _expression_origins(
                 expressions[0] if expressions else None, environment, source
             )
+            if isinstance(statement, ast.AugAssign):
+                prior = _expression_origins(statement.target, environment, source)
+                origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
                 if origins:
                     environment[name] = tuple(
