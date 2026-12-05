@@ -13,7 +13,8 @@ does not itself perform taint propagation or report vulnerabilities.
 
 - Source path to Python module/package names, including `__init__.py`.
 - Unique top-level functions and classes.
-- Class method declarations and bounded module-scope receiver types from explicit constructor assignments and simple aliases.
+- Class method declarations and bounded module-scope receiver types from explicit
+  constructor assignments and simple aliases.
 - Explicit `import package.module as alias` bindings.
 - Explicit `from module import symbol as alias` bindings.
 - Relative imports when the referenced module is present in the supplied file
