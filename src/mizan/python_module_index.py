@@ -76,7 +76,9 @@ class PythonModuleIndex:
 
         target_module_name = binding.module_name
         if len(parts) > 1:
-            target_module_name += "." + ".".join(parts[1:-1])
+            intermediate = parts[1:-1]
+            if intermediate:
+                target_module_name += "." + ".".join(intermediate)
             target_name = parts[-1]
         else:
             return None
