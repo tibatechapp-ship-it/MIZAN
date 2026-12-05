@@ -29,20 +29,17 @@ The four out-of-scope samples are not safe negatives and are excluded from preci
 
 Blue Yonder `postgraas_server` has confirmed ground truth **CVE-2018-25088 / CWE-89**. The vulnerable snapshot is pinned to `6789dbbd1ad71398176885dc7edf9667f236602f`; the upstream fix is `7cd8d016edc74a78af0d81c948bfafbcc93c937c` (fixed release 2.0.0).
 
-The observed MIZAN corpus result is:
+The observed MIZAN corpus result after the RequestParser source-model and if/else analysis updates is:
 - `label: out_of_scope`
 - `ground_truth: confirmed_positive_cve`
 - `candidate_found: false`
-- `analyzer_status: partial`
-- diagnostic: `control_flow_not_analyzed`
+- `analyzer_status: complete` for the currently supported slice
+- no diagnostic in this latest run
 - expectation not scored
 
-The upstream request path uses Flask-RESTful `reqparse.RequestParser.parse_args()`. The excerpt then carries values through a credential mapping and multiple method/function calls before reaching formatted SQL in `cursor.execute()`.
+The upstream request path uses Flask-RESTful `reqparse.RequestParser.parse_args()`, which the newer isolated analyzer now recognizes as a request source. The excerpt then carries values through a credential mapping and multiple method/function calls across modules before reaching formatted SQL in `cursor.execute()`.
 
-Do not attribute the missed candidate to only one limitation. The current evidence identifies at least these unimplemented analysis dimensions:
-1. Flask-RESTful `RequestParser.parse_args()` source recognition.
-2. Control-flow handling (the actual report includes `control_flow_not_analyzed`).
-3. Interprocedural and cross-module propagation through the call chain.
+The remaining missed path is not evidence that the source is still unknown. It is evidence that the current analyzer does not resolve the required interprocedural and cross-module call edges. The case remains out of scope and unscored; do not claim detection.
 
 The corpus result is therefore a **missed confirmed-positive example outside the currently supported analysis envelope**, not a successful detection and not a safe negative. No runtime exploit was executed.
 
