@@ -20,6 +20,6 @@ not included in synthetic precision/recall**.
   from the metric.
 
 The runner records the local excerpt SHA-256, upstream immutable commit, file
-path, Git blob identity, license, and assessment separately from synthetic
+path, Git blob identity, upstream file SHA-256, license, and assessment separately from synthetic
 metrics. Before expanding this set, independently verify the upstream
 provenance and review the expected classification.

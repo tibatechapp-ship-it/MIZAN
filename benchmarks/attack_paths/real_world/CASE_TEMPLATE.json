@@ -13,6 +13,7 @@
     "line_range": "start-end",
     "git_blob_sha": "Git blob SHA",
     "license_spdx": "MIT or Apache-2.0",
-    "license_file_path": "LICENSE"
+    "license_file_path": "LICENSE",
+    "file_sha256": "SHA-256 of the full upstream source file at the pinned commit"
   }
 }

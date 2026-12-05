@@ -15,9 +15,10 @@
         "commit_sha": "2e2abd644c39ad0d82a6a02f0e9d944f7bc123a0",
         "file_path": "dsvpwa/attacks.py",
         "line_range": "100-104",
-        "git_blob_sha": "e72aaf4c0f7b7e6d6d4f6c9d9e3c3c8b",
+        "git_blob_sha": "18717abfe8c730fbbaf3e7b32931af34c8997e41",
         "license_spdx": "MIT",
-        "license_file_path": "LICENSE"
+        "license_file_path": "LICENSE",
+        "file_sha256": "9fb10e11a6c2affca2d1ed99602cbee464f728d78f373e9e7dea28f6fd38ce13"
       }
     }
   ]

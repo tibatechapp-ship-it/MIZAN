@@ -96,6 +96,7 @@ def main() -> int:
             "upstream_commit": upstream["commit_sha"],
             "upstream_file": upstream["file_path"],
             "upstream_file_git_blob_sha": upstream["git_blob_sha"],
+            "upstream_file_sha256": upstream["file_sha256"],
             "license_spdx": upstream["license_spdx"],
             "fixture_sha256": sha256(sample_bytes),
             "label": case["label"],
