@@ -46,7 +46,7 @@ Status: **five pinned, licensed samples from five independent repositories: one 
 - Project: Freesound Explorer, a Flask web application described by its upstream README as a web interface for exploring Freesound, with account/session handling in its Python backend.
 - Repository: https://github.com/ffont/freesound-explorer
 - Immutable upstream commit: `14c4111da48751085a36eafeed7a99b73aa901f2`.
-- Source file: `backend/routes/main.py`, lines 178–186.
+- Source file: `backend/routes/main.py`, lines 177–186.
 - Git blob SHA: `63eaf62f6f1d1e099da0d2de41bc2ef161d498bc`.
 - License: MIT; the pinned upstream notice is included in `LICENSES/FREESOUND-EXPLORER-MIT.txt`.
 - Assessment: `out_of_scope`, not scored. The Flask route reads `sid` from `request.args`, passes it through an application UUID-validation helper, then uses `Session.query.filter_by(...)`. The current analyzer does not model SQLAlchemy ORM query operations. The fixture does not assume the helper is a sanitizer or that the overall route is safe; this is another ORM scope-boundary observation.
