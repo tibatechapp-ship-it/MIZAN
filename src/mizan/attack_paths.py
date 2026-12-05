@@ -326,14 +326,28 @@ def _scope_candidates(
                         })
                     else:
                         positional = list(target.args.posonlyargs) + list(target.args.args)
-                        parameters = {item.arg: item for item in positional}
-                        parameters.update({item.arg: item for item in target.args.kwonlyargs})
+                        parameters = {
+                            item.arg: item
+                            for item in list(target.args.args) + list(target.args.kwonlyargs)
+                        }
                         mapping: dict[str, tuple[_Origin, ...]] = {}
-                        unsupported_binding = bool(call.keywords and any(item.arg is None for item in call.keywords))
+                        assigned_parameters: set[str] = set()
+                        unsupported_binding = False
+                        unmapped_tainted = False
                         if len(call.args) > len(positional):
                             unsupported_binding = True
+                            unmapped_tainted = any(
+                                _expression_origins(item, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                for item in call.args[len(positional):]
+                            )
                         for index, argument in enumerate(call.args[:len(positional)]):
                             parameter = positional[index]
+                            if isinstance(argument, ast.Starred):
+                                unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(argument, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                )
+                                continue
                             nested_resolved_call = any(
                                 isinstance(inner.func, ast.Name)
                                 and inner.func.id in functions_by_name
@@ -354,12 +368,20 @@ def _scope_candidates(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
                                     for item in origins
                                 )
+                                assigned_parameters.add(parameter.arg)
                         for keyword in call.keywords:
                             if keyword.arg is None:
+                                unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                )
                                 continue
                             parameter = parameters.get(keyword.arg)
-                            if parameter is None:
+                            if parameter is None or keyword.arg in assigned_parameters:
                                 unsupported_binding = True
+                                unmapped_tainted = unmapped_tainted or bool(
+                                    _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
+                                )
                                 continue
                             origins = _expression_origins(keyword.value, environment, source, parser_names, set(functions_by_name) - bound_names)
                             if origins:
@@ -367,7 +389,8 @@ def _scope_candidates(
                                     _Origin(item.evidence, item.via_names + (parameter.arg,))
                                     for item in origins
                                 )
-                        if unsupported_binding and mapping:
+                                assigned_parameters.add(parameter.arg)
+                        if unsupported_binding and (mapping or unmapped_tainted):
                             diagnostics.append({
                                 "code": "dynamic_call_binding_not_analyzed",
                                 "scope": scope,
