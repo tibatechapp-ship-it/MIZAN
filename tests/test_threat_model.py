@@ -75,6 +75,14 @@ class ThreatModelTests(unittest.TestCase):
         }]
         self.assertTrue(any("safe relative path" in e for e in validate_threat_model(model)))
 
+    def test_windows_absolute_evidence_path_is_rejected(self):
+        model = new_threat_model(".")
+        model["assets"] = [{
+            "id": "AS-2", "name": "asset", "description": "desc",
+            "evidence": [{"path": "C:/outside.py"}],
+        }]
+        self.assertTrue(any("safe relative path" in e for e in validate_threat_model(model)))
+
     def test_duplicate_ids_are_rejected(self):
         model = new_threat_model(".")
         item = {"id": "ACT-1", "name": "user", "description": "actor", "evidence": []}
