@@ -6,6 +6,8 @@
 contract for narrow Python source-to-sink candidates. This first slice is an
 isolated analysis API; it does not alter existing scanner findings or severity.
 
+The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.json`.
+
 ## Supported scope
 
 - Python AST input only.
