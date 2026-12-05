@@ -177,13 +177,13 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_flask_restful_reqparse_parse_args_flows_to_sql_sink(self):
         result = analyze_python_attack_paths(
-            "from flask_restful import reqparse\\n"
-            "def handler():\\n"
-            "    parser = reqparse.RequestParser()\\n"
-            "    parser.add_argument('query', required=True)\\n"
-            "    args = parser.parse_args()\\n"
-            "    db_credentials = {'query': args['query']}\\n"
-            "    cursor.execute(db_credentials['query'])\\n"
+            "from flask_restful import reqparse\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    parser.add_argument('query', required=True)\n"
+            "    args = parser.parse_args()\n"
+            "    db_credentials = {'query': args['query']}\n"
+            "    cursor.execute(db_credentials['query'])\n"
         )
         self.assertEqual(result.status, "complete")
         self.assertEqual(len(result.candidates), 1)
@@ -195,20 +195,20 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_unrelated_parse_args_method_is_not_a_request_source(self):
         result = analyze_python_attack_paths(
-            "def handler(parser):\\n"
-            "    args = parser.parse_args()\\n"
-            "    cursor.execute(args['query'])\\n"
+            "def handler(parser):\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
         )
         self.assertEqual(result.candidates, ())
 
     def test_rebound_request_parser_name_loses_source_identity(self):
         result = analyze_python_attack_paths(
-            "from flask_restful import reqparse\\n"
-            "def handler():\\n"
-            "    parser = reqparse.RequestParser()\\n"
-            "    parser = build_custom_parser()\\n"
-            "    args = parser.parse_args()\\n"
-            "    cursor.execute(args['query'])\\n"
+            "from flask_restful import reqparse\n"
+            "def handler():\n"
+            "    parser = reqparse.RequestParser()\n"
+            "    parser = build_custom_parser()\n"
+            "    args = parser.parse_args()\n"
+            "    cursor.execute(args['query'])\n"
         )
         self.assertEqual(result.candidates, ())
 
