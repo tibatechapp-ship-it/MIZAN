@@ -104,6 +104,17 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(result.status, "partial")
         self.assertEqual(result.diagnostics[0]["code"], "control_flow_not_analyzed")
 
+
+    def test_control_flow_invalidates_previously_tainted_binding(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "command = input()\n"
+            "if enabled:\n    command = 'fixed'\n"
+            "subprocess.run(command)\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+
     def test_syntax_error_is_incomplete_and_has_no_paths(self):
         result = analyze_python_attack_paths("if :\n")
         self.assertEqual(result.status, "failed")
