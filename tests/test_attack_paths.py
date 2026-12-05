@@ -344,6 +344,22 @@ class PythonAttackPathTests(unittest.TestCase):
         )
         self.assertEqual(result.candidates, ())
 
+    def test_async_function_call_is_not_treated_as_synchronous_flow(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "async def produce():\n"
+            "    return input()\n"
+            "async def handler():\n"
+            "    command = await produce()\n"
+            "    os.system(command)\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn(
+            "unsupported_direct_call_target",
+            [item["code"] for item in result.diagnostics],
+        )
+
     def test_positional_only_parameter_is_not_bound_by_keyword(self):
         result = analyze_python_attack_paths(
             "import os\n"
