@@ -181,6 +181,25 @@ def main(argv=None):
     inspect_cmd = commands.add_parser("inspect")
     inspect_cmd.add_argument("path", nargs="?", default=".")
 
+    threat_cmd = commands.add_parser(
+        "threat-model",
+        help="Create or validate an evidence-aware project threat model",
+    )
+    threat_sub = threat_cmd.add_subparsers(
+        dest="threat_model_command", required=True
+    )
+    threat_init = threat_sub.add_parser(
+        "init", help="create an empty draft scaffold; never overwrite"
+    )
+    threat_init.add_argument("path", nargs="?", default=".")
+    threat_init.add_argument("--output", default=None)
+    threat_validate = threat_sub.add_parser(
+        "validate", help="validate a threat-model JSON document"
+    )
+    threat_validate.add_argument(
+        "file", nargs="?", default=".mizan/threat-model.json"
+    )
+
     analyze_cmd = commands.add_parser("analyze")
     analyze_cmd.add_argument("path", nargs="?", default=".")
     analyze_cmd.add_argument("--output", default=None)
@@ -830,6 +849,39 @@ def main(argv=None):
             # Exit contract: 0 = patch verified, 1 = verification
             # measured a failure (stated in the report, never silent).
             return 0 if report["verified"] else 1
+
+        elif args.command == "threat-model":
+            from .threat_model import (
+                initialize_threat_model,
+                load_and_validate_threat_model,
+            )
+            if args.threat_model_command == "init":
+                path = initialize_threat_model(args.path, args.output)
+                print(json.dumps({
+                    "schema": "mizan.threat-model.v1",
+                    "status": "draft",
+                    "created": str(path),
+                    "facts_invented": False,
+                    "overwrite": False,
+                }, indent=2, ensure_ascii=False))
+                return 0
+            try:
+                model = load_and_validate_threat_model(args.file)
+            except ValueError as exc:
+                parser.error(str(exc))
+            print(json.dumps({
+                "schema": model["schema"],
+                "status": model["status"],
+                "valid": True,
+                "counts": {
+                    key: len(model.get(key, []))
+                    for key in (
+                        "actors", "assets", "entry_points",
+                        "trust_boundaries", "security_objectives", "scenarios",
+                    )
+                },
+            }, indent=2, ensure_ascii=False))
+            return 0
 
         elif args.command == "inspect":
             result = inspect_repository(args.path)
