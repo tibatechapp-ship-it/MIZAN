@@ -520,7 +520,8 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertFalse(report["execution_performed"])
         self.assertEqual(report["runtime_reachability"], "not_assessed")
         self.assertIn("bounded_same_file_direct_call_flow", report["limitations"])
-        self.assertIn("no_return_value_summaries", report["limitations"])
+        self.assertIn("single_function_return_summaries_only", report["limitations"])
+        self.assertIn("no_composed_return_summaries", report["limitations"])
         self.assertIn("no_cross_module_flow", report["limitations"])
 
 
