@@ -1,0 +1,47 @@
+# Python module/import symbol index
+
+## Purpose
+
+`mizan.python_module_index` builds a read-only index over an explicit mapping
+of relative Python source paths to source text. It parses AST only; it does not
+import, execute, install, or fetch project code.
+
+The index is a preparatory component for bounded project-level analysis. It
+does not itself perform taint propagation or report vulnerabilities.
+
+## Resolved evidence
+
+- Source path to Python module/package names, including `__init__.py`.
+- Unique top-level functions and classes.
+- Class method declarations, without inferring receiver types.
+- Explicit `import package.module as alias` bindings.
+- Explicit `from module import symbol as alias` bindings.
+- Relative imports when the referenced module is present in the supplied file
+  set.
+- Direct imported function calls and explicit imported-class method syntax
+  such as `Backend.create(...)`.
+
+## Conservative boundaries
+
+- No star-import expansion.
+- No dynamic imports, `getattr`, monkey-patching, re-exports, namespace-package
+  discovery, or runtime import hooks.
+- No instance receiver inference: `current_app.backend.create(...)` and
+  `self.backend.create(...)` are not resolved by this index.
+- No overload/decorator dispatch or call graph construction.
+- Missing, ambiguous, invalid, or syntactically broken modules are reported as
+  diagnostics or left unresolved; the index does not guess.
+
+## Postgraas relevance
+
+The pinned Postgraas source demonstrates an explicit relative import from
+`postgraas_server.backends.postgres_cluster` to
+`postgres_cluster_driver`, which this index can resolve. It does not resolve
+the dynamic `current_app.postgraas_backend` receiver, select the configured
+backend implementation, or establish the complete request-to-SQL path. The
+CVE-2018-25088 sample therefore remains out of scope and unscored.
+
+## Safety
+
+The input is caller-supplied source text. Analysis is AST-only and
+`execution_performed=false`. This index is not integrated into `mizan scan`.
