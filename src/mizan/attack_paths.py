@@ -422,6 +422,7 @@ def _scope_candidates(
                             nested_resolved_call = any(
                                 isinstance(inner.func, ast.Name)
                                 and inner.func.id in known_function_names
+                                and inner.func.id not in return_summaries
                                 for inner in _iter_calls(argument)
                             )
                             if nested_resolved_call:
@@ -501,7 +502,8 @@ def _scope_candidates(
                 continue
             sink_kind, sink_argument = sink
             origins = _expression_origins(
-                sink_argument, environment, source, parser_names, known_function_names - bound_names
+                sink_argument, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name, return_summaries
             )
             for origin in origins:
                 candidate_id = f"ap{start_index + len(candidates):06d}"
@@ -691,11 +693,13 @@ def _scope_candidates(
                 else:
                     parser_names.discard(name)
             origins = _expression_origins(
-                assigned_value, environment, source, parser_names, known_function_names - bound_names
+                assigned_value, environment, source, parser_names,
+                known_function_names - bound_names, functions_by_name, return_summaries
             )
             if isinstance(statement, ast.AugAssign):
                 prior = _expression_origins(
-                    statement.target, environment, source, parser_names, known_function_names - bound_names
+                    statement.target, environment, source, parser_names,
+                    known_function_names - bound_names, functions_by_name, return_summaries
                 )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
