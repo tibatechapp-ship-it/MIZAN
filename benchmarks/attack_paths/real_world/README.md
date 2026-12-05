@@ -1,6 +1,6 @@
 # Real-world corpus
 
-Status: **four pinned, licensed samples from four independent repositories: one positive vulnerable example, one safe parameterized-query example, and two explicit scope-boundary observations. This observational set is not included in synthetic precision/recall.**
+Status: **five pinned, licensed samples from five independent repositories: one positive vulnerable example, one safe parameterized-query example, and three explicit scope-boundary observations. This observational set is not included in synthetic precision/recall.**
 
 ## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
@@ -40,6 +40,16 @@ Status: **four pinned, licensed samples from four independent repositories: one 
 - Git blob SHA: `2b37224eaac9be50c2285617706a3832888adf07`.
 - License: MIT; upstream notice is included in `LICENSES/GHAS-PACK-MIT.txt`.
 - Assessment: expected candidate. The excerpt reads `request.args`, interpolates it into an f-string SQL query, and passes that query variable to `cursor.execute`. It is deliberately vulnerable training code, not production code or evidence of prevalence in deployed systems.
+
+## Sample 5: Freesound Explorer Flask backend — ORM scope boundary
+
+- Project: Freesound Explorer, a Flask web application described by its upstream README as a web interface for exploring Freesound, with account/session handling in its Python backend.
+- Repository: https://github.com/ffont/freesound-explorer
+- Immutable upstream commit: `14c4111da48751085a36eafeed7a99b73aa901f2`.
+- Source file: `backend/routes/main.py`, lines 178–186.
+- Git blob SHA: `63eaf62f6f1d1e099da0d2de41bc2ef161d498bc`.
+- License: MIT; the pinned upstream notice is included in `LICENSES/FREESOUND-EXPLORER-MIT.txt`.
+- Assessment: `out_of_scope`, not scored. The Flask route reads `sid` from `request.args`, passes it through an application UUID-validation helper, then uses `Session.query.filter_by(...)`. The current analyzer does not model SQLAlchemy ORM query operations. The fixture does not assume the helper is a sanitizer or that the overall route is safe; this is another ORM scope-boundary observation.
 
 ## Integrity and interpretation
 
