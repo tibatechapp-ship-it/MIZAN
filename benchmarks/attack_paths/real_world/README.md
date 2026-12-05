@@ -1,6 +1,6 @@
 # Real-world corpus
 
-Status: **seven pinned, licensed samples from seven independent repositories: one positive vulnerable training example, two safe parameterized-query examples, and four explicit scope-boundary observations, including one independently CVE-confirmed vulnerable application whose source wrapper is not yet modelled. This observational set is not included in synthetic precision/recall.**
+Status: **eight pinned, licensed samples from eight independent repositories: one positive vulnerable training example, three safe parameterized-query examples, and four explicit scope-boundary observations, including one independently CVE-confirmed vulnerable application whose source wrapper is not yet modelled. This observational set is not included in synthetic precision/recall.**
 
 ## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
@@ -73,6 +73,17 @@ Status: **seven pinned, licensed samples from seven independent repositories: on
 - License: Apache-2.0; upstream `LICENSE.txt` retained in `LICENSES/POSTGRAAS-APACHE-2.0.txt`.
 - Ground truth: confirmed SQL injection, CVE-2018-25088 (CWE-89). Upstream fix: `7cd8d016edc74a78af0d81c948bfafbcc93c937c`, release `2.0.0`. The fix replaces formatted values with bound parameters and safely quotes SQL identifiers.
 - MIZAN assessment: `out_of_scope`, not scored. The source is obtained through Flask-RESTful `reqparse.RequestParser.parse_args()`, which is not among the analyzer's currently modelled request sources. This is a confirmed vulnerable production-project path, but **not a MIZAN detection claim**. It is deliberately excluded from synthetic precision/recall and is not counted as a safe negative. No exploit was executed.
+
+
+## Sample 8: Parsl patched visualization endpoint — safe parameterized SQL
+
+- Project: Parsl, a Python parallel scripting library with a monitoring visualization service.
+- Repository: https://github.com/Parsl/parsl
+- Fixed upstream commit: `013a928461e70f38a33258bd525a351ed828e974`; the pre-fix snapshot is `2c37ae3e75137095302dac5f9cd3ca956cb51a47`.
+- Source file: `parsl/monitoring/visualization/views.py`, lines 135–149.
+- Git blob SHA: `02e7b04a1b2d096d0c2087015b7c999f682e4e66`.
+- License: Apache-2.0; upstream notice is included in `LICENSES/PARSL-APACHE-2.0.txt`.
+- Related vulnerability: CVE-2026-21892. The patched route uses a named `:run_id` placeholder via SQLAlchemy `text()` and passes `workflow_id` separately in `params`. This is a safe parameter-binding observation from the fixed production project, not a claim that the pre-fix implementation was safe.
 
 ## Integrity and interpretation
 

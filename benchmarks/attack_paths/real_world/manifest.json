@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "seven_pinned_licensed_samples_across_seven_independent_repositories",
+  "status": "eight_pinned_licensed_samples_across_eight_independent_repositories",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -149,6 +149,28 @@
         ],
         "fix_commit_sha": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
         "fixed_release": "2.0.0"
+      }
+    },
+    {
+      "id": "parsl-fixed-parameterized-workflow-sql",
+      "file": "cases/parsl_fixed_parameterized_workflow_sql.py",
+      "label": "negative",
+      "category": "parameterized_route_value_to_sql",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "In the fixed Parsl visualization code, workflow_id comes from a Flask route path parameter, the SQL text uses a named :run_id placeholder, and pandas.read_sql_query receives the value separately through params={\"run_id\": workflow_id}. The upstream fix replaced vulnerable % formatting with SQLAlchemy text and bound parameters. This is a safe parameter-binding observation in the patched release, not a claim that the pre-fix code was safe.",
+      "upstream": {
+        "project": "Parsl",
+        "repository_url": "https://github.com/Parsl/parsl",
+        "commit_sha": "013a928461e70f38a33258bd525a351ed828e974",
+        "source_ref": "2026.01.05 fix commit",
+        "file_path": "parsl/monitoring/visualization/views.py",
+        "line_range": "135-149",
+        "git_blob_sha": "02e7b04a1b2d096d0c2087015b7c999f682e4e66",
+        "license_spdx": "Apache-2.0",
+        "license_file_path": "LICENSE",
+        "related_vulnerability": "CVE-2026-21892",
+        "previous_vulnerable_commit": "2c37ae3e75137095302dac5f9cd3ca956cb51a47"
       }
     }
   ]
