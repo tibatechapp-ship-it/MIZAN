@@ -325,7 +325,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             candidates=(),
             diagnostics=({
                 "code": "python_syntax_error",
-                "line": exc.lineno,
+                "line": int(exc.lineno or 1),
                 "column": max(0, (exc.offset or 1) - 1),
                 "message": exc.msg,
             },),
