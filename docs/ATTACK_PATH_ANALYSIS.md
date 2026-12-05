@@ -1,0 +1,32 @@
+# Python attack-path analysis — first slice
+
+## Purpose
+
+`mizan.attack-path-analysis.v1` is an evidence-first, read-only analysis
+contract for narrow Python source-to-sink candidates. This first slice is an
+isolated analysis API; it does not alter existing scanner findings or severity.
+
+## Supported scope
+
+- Python AST input only.
+- `input()`, `sys.argv`, and recognized `request.<data-attribute>` expressions as source families.
+- Same lexical scope, same file, straight-line assignment propagation.
+- SQL execution candidates through `.execute()` / `.executemany()`, process execution candidates through
+  qualified `subprocess` / `os` calls, and direct `eval()` / `exec()` calls.
+- Source and sink line/column evidence, source expression, intermediate variable
+  names, and source digest.
+
+## Explicit non-claims
+
+- No function-to-function or module-to-function propagation.
+- No cross-file/import/type resolution.
+- No branch, loop, exception, match, or context-manager path analysis. Such
+  constructs produce `control_flow_not_analyzed` diagnostics rather than being flattened.
+- No sanitizer model; a candidate is not a proof that input remains unsafe.
+- No runtime reachability, exploitability, or dynamic validation.
+- No project code execution and no network access.
+
+The result status `static_dataflow_candidate` means only that the AST expression
+flow is supported by the narrow model. It is not a confirmed vulnerability.
+The feature remains separate from `mizan scan` until a later measured
+integration step is approved.
