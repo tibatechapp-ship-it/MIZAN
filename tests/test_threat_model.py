@@ -89,6 +89,35 @@ class ThreatModelTests(unittest.TestCase):
         model["actors"] = [item, dict(item)]
         self.assertTrue(any("duplicated" in e for e in validate_threat_model(model)))
 
+    def test_boolean_is_not_accepted_as_schema_version_integer(self):
+        model = new_threat_model(".")
+        model["version"] = True
+        self.assertTrue(any("version must equal 1" in e for e in validate_threat_model(model)))
+
+    def test_scenario_evidence_rejects_reversed_line_range(self):
+        model = new_threat_model(".")
+        model["entry_points"] = [{
+            "id": "EP-1", "name": "entry", "description": "entry",
+            "evidence": [],
+        }]
+        model["assets"] = [{
+            "id": "AS-1", "name": "asset", "description": "asset",
+            "evidence": [],
+        }]
+        model["scenarios"] = [{
+            "id": "THR-1", "title": "scenario", "attacker": "attacker",
+            "entry_point_id": "EP-1", "asset_id": "AS-1",
+            "security_invariant": "invariant", "impact": "impact",
+            "state": "hypothesis",
+            "evidence": [{
+                "path": "src/app.py", "line_start": 20, "line_end": 10,
+            }],
+        }]
+        self.assertTrue(any(
+            "line_end must be >= line_start" in e
+            for e in validate_threat_model(model)
+        ))
+
     def test_malformed_json_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "threat-model.json"
