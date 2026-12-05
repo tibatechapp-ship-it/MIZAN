@@ -91,7 +91,7 @@
         "repository_url": "https://github.com/ffont/freesound-explorer",
         "commit_sha": "14c4111da48751085a36eafeed7a99b73aa901f2",
         "file_path": "backend/routes/main.py",
-        "line_range": "178-186",
+        "line_range": "177-186",
         "git_blob_sha": "63eaf62f6f1d1e099da0d2de41bc2ef161d498bc",
         "license_spdx": "MIT",
         "license_file_path": "LICENSE.md"
