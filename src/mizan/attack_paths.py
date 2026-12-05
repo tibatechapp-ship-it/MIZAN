@@ -294,8 +294,9 @@ def _scope_candidates(
     reqparse_names = set(initial_reqparse_names or ())
     flask_restful_names = set(initial_flask_restful_names or ())
     candidates: list[AttackPathCandidate] = []
-    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
-                   ast.AsyncWith, ast.Match)
+    # TryStar is a distinct AST node for except* (Python 3.11+).
+    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.TryStar,
+                   ast.With, ast.AsyncWith, ast.Match)
     reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
