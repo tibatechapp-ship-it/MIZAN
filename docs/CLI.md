@@ -1,6 +1,6 @@
 # CLI surface — measured, not claimed
 
-Snapshot of `mizan --help` at 0.16.0 (2026-11-14), 25 subcommands.
+Snapshot of `mizan --help` at 0.17.0-dev (2026-12-05), 25 subcommands.
 Purpose strings are verbatim from each command's own `--help` output (or from
 the README table where a command exposes no one-liner). The Network/Token
 columns come from an import audit of the implementing modules: `urllib`
@@ -10,7 +10,8 @@ contract; write-capable flows are explicit, user-driven commands.
 
 | Command | Purpose (verbatim from --help / README) | Network | Token | Writes |
 |---|---|---|---|---|
-| `threat-model` | Create or validate an evidence-aware project threat model; local/offline; init refuses overwrite | no | no | `.mizan/threat-model.json` on explicit init |\n| `inspect` | repository structure discovery (README table) | no | no | no |
+| `threat-model` | Create or validate an evidence-aware project threat model; local/offline; init refuses overwrite | no | no | `.mizan/threat-model.json` on explicit init |
+| `inspect` | repository structure discovery (README table) | no | no | no |
 | `analyze` | read-only static source analysis, optional JSON output (README) | no | no | no |
 | `detect` | Detect project technologies | no | no | no |
 | `plugins` | Manage built-in scanner plugins (`list`, `info`) | no | no | plugin config |
