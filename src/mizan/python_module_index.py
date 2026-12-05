@@ -233,10 +233,9 @@ def infer_explicit_instance_types(
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
         if isinstance(statement, unsupported):
-            collector = AssignmentCollector()
-            collector.visit(statement)
-            for name in collector.names:
-                inferred.pop(name, None)
+            # Branch/loop/exception joins are not modeled by this receiver
+            # index; invalidate every receiver type rather than guess.
+            inferred.clear()
             continue
         if isinstance(statement, ast.Delete):
             for target in statement.targets:
@@ -244,6 +243,11 @@ def infer_explicit_instance_types(
                     inferred.pop(name, None)
             continue
         if isinstance(statement, ast.Assign):
+            if any(isinstance(target, (ast.Tuple, ast.List)) for target in statement.targets):
+                for target in statement.targets:
+                    for name in _assignment_target_names(target):
+                        inferred.pop(name, None)
+                continue
             targets = tuple(
                 name for target in statement.targets
                 for name in _assignment_target_names(target)
