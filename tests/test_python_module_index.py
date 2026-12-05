@@ -18,7 +18,8 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/backend/driver.py": "def create_postgres_db(connection, config):\n    return None\n",
         })
         symbol = index.resolve_call(
-            "pkg/backend/__init__.py", _call("pg.create_postgres_db()")
+            "pkg/backend/__init__.py", _call("pg.create_postgres_db()"),
+            bound_names=set(),
         )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.kind, "function")
@@ -32,7 +33,7 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/service.py": "def get_backend(config):\n    return None\n",
             "app.py": "from pkg.service import get_backend as build_backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("build_backend(config)"))
+        symbol = index.resolve_call("app.py", _call("build_backend(config)"), bound_names=set())
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "get_backend")
         self.assertEqual(symbol.module, "pkg.service")
@@ -47,7 +48,7 @@ class PythonModuleIndexTests(unittest.TestCase):
             ),
             "app.py": "from pkg.backend import PGClusterBackend as Backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("Backend.create(entity, info)"))
+        symbol = index.resolve_call("app.py", _call("Backend.create(entity, info)"), bound_names=set())
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.kind, "method")
         self.assertEqual(symbol.owner, "PGClusterBackend")
@@ -60,7 +61,7 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/backend/driver.py": "def create():\n    return None\n",
             "app.py": "import pkg.backend.driver as pg\n",
         })
-        symbol = index.resolve_call("app.py", _call("pg.create()"))
+        symbol = index.resolve_call("app.py", _call("pg.create()"), bound_names=set())
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "create")
         self.assertEqual(symbol.module, "pkg.backend.driver")
@@ -71,7 +72,7 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/helpers.py": "def normalize(value):\n    return value\n",
             "pkg/sub/__init__.py": "from ..helpers import normalize as clean\n",
         })
-        symbol = index.resolve_call("pkg/sub/__init__.py", _call("clean(value)"))
+        symbol = index.resolve_call("pkg/sub/__init__.py", _call("clean(value)"), bound_names=set())
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "normalize")
         self.assertEqual(symbol.module, "pkg.helpers")
@@ -92,6 +93,7 @@ class PythonModuleIndexTests(unittest.TestCase):
         symbol = index.resolve_call(
             "postgraas_server/backends/postgres_cluster/__init__.py",
             _call("pgcd.create_postgres_db(connection_info, config)"),
+            bound_names=set(),
         )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.module, "postgraas_server.backends.postgres_cluster.postgres_cluster_driver")
@@ -111,6 +113,7 @@ class PythonModuleIndexTests(unittest.TestCase):
         symbol = index.resolve_call(
             "postgraas_server/backends/__init__.py",
             _call("PGClusterBackend.create(entity, credentials)"),
+            bound_names=set(),
         )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.kind, "method")
@@ -123,7 +126,43 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/backend.py": "class Backend:\n    def create(self):\n        pass\n",
             "app.py": "from pkg.backend import Backend\n",
         })
-        self.assertIsNone(index.resolve_call("app.py", _call("current_app.backend.create()")))
+        self.assertIsNone(index.resolve_call("app.py", _call("current_app.backend.create()"), bound_names=set()))
+
+    def test_import_alias_shadowed_in_module_is_not_indexed(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/driver.py": "def create():\n    return None\n",
+            "app.py": (
+                "import pkg.driver as pg\n"
+                "pg = make_dynamic_backend()\n"
+            ),
+        })
+        self.assertIsNone(
+            index.resolve_call("app.py", _call("pg.create()"), bound_names=set())
+        )
+        self.assertIn(
+            "import_binding_shadowed",
+            [item["code"] for item in index.diagnostics],
+        )
+
+    def test_ambiguous_top_level_function_is_not_resolved(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/driver.py": (
+                "def create():\n"
+                "    return None\n"
+                "def create():\n"
+                "    return 'ambiguous'\n"
+            ),
+            "app.py": "from pkg.driver import create\n",
+        })
+        self.assertIsNone(
+            index.resolve_call("app.py", _call("create()"), bound_names=set())
+        )
+        self.assertIn(
+            "ambiguous_module_symbol",
+            [item["code"] for item in index.diagnostics],
+        )
 
     def test_star_import_and_syntax_errors_are_reported(self):
         index = build_python_module_index({
