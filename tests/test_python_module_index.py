@@ -2,7 +2,10 @@
 import ast
 import unittest
 
-from mizan.python_module_index import build_python_module_index
+from mizan.python_module_index import (
+    build_python_module_index,
+    infer_explicit_instance_types,
+)
 
 
 def _call(expression: str) -> ast.Call:
@@ -15,7 +18,10 @@ class PythonModuleIndexTests(unittest.TestCase):
         index = build_python_module_index({
             "pkg/__init__.py": "",
             "pkg/backend/__init__.py": "from . import driver as pg\n",
-            "pkg/backend/driver.py": "def create_postgres_db(connection, config):\n    return None\n",
+            "pkg/backend/driver.py": (
+                "def create_postgres_db(connection, config):\n"
+                "    return None\n"
+            ),
         })
         symbol = index.resolve_call(
             "pkg/backend/__init__.py", _call("pg.create_postgres_db()"),
@@ -33,7 +39,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/service.py": "def get_backend(config):\n    return None\n",
             "app.py": "from pkg.service import get_backend as build_backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("build_backend(config)"), bound_names=set())
+        symbol = index.resolve_call(
+            "app.py", _call("build_backend(config)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "get_backend")
         self.assertEqual(symbol.module, "pkg.service")
@@ -48,7 +56,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             ),
             "app.py": "from pkg.backend import PGClusterBackend as Backend\n",
         })
-        symbol = index.resolve_call("app.py", _call("Backend.create(entity, info)"), bound_names=set())
+        symbol = index.resolve_call(
+            "app.py", _call("Backend.create(entity, info)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.kind, "method")
         self.assertEqual(symbol.owner, "PGClusterBackend")
@@ -72,7 +82,9 @@ class PythonModuleIndexTests(unittest.TestCase):
             "pkg/helpers.py": "def normalize(value):\n    return value\n",
             "pkg/sub/__init__.py": "from ..helpers import normalize as clean\n",
         })
-        symbol = index.resolve_call("pkg/sub/__init__.py", _call("clean(value)"), bound_names=set())
+        symbol = index.resolve_call(
+            "pkg/sub/__init__.py", _call("clean(value)"), bound_names=set()
+        )
         self.assertIsNotNone(symbol)
         self.assertEqual(symbol.name, "normalize")
         self.assertEqual(symbol.module, "pkg.helpers")
@@ -96,7 +108,10 @@ class PythonModuleIndexTests(unittest.TestCase):
             bound_names=set(),
         )
         self.assertIsNotNone(symbol)
-        self.assertEqual(symbol.module, "postgraas_server.backends.postgres_cluster.postgres_cluster_driver")
+        self.assertEqual(
+            symbol.module,
+            "postgraas_server.backends.postgres_cluster.postgres_cluster_driver",
+        )
         self.assertEqual(symbol.name, "create_postgres_db")
 
     def test_pinned_postgraas_backend_class_method_symbol_is_indexed(self):
@@ -120,13 +135,95 @@ class PythonModuleIndexTests(unittest.TestCase):
         self.assertEqual(symbol.owner, "PGClusterBackend")
         self.assertEqual(symbol.name, "create")
 
+    def test_explicit_constructor_assignment_resolves_instance_method(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class Backend:\n"
+                "    def create(self, entity):\n"
+                "        return None\n"
+            ),
+            "app.py": "from pkg.backend import Backend as BackendType\n",
+        })
+        source = (
+            "from pkg.backend import Backend as BackendType\n"
+            "backend = BackendType()\n"
+            "other = backend\n"
+        )
+        receiver_types = infer_explicit_instance_types("app.py", source, index)
+        symbol = index.resolve_call(
+            "app.py",
+            _call("other.create(entity)"),
+            bound_names={"other"},
+            receiver_types=receiver_types,
+        )
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol.kind, "method")
+        self.assertEqual(symbol.owner, "Backend")
+
+    def test_explicit_attribute_constructor_assignment_resolves_method(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class Backend:\n"
+                "    def create(self):\n"
+                "        return None\n"
+            ),
+            "app.py": "from pkg.backend import Backend\n",
+        })
+        source = "from pkg.backend import Backend\napp.backend = Backend()\n"
+        receiver_types = infer_explicit_instance_types("app.py", source, index)
+        symbol = index.resolve_call(
+            "app.py",
+            _call("app.backend.create()"),
+            bound_names={"app.backend"},
+            receiver_types=receiver_types,
+        )
+        self.assertIsNotNone(symbol)
+        self.assertEqual(symbol.owner, "Backend")
+
+    def test_dynamic_reassignment_invalidates_receiver_type(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/backend.py": "class Backend:\n    def create(self):\n        pass\n",
+            "app.py": "from pkg.backend import Backend\n",
+        })
+        source = (
+            "from pkg.backend import Backend\n"
+            "backend = Backend()\n"
+            "backend = make_backend()\n"
+        )
+        receiver_types = infer_explicit_instance_types("app.py", source, index)
+        self.assertNotIn("backend", receiver_types)
+
+    def test_unsupported_branch_invalidates_receiver_types(self):
+        index = build_python_module_index({
+            "pkg/__init__.py": "",
+            "pkg/backend.py": "class Backend:\n    def create(self):\n        pass\n",
+            "app.py": "from pkg.backend import Backend\n",
+        })
+        source = (
+            "from pkg.backend import Backend\n"
+            "backend = Backend()\n"
+            "if enabled:\n"
+            "    backend = Backend()\n"
+        )
+        receiver_types = infer_explicit_instance_types("app.py", source, index)
+        self.assertNotIn("backend", receiver_types)
+
     def test_dynamic_receiver_is_not_guessed(self):
         index = build_python_module_index({
             "pkg/__init__.py": "",
             "pkg/backend.py": "class Backend:\n    def create(self):\n        pass\n",
             "app.py": "from pkg.backend import Backend\n",
         })
-        self.assertIsNone(index.resolve_call("app.py", _call("current_app.backend.create()"), bound_names=set()))
+        self.assertIsNone(
+            index.resolve_call(
+                "app.py",
+                _call("current_app.backend.create()"),
+                bound_names=set(),
+            )
+        )
 
     def test_import_alias_shadowed_in_module_is_not_indexed(self):
         index = build_python_module_index({
