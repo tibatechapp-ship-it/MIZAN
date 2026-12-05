@@ -106,7 +106,10 @@ def _expression_origins(
     environment: dict[str, tuple[_Origin, ...]],
     source: str,
 ) -> tuple[_Origin, ...]:
-    if node is None:
+    if node is None or isinstance(node, (
+        ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
+        ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+    )):
         return ()
     family = _source_family(node)
     if family is not None:
@@ -158,12 +161,42 @@ def _call_sink(call: ast.Call) -> tuple[str, ast.AST] | None:
 
 
 def _iter_calls(node: ast.AST):
-    """Yield calls in an expression without entering nested lexical scopes."""
-    for child in ast.walk(node):
-        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
-            continue
-        if isinstance(child, ast.Call):
-            yield child
+    """Yield calls in an expression without entering nested expression scopes."""
+    class CallCollector(ast.NodeVisitor):
+        def __init__(self):
+            self.calls = []
+
+        def visit_Call(self, call):
+            self.calls.append(call)
+            self.generic_visit(call)
+
+        def visit_Lambda(self, _node):
+            return
+
+        def visit_ListComp(self, _node):
+            return
+
+        def visit_SetComp(self, _node):
+            return
+
+        def visit_DictComp(self, _node):
+            return
+
+        def visit_GeneratorExp(self, _node):
+            return
+
+        def visit_FunctionDef(self, _node):
+            return
+
+        def visit_AsyncFunctionDef(self, _node):
+            return
+
+        def visit_ClassDef(self, _node):
+            return
+
+    collector = CallCollector()
+    collector.visit(node)
+    yield from collector.calls
 
 
 def _scope_candidates(
