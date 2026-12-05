@@ -178,6 +178,35 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].sink_line, 4)
 
+    def test_nested_if_else_joins_preserve_tainted_path(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "value = input()\n"
+            "if outer:\n"
+            "    if inner:\n"
+            "        value = 'fixed'\n"
+            "    else:\n"
+            "        value = value + ' suffix'\n"
+            "else:\n"
+            "    value = 'also fixed'\n"
+            "os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_terminated_return_branch_is_excluded_from_join(self):
+        result = analyze_python_attack_paths(
+            "def handler():\n"
+            "    value = input()\n"
+            "    if enabled:\n"
+            "        return\n"
+            "    else:\n"
+            "        value = 'fixed'\n"
+            "    os.system(value)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates, ())
+
     def test_raise_inside_supported_if_branch_is_analyzed_without_crashing(self):
         result = analyze_python_attack_paths(
             "if enabled:\n"
