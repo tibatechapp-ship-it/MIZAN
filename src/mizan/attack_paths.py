@@ -657,7 +657,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
     # Only unique, undecorated module-level functions are direct-call targets.
     top_level_functions = [
         item for item in tree.body
-        if isinstance(item, ast.FunctionDef)
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
     ]
     function_counts: dict[str, int] = {}
     for function in top_level_functions:
@@ -712,6 +712,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             start_index=len(candidates), diagnostics=diagnostics,
             functions_by_name=functions_by_name,
             ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=(id(function),),
             bound_names=_scope_bound_names(
@@ -744,6 +745,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             initial_environment=context["environment"],
             functions_by_name=functions_by_name,
             ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=context["call_stack"],
             call_depth=context["call_depth"],
