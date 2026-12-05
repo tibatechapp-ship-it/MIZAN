@@ -27,8 +27,7 @@ does not itself perform taint propagation or report vulnerabilities.
 - No star-import expansion.
 - No dynamic imports, `getattr`, monkey-patching, re-exports, namespace-package
   discovery, or runtime import hooks.
-- No instance receiver inference: `current_app.backend.create(...)` and
-  `self.backend.create(...)` are not resolved by this index.
+- Instance receiver inference is limited to module-scope direct assignments from an explicit imported class constructor, plus simple aliases. Reassignment to an unknown value and any unsupported control-flow block invalidate receiver evidence. Dynamic factory returns such as `current_app.postgraas_backend = get_backend(config)` are not resolved.
 - No overload/decorator dispatch or call graph construction.
 - Missing, ambiguous, invalid, or syntactically broken modules are reported as
   diagnostics or left unresolved; the index does not guess.
