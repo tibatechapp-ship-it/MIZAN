@@ -78,6 +78,7 @@ def main() -> int:
                 failures.append(case["id"])
 
     real_world_cases = []
+    real_world_failures = []
     real_world_manifest_path = corpus / "real_world" / "manifest.json"
     real_world_manifest_bytes = real_world_manifest_path.read_bytes()
     real_world_manifest = json.loads(real_world_manifest_bytes)
@@ -89,24 +90,38 @@ def main() -> int:
             path=f"real_world/{case['file']}",
         )
         upstream = case["upstream"]
-        real_world_cases.append({
+        candidate_found = bool(result.candidates)
+        row = {
             "id": case["id"],
             "project": upstream["project"],
             "upstream_repository": upstream["repository_url"],
             "upstream_commit": upstream["commit_sha"],
             "upstream_file": upstream["file_path"],
+            "upstream_line_range": upstream.get("line_range"),
             "upstream_file_git_blob_sha": upstream["git_blob_sha"],
-            "upstream_file_sha256": upstream["file_sha256"],
+            "upstream_file_sha256": upstream.get("file_sha256"),
             "license_spdx": upstream["license_spdx"],
             "fixture_sha256": sha256(sample_bytes),
             "label": case["label"],
             "category": case["category"],
-            "candidate_found": bool(result.candidates),
+            "candidate_found": candidate_found,
             "diagnostics": [item.get("code") for item in result.diagnostics],
             "analyzer_status": result.status,
             "assessment": case.get("assessment", "manual_review_required"),
             "rationale": case.get("rationale", ""),
-        })
+        }
+        if "expected_candidate" in case:
+            row["expected_candidate"] = bool(case["expected_candidate"])
+            row["expectation_checked"] = True
+            row["expectation_passed"] = (
+                candidate_found == row["expected_candidate"]
+            )
+            if not row["expectation_passed"]:
+                real_world_failures.append(case["id"])
+        else:
+            row["expectation_checked"] = False
+            row["expectation_passed"] = None
+        real_world_cases.append(row)
 
     metrics = confusion(supported)
     report = {
@@ -122,6 +137,7 @@ def main() -> int:
         "real_world_corpus_status": real_world_manifest.get("status", "unspecified"),
         "real_world_manifest_sha256": sha256(real_world_manifest_bytes),
         "real_world_sample_count": len(real_world_cases),
+        "real_world_expectation_failures": real_world_failures,
         "real_world_cases": real_world_cases,
         "supported_cases": supported, "unsupported_cases": unsupported,
         "out_of_scope_cases": out_of_scope, "failures": failures,
@@ -132,10 +148,11 @@ def main() -> int:
             "static_candidates_are_not_runtime_or_exploitability_proofs",
             "sanitizer_semantics_are_not_modelled",
             "related_files_are_hashed_but_never_combined_by_single_file_analyzer",
+            "real_world_expected_observations_are_not_precision_recall_labels",
         ],
     }
     print(json.dumps(report, indent=2, sort_keys=True))
-    return 1 if failures else 0
+    return 1 if failures or real_world_failures else 0
 
 
 if __name__ == "__main__":
