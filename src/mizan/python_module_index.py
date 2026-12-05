@@ -231,9 +231,12 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                     line=int(getattr(node, "lineno", 1)),
                 )
                 class_methods: dict[str, ModuleSymbol] = {}
+                ambiguous_methods: set[str] = set()
                 for member in node.body:
                     if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)):
                         if member.name in class_methods:
+                            class_methods.pop(member.name, None)
+                            ambiguous_methods.add(member.name)
                             diagnostics.append({
                                 "code": "ambiguous_module_symbol",
                                 "path": path,
@@ -241,6 +244,8 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                                 "symbol": f"{node.name}.{member.name}",
                                 "message": "Duplicate method name is not resolved.",
                             })
+                            continue
+                        if member.name in ambiguous_methods:
                             continue
                         class_methods[member.name] = ModuleSymbol(
                             module=module_name, name=member.name,
