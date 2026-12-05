@@ -50,7 +50,9 @@ class PythonModuleIndex:
         call: ast.Call,
         *,
         bound_names: set[str],
-        receiver_types: dict[str, ModuleSymbol | tuple[ModuleSymbol, ...]] | None = None,
+        receiver_types: dict[
+            str, ModuleSymbol | tuple[ModuleSymbol, ...]
+        ] | None = None,
     ) -> ModuleSymbol | None:
         """Resolve only when exactly one explicit call target is supported."""
         targets = self.resolve_call_targets(
@@ -65,7 +67,9 @@ class PythonModuleIndex:
         call: ast.Call,
         *,
         bound_names: set[str],
-        receiver_types: dict[str, ModuleSymbol | tuple[ModuleSymbol, ...]] | None = None,
+        receiver_types: dict[
+            str, ModuleSymbol | tuple[ModuleSymbol, ...]
+        ] | None = None,
     ) -> tuple[ModuleSymbol, ...]:
         """Resolve a direct import or a bounded union of explicit receiver methods."""
         module_name = self.path_to_module.get(_normalise_path(module_path))
@@ -233,7 +237,10 @@ def infer_factory_return_types(
 
     class_maps: dict[str, dict[object, ModuleSymbol]] = {}
     for statement in tree.body:
-        if not isinstance(statement, ast.Assign) or not isinstance(statement.value, ast.Dict):
+        if (
+            not isinstance(statement, ast.Assign)
+            or not isinstance(statement.value, ast.Dict)
+        ):
             continue
         targets = [
             target.id for target in statement.targets
@@ -297,7 +304,10 @@ def infer_factory_return_types(
         value = return_node.value
         if not isinstance(value, ast.Call):
             return ()
-        if isinstance(value.func, ast.Subscript) and isinstance(value.func.value, ast.Name):
+        if (
+            isinstance(value.func, ast.Subscript)
+            and isinstance(value.func.value, ast.Name)
+        ):
             mapping = class_maps.get(value.func.value.id)
             if not mapping:
                 return ()
