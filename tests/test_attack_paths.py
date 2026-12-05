@@ -178,6 +178,14 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].sink_line, 4)
 
+    def test_raise_inside_supported_if_branch_is_analyzed_without_crashing(self):
+        result = analyze_python_attack_paths(
+            "if enabled:\n"
+            "    raise RuntimeError('stop')\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(result.candidates, ())
+
     def test_control_flow_is_reported_not_flattened(self):
         result = analyze_python_attack_paths(
             "import subprocess\n"
