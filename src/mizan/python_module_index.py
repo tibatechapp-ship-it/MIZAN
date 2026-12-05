@@ -274,7 +274,9 @@ def _factory_function_bound_names(
             if (
                 isinstance(node.func, ast.Attribute)
                 and isinstance(node.func.value, ast.Name)
-                and node.func.attr in {"clear", "pop", "popitem", "setdefault", "update"}
+                and node.func.attr in {
+                    "clear", "pop", "popitem", "setdefault", "update"
+                }
             ):
                 names.add(node.func.value.id)
             self.generic_visit(node)
