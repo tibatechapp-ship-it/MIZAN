@@ -19,7 +19,8 @@ does not itself perform taint propagation or report vulnerabilities.
 - Relative imports when the referenced module is present in the supplied file
   set.
 - Direct imported function calls and explicit imported-class method syntax
-  such as `Backend.create(...)`.
+  such as `Backend.create(...)`. Call resolution requires the caller to supply
+  names bound in the current lexical scope; shadowed aliases are not resolved.
 
 ## Conservative boundaries
 
