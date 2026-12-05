@@ -18,7 +18,10 @@ class PythonModuleIndexTests(unittest.TestCase):
         index = build_python_module_index({
             "pkg/__init__.py": "",
             "pkg/backend/__init__.py": "from . import driver as pg\n",
-            "pkg/backend/driver.py": "def create_postgres_db(connection, config):\n    return None\n",
+            "pkg/backend/driver.py": (
+                "def create_postgres_db(connection, config):\n"
+                "    return None\n"
+            ),
         })
         symbol = index.resolve_call(
             "pkg/backend/__init__.py", _call("pg.create_postgres_db()"),
