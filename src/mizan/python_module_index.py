@@ -64,8 +64,6 @@ class PythonModuleIndex:
         parts = _attribute_parts(call.func)
         if not parts:
             return None
-        if parts[0] in bound_names:
-            return None
         receiver_name = ".".join(parts[:-1]) if len(parts) > 1 else ""
         receiver_symbol = (receiver_types or {}).get(receiver_name)
         if (
@@ -81,6 +79,8 @@ class PythonModuleIndex:
                 if method is not None:
                     return method
 
+        if parts[0] in bound_names:
+            return None
         binding = current.imports.get(parts[0])
         if binding is None:
             return None
