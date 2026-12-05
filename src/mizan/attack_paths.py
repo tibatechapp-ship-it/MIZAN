@@ -358,9 +358,13 @@ def _scope_candidates(
         elif isinstance(statement, ast.Expr):
             expressions.append(statement.value)
             targets = ()
-        elif isinstance(statement, (ast.Return, ast.Raise)):
+        elif isinstance(statement, ast.Return):
             if statement.value is not None:
                 expressions.append(statement.value)
+            targets = ()
+        elif isinstance(statement, ast.Raise):
+            if statement.exc is not None:
+                expressions.append(statement.exc)
             targets = ()
         elif isinstance(statement, ast.Assert):
             expressions.append(statement.test)
