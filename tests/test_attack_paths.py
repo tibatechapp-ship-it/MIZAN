@@ -390,6 +390,63 @@ class PythonAttackPathTests(unittest.TestCase):
             [item["code"] for item in result.diagnostics],
         )
 
+    def test_direct_call_returning_parameter_flows_back_to_caller(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def identity(value):\n"
+            "    return value\n"
+            "command = identity(input())\n"
+            "os.system(command)\n"
+        )
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_direct_call_returning_local_alias_preserves_provenance(self):
+        result = analyze_python_attack_paths(
+            "import subprocess\n"
+            "def copy_value(value):\n"
+            "    alias = value\n"
+            "    return alias\n"
+            "command = copy_value(value=input())\n"
+            "subprocess.run(command)\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
+    def test_direct_call_returning_request_source_flows_to_sink(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def get_command():\n"
+            "    return input()\n"
+            "os.system(get_command())\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
+    def test_safe_constant_return_does_not_inherit_argument_taint(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def safe_command(value):\n"
+            "    return 'echo fixed'\n"
+            "os.system(safe_command(input()))\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "complete")
+
+    def test_if_branch_return_summary_preserves_reachable_parameter(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def maybe(value):\n"
+            "    if enabled:\n"
+            "        return value\n"
+            "    return 'safe'\n"
+            "os.system(maybe(input()))\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+
     def test_flask_restful_reqparse_parse_args_flows_to_sql_sink(self):
         result = analyze_python_attack_paths(
             "from flask_restful import reqparse\n"
