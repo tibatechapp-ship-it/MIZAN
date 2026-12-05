@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "two_pinned_licensed_samples_one_gap_observation_one_safe_parameterized_query",
+  "status": "three_pinned_licensed_samples_across_three_independent_repositories",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -39,6 +39,25 @@
         "license_spdx": "BSD-3-Clause",
         "license_file_path": "LICENSE.txt",
         "file_sha256": "a5ed5eaa05c6f6ee3e5bdb07b9e657a6e9320a115a68fd74b1cb4ac646680167"
+      }
+    },
+    {
+      "id": "sentry-request-orm-filter",
+      "file": "cases/sentry_request_to_orm.py",
+      "label": "out_of_scope",
+      "category": "request_input_to_unmodelled_orm_query",
+      "assessment": "not_scored_sink_family_not_modelled",
+      "expected_candidate": false,
+      "rationale": "This pinned production endpoint reads several values from request.GET and uses them in validation and Django ORM query construction. The analyzer currently models execute-style SQL and process/dynamic-evaluation sinks, not Django ORM operations. No candidate is expected from this excerpt; this is a scope-boundary observation, not a negative scored security result.",
+      "upstream": {
+        "project": "Sentry",
+        "repository_url": "https://github.com/getsentry/sentry",
+        "commit_sha": "1546283d7bd84ece044a870c7dc9c220b684ae65",
+        "file_path": "src/sentry/releases/endpoints/organization_release_details.py",
+        "line_range": "404-414",
+        "git_blob_sha": "955a88975a4f4658f4976937764572bf535d1919",
+        "license_spdx": "FSL-1.1-Apache-2.0",
+        "license_file_path": "LICENSE.md"
       }
     }
   ]
