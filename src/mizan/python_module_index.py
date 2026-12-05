@@ -282,7 +282,9 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                 "code": "duplicate_module_name",
                 "path": path,
                 "module": module_name,
-                "message": "More than one source path maps to the same Python module name.",
+                "message": (
+                    "More than one source path maps to the same Python module name."
+                ),
             })
             continue
         try:
@@ -439,7 +441,9 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                 "path": path,
                 "module": module_name,
                 "symbol": local_name,
-                "message": "An import alias is rebound in this module; it is not resolved.",
+                "message": (
+                    "An import alias is rebound in this module; it is not resolved."
+                ),
             })
 
         modules[module_name] = PythonModule(
