@@ -225,6 +225,10 @@ def _assignment_target_names_for_factory(
             names.append(target.id)
         elif isinstance(target, (ast.Tuple, ast.List)):
             names.extend(_assignment_target_names_for_factory(target.elts))
+        elif isinstance(target, ast.Subscript) and isinstance(target.value, ast.Name):
+            names.append(target.value.id)
+        elif isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name):
+            names.append(target.value.id)
     return tuple(names)
 
 
