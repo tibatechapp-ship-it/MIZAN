@@ -576,7 +576,7 @@ def _scope_candidates(
     return candidates
 
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
-    """Find narrow same-scope Python source-to-sink candidates without execution."""
+    """Find bounded same-file Python source-to-sink candidates without execution."""
     try:
         tree = ast.parse(source, filename=path, type_comments=True)
     except SyntaxError as exc:
@@ -594,13 +594,37 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         )
 
     diagnostics: list[dict] = []
-    candidates = _scope_candidates(
+    candidates: list[AttackPathCandidate] = []
+    call_contexts: list[dict] = []
+
+    # Only unique, undecorated module-level functions are direct-call targets.
+    top_level_functions = [
+        item for item in tree.body
+        if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))
+    ]
+    function_counts: dict[str, int] = {}
+    for function in top_level_functions:
+        function_counts[function.name] = function_counts.get(function.name, 0) + 1
+    functions_by_name = {
+        function.name: function
+        for function in top_level_functions
+        if function_counts[function.name] == 1 and not function.decorator_list
+    }
+    ambiguous_function_names = {
+        name for name, count in function_counts.items() if count > 1
+    }
+
+    candidates.extend(_scope_candidates(
         tree.body, scope="module", source=source, start_index=0,
         diagnostics=diagnostics,
-    )
+        functions_by_name=functions_by_name,
+        ambiguous_function_names=ambiguous_function_names,
+        call_contexts=call_contexts,
+        bound_names=_scope_bound_names(tree.body),
+    ))
 
-    # Each function is an independent lexical scope. Nested functions are
-    # analyzed separately; no caller/callee relationship is inferred.
+    # Analyze each lexical function independently, then analyze bounded
+    # direct-call contexts with isolated parameter environments.
     functions: list[ast.FunctionDef | ast.AsyncFunctionDef] = []
 
     class FunctionCollector(ast.NodeVisitor):
@@ -615,9 +639,46 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
     FunctionCollector().visit(tree)
     for function in functions:
         scope = f"{function.name}@{function.lineno}"
+        parameter_names = tuple(
+            item.arg for item in (
+                list(function.args.posonlyargs)
+                + list(function.args.args)
+                + list(function.args.kwonlyargs)
+            )
+        )
         candidates.extend(_scope_candidates(
             function.body, scope=scope, source=source,
             start_index=len(candidates), diagnostics=diagnostics,
+            functions_by_name=functions_by_name,
+            ambiguous_function_names=ambiguous_function_names,
+            call_contexts=call_contexts,
+            call_stack=(id(function),),
+            bound_names=_scope_bound_names(function.body, parameter_names),
+        ))
+
+    context_index = 0
+    while context_index < len(call_contexts):
+        context = call_contexts[context_index]
+        context_index += 1
+        target = context["target"]
+        parameter_names = tuple(context["environment"])
+        scope = (
+            f"{target.name}@{target.lineno} via "
+            f"{context['caller_scope']}:{context['call_line']}"
+        )
+        candidates.extend(_scope_candidates(
+            target.body,
+            scope=scope,
+            source=source,
+            start_index=len(candidates),
+            diagnostics=diagnostics,
+            initial_environment=context["environment"],
+            functions_by_name=functions_by_name,
+            ambiguous_function_names=ambiguous_function_names,
+            call_contexts=call_contexts,
+            call_stack=context["call_stack"],
+            call_depth=context["call_depth"],
+            bound_names=_scope_bound_names(target.body, parameter_names),
         ))
 
     return AttackPathResult(
