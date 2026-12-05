@@ -44,8 +44,15 @@ class PythonModuleIndex:
     path_to_module: dict[str, str]
     diagnostics: tuple[dict, ...]
 
-    def resolve_call(self, module_path: str, call: ast.Call) -> ModuleSymbol | None:
-        """Resolve a direct imported function or explicit imported-class method."""
+    def resolve_call(
+        self,
+        module_path: str,
+        call: ast.Call,
+        *,
+        bound_names: set[str],
+    ) -> ModuleSymbol | None:
+        """Resolve an imported call only when the caller supplies lexical bindings."""
+
         module_name = self.path_to_module.get(_normalise_path(module_path))
         if module_name is None:
             return None
@@ -55,6 +62,8 @@ class PythonModuleIndex:
 
         parts = _attribute_parts(call.func)
         if not parts:
+            return None
+        if parts[0] in bound_names:
             return None
         binding = current.imports.get(parts[0])
         if binding is None:
@@ -181,15 +190,13 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
         methods: dict[str, dict[str, ModuleSymbol]] = {}
         imports: dict[str, ImportBinding] = {}
 
+        ambiguous_functions: set[str] = set()
+        ambiguous_classes: set[str] = set()
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                if node.name not in functions:
-                    functions[node.name] = ModuleSymbol(
-                        module=module_name, name=node.name,
-                        kind="function", path=path,
-                        line=int(getattr(node, "lineno", 1)),
-                    )
-                else:
+                if node.name in functions:
+                    functions.pop(node.name, None)
+                    ambiguous_functions.add(node.name)
                     diagnostics.append({
                         "code": "ambiguous_module_symbol",
                         "path": path,
@@ -197,8 +204,17 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                         "symbol": node.name,
                         "message": "Duplicate top-level function name is not resolved.",
                     })
+                elif node.name not in ambiguous_functions:
+                    functions[node.name] = ModuleSymbol(
+                        module=module_name, name=node.name,
+                        kind="function", path=path,
+                        line=int(getattr(node, "lineno", 1)),
+                    )
             elif isinstance(node, ast.ClassDef):
                 if node.name in classes:
+                    classes.pop(node.name, None)
+                    methods.pop(node.name, None)
+                    ambiguous_classes.add(node.name)
                     diagnostics.append({
                         "code": "ambiguous_module_symbol",
                         "path": path,
@@ -206,6 +222,8 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                         "symbol": node.name,
                         "message": "Duplicate top-level class name is not resolved.",
                     })
+                    continue
+                if node.name in ambiguous_classes:
                     continue
                 classes[node.name] = ModuleSymbol(
                     module=module_name, name=node.name,
@@ -271,6 +289,36 @@ def build_python_module_index(sources: dict[str, str]) -> PythonModuleIndex:
                             module_name=base_module,
                             symbol_name=alias.name,
                         )
+
+        class ModuleRebindingCollector(ast.NodeVisitor):
+            def __init__(self):
+                self.names: set[str] = set()
+
+            def visit_FunctionDef(self, node):
+                self.names.add(node.name)
+
+            def visit_AsyncFunctionDef(self, node):
+                self.names.add(node.name)
+
+            def visit_ClassDef(self, node):
+                self.names.add(node.name)
+
+            def visit_Name(self, node):
+                if isinstance(node.ctx, (ast.Store, ast.Del)):
+                    self.names.add(node.id)
+
+        rebinding_collector = ModuleRebindingCollector()
+        for statement in tree.body:
+            rebinding_collector.visit(statement)
+        for local_name in set(imports) & rebinding_collector.names:
+            imports.pop(local_name, None)
+            diagnostics.append({
+                "code": "import_binding_shadowed",
+                "path": path,
+                "module": module_name,
+                "symbol": local_name,
+                "message": "An import alias is rebound in this module; it is not resolved.",
+            })
 
         modules[module_name] = PythonModule(
             name=module_name,
