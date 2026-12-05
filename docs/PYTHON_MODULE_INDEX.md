@@ -13,25 +13,28 @@ does not itself perform taint propagation or report vulnerabilities.
 
 - Source path to Python module/package names, including `__init__.py`.
 - Unique top-level functions and classes.
-- Class method declarations, without inferring receiver types.
+- Class method declarations and bounded module-scope receiver types from explicit constructor assignments and simple aliases.
 - Explicit `import package.module as alias` bindings.
 - Explicit `from module import symbol as alias` bindings.
 - Relative imports when the referenced module is present in the supplied file
   set.
-- Direct imported function calls and explicit imported-class method syntax
-  such as `Backend.create(...)`. Call resolution requires the caller to supply
-  names bound in the current lexical scope; shadowed aliases are not resolved.
+- Direct same-module and imported function calls, explicit imported-class
+  method syntax such as `Backend.create(...)`, and receiver method target sets
+  when explicit type evidence is supplied. Call resolution requires the caller
+  to supply names bound in the current lexical scope; shadowed aliases are not
+  resolved.
 
 ## Conservative boundaries
 
 - No star-import expansion.
 - No dynamic imports, `getattr`, monkey-patching, re-exports, namespace-package
   discovery, or runtime import hooks.
-- Instance receiver inference is limited to module-scope direct assignments from an
-  explicit imported class constructor, plus simple aliases. Reassignment to an
-  unknown value and any unsupported control-flow block invalidate receiver
-  evidence. Dynamic factory returns such as
-  `current_app.postgraas_backend = get_backend(config)` are not resolved.
+- Instance receiver inference is limited to module-scope direct assignments
+  from explicit imported class constructors, simple aliases, and complete
+  class unions returned by a supported factory summary. Reassignment to an
+  unknown value and unsupported control-flow blocks invalidate receiver
+  evidence. The Flask proxy expression
+  `current_app.postgraas_backend` is not yet connected to the factory summary.
 - No overload/decorator dispatch or call graph construction.
 - Missing, ambiguous, invalid, or syntactically broken modules are reported as
   diagnostics or left unresolved; the index does not guess.
@@ -51,7 +54,7 @@ selected at runtime.
 The pinned Postgraas backend factory maps `docker` and `pg_cluster` to the
 `DockerBackend` and `PGClusterBackend` classes. The index can report both as
 possible factory return types, but cannot select one without the runtime config.
-The pinned Postgraas source also demonstrates an explicit relative import from
+It also resolves the explicit relative driver import from
 `postgraas_server.backends.postgres_cluster` to
 `postgres_cluster_driver`, which this index can resolve. It does not resolve
 the dynamic `current_app.postgraas_backend` receiver, select the configured
