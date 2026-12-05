@@ -5,6 +5,7 @@ import unittest
 from mizan.python_module_index import (
     build_python_module_index,
     infer_explicit_instance_types,
+    infer_factory_return_types,
 )
 
 
@@ -210,6 +211,100 @@ class PythonModuleIndexTests(unittest.TestCase):
         )
         receiver_types = infer_explicit_instance_types("app.py", source, index)
         self.assertNotIn("backend", receiver_types)
+
+    def test_factory_return_union_resolves_all_possible_backend_methods(self):
+        sources = {
+            "postgraas_server/backends/__init__.py": (
+                "from .docker import DockerBackend\n"
+                "from .postgres_cluster import PGClusterBackend\n"
+                "BACKENDS = {'docker': DockerBackend, 'pg_cluster': PGClusterBackend}\n"
+                "def get_backend(config):\n"
+                "    backend = config['backend']['type']\n"
+                "    return BACKENDS[backend](config['backend'])\n"
+            ),
+            "postgraas_server/backends/docker/__init__.py": (
+                "class DockerBackend:\n"
+                "    def create(self, entity, connection_info):\n"
+                "        return None\n"
+            ),
+            "postgraas_server/backends/postgres_cluster/__init__.py": (
+                "class PGClusterBackend:\n"
+                "    def create(self, entity, connection_info):\n"
+                "        return None\n"
+            ),
+            "app.py": "",
+        }
+        index = build_python_module_index(sources)
+        factory_types = infer_factory_return_types(
+            "postgraas_server/backends/__init__.py",
+            sources["postgraas_server/backends/__init__.py"],
+            "get_backend",
+            index,
+        )
+        self.assertEqual(
+            {item.name for item in factory_types},
+            {"DockerBackend", "PGClusterBackend"},
+        )
+        receiver_types = {"backend": factory_types}
+        call = _call("backend.create(entity, credentials)")
+        targets = index.resolve_call_targets(
+            "app.py",
+            call,
+            bound_names={"backend"},
+            receiver_types=receiver_types,
+        )
+        self.assertEqual(
+            {item.owner for item in targets},
+            {"DockerBackend", "PGClusterBackend"},
+        )
+        self.assertIsNone(
+            index.resolve_call(
+                "app.py",
+                call,
+                bound_names={"backend"},
+                receiver_types=receiver_types,
+            )
+        )
+
+    def test_factory_constant_key_selects_one_backend(self):
+        sources = {
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class DockerBackend:\n"
+                "    def create(self):\n"
+                "        pass\n"
+                "class PGClusterBackend:\n"
+                "    def create(self):\n"
+                "        pass\n"
+                "BACKENDS = {'docker': DockerBackend, 'pg_cluster': PGClusterBackend}\n"
+                "def get_pg_backend(config):\n"
+                "    return BACKENDS['pg_cluster'](config)\n"
+            ),
+            "app.py": "",
+        }
+        index = build_python_module_index(sources)
+        factory_types = infer_factory_return_types(
+            "pkg/backend.py", sources["pkg/backend.py"], "get_pg_backend", index
+        )
+        self.assertEqual([item.name for item in factory_types], ["PGClusterBackend"])
+
+    def test_factory_with_unresolved_mapping_value_is_not_partially_inferred(self):
+        sources = {
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class DockerBackend:\n"
+                "    pass\n"
+                "BACKENDS = {'docker': DockerBackend, 'dynamic': load_backend()}\n"
+                "def get_backend(config):\n"
+                "    return BACKENDS[config['type']](config)\n"
+            ),
+            "app.py": "",
+        }
+        index = build_python_module_index(sources)
+        factory_types = infer_factory_return_types(
+            "pkg/backend.py", sources["pkg/backend.py"], "get_backend", index
+        )
+        self.assertEqual(factory_types, ())
 
     def test_dynamic_receiver_is_not_guessed(self):
         index = build_python_module_index({
