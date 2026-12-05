@@ -1,6 +1,6 @@
 {
   "schema": "mizan.attack-path-real-world-corpus.v1",
-  "status": "five_pinned_licensed_samples_across_five_independent_repositories",
+  "status": "six_pinned_licensed_samples_across_six_independent_repositories",
   "cases": [
     {
       "id": "dsvpwa-sqli-handler-params",
@@ -95,6 +95,25 @@
         "git_blob_sha": "63eaf62f6f1d1e099da0d2de41bc2ef161d498bc",
         "license_spdx": "MIT",
         "license_file_path": "LICENSE.md"
+      }
+    },
+    {
+      "id": "chat-api-parameterized-request-sql",
+      "file": "cases/chat_api_parameterized_request_sql.py",
+      "label": "negative",
+      "category": "parameterized_request_to_sql",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "The pinned Flask chat API excerpt reads a verification token from request.args, but the SQL statement passed to cursor.execute is fixed and contains a placeholder; the request-derived token is supplied separately in the parameter tuple. This is a safe parameter-binding observation for this excerpt, not a claim that the entire application is vulnerability-free or independently verified as deployed in production.",
+      "upstream": {
+        "project": "Simple Chat API",
+        "repository_url": "https://github.com/tusharsadhwani/chat_api",
+        "commit_sha": "e281a3ed32465fc5b78c75525254510badddbf63",
+        "file_path": "app.py",
+        "line_range": "80-89",
+        "git_blob_sha": "7f81bef1044b028c596d126a15049dfb5171557b",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE"
       }
     }
   ]

@@ -1,6 +1,6 @@
 # Real-world corpus
 
-Status: **five pinned, licensed samples from five independent repositories: one positive vulnerable example, one safe parameterized-query example, and three explicit scope-boundary observations. This observational set is not included in synthetic precision/recall.**
+Status: **six pinned, licensed samples from six independent repositories: one positive vulnerable training example, two safe parameterized-query examples, and three explicit scope-boundary observations. This observational set is not included in synthetic precision/recall.**
 
 ## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
@@ -50,6 +50,17 @@ Status: **five pinned, licensed samples from five independent repositories: one 
 - Git blob SHA: `63eaf62f6f1d1e099da0d2de41bc2ef161d498bc`.
 - License: MIT; the pinned upstream notice is included in `LICENSES/FREESOUND-EXPLORER-MIT.txt`.
 - Assessment: `out_of_scope`, not scored. The Flask route reads `sid` from `request.args`, passes it through an application UUID-validation helper, then uses `Session.query.filter_by(...)`. The current analyzer does not model SQLAlchemy ORM query operations. The fixture does not assume the helper is a sanitizer or that the overall route is safe; this is another ORM scope-boundary observation.
+
+
+## Sample 6: Simple Chat API parameterized request SQL — safe example
+
+- Project: Simple Chat API, a small Flask chat API codebase (the source describes itself as a chat API; deployment in production is not independently established by this corpus).
+- Repository: https://github.com/tusharsadhwani/chat_api
+- Immutable upstream commit: `e281a3ed32465fc5b78c75525254510badddbf63`.
+- Source file: `app.py`, lines 80–89.
+- Git blob SHA: `7f81bef1044b028c596d126a15049dfb5171557b`.
+- License: MIT; the upstream notice is included in `LICENSES/CHAT-API-MIT.txt`.
+- Assessment: expected no attack-path candidate. The route reads a verification token from `request.args`, while the SQL query text remains fixed with a `?` placeholder and the token is passed separately as the parameter tuple. This is a safe binding observation for this excerpt only, not a claim that the entire application is secure or production-deployed.
 
 ## Integrity and interpretation
 
