@@ -24,6 +24,17 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(candidate.runtime_reachability, "not_assessed")
         self.assertEqual(candidate.exploitability, "not_assessed")
 
+
+    def test_sys_argv_flows_to_os_process_sink(self):
+        result = analyze_python_attack_paths(
+            "import os, sys\n"
+            "target = sys.argv[1]\n"
+            "os.system(target)\n"
+        )
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
     def test_request_data_flows_to_sql_sink(self):
         result = analyze_python_attack_paths(
             "query = request.args.get('q')\n"
