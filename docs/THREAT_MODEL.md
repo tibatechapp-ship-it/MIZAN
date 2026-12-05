@@ -49,6 +49,25 @@ relative path, optional symbol, and line range. Scenario states are
 `hypothesis`, `validated`, `rejected`, or `inconclusive`. A scenario is
 not a finding merely because it exists in the model.
 
+## Scan integration
+
+A normal local `mizan scan` discovers this file automatically when present.
+The report includes `threat_model_context`:
+
+- `not_present`: no model was supplied; MIZAN does not infer one.
+- `loaded`: the document passed local validation and its scenario anchors
+  were checked against finding source locations.
+- `invalid`: the model could not be trusted; the scan reports the validation
+  error and exits as incomplete (exit code 2), rather than treating it as
+  absent or valid.
+
+A link is emitted only for an exact repository-relative source-file overlap
+and, when the model supplies a line range and the finding has a line, a line
+inside that range. The relation is explicitly
+`source_anchor_overlap`; it is context, not a call-chain edge, reachability
+proof, runtime confirmation, or vulnerability verdict. Rejected scenarios
+are not linked. Findings and their severities are not changed by the model.
+
 ## Investigation rules
 
 1. Start from an actual entry point and follow callers and effective behavior
