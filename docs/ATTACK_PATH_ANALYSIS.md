@@ -11,7 +11,7 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 ## Supported scope
 
 - Python AST input only.
-- `input()`, `sys.argv`, and recognized `request.<data-attribute>` expressions as source families.
+- `input()`, `sys.argv`, recognized `request.<data-attribute>` expressions, and `parse_args()` calls on variables directly initialized with the explicit Flask-RESTful `reqparse.RequestParser()` constructor as source families.
 - Same lexical scope, same file, straight-line assignment propagation.
 - SQL execution candidates through `.execute()` / `.executemany()`, process execution candidates through
   qualified `subprocess` / `os` calls, and direct `eval()` / `exec()` calls.
@@ -20,7 +20,7 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 
 ## Explicit non-claims
 
-- No function-to-function or module-to-function propagation.
+- No function-to-function or module-to-function propagation. The Flask-RESTful source recognition does not by itself establish a path through Postgraas-style method calls.
 - No cross-file/import/type resolution.
 - No branch, loop, exception, match, or context-manager path analysis. Such
   constructs produce `control_flow_not_analyzed` diagnostics rather than being flattened.
