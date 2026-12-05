@@ -12,7 +12,7 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 
 - Python AST input only.
 - `input()`, `sys.argv`, recognized `request.<data-attribute>` expressions, and `parse_args()` calls on variables directly initialized with the explicit Flask-RESTful `reqparse.RequestParser()` constructor as source families.
-- Same-file flow through straight-line assignments, bounded `if/else` joins, and statically resolved direct calls to unique, undecorated module-level functions (argument-to-parameter propagation only; maximum three call edges).
+- Same-file flow through straight-line assignments, bounded `if/else` joins, and statically resolved direct calls to unique, undecorated synchronous module-level functions (argument-to-parameter propagation only; maximum three call edges).
 - SQL execution candidates through `.execute()` / `.executemany()`, process execution candidates through
   qualified `subprocess` / `os` calls, and direct `eval()` / `exec()` calls.
 - Source and sink line/column evidence, source expression, intermediate variable
