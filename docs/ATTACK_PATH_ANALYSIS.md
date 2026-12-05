@@ -12,7 +12,7 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 
 - Python AST input only.
 - `input()`, `sys.argv`, recognized `request.<data-attribute>` expressions, and `parse_args()` calls on variables directly initialized with the explicit Flask-RESTful `reqparse.RequestParser()` constructor as source families.
-- Same lexical scope, same file, straight-line assignment propagation.
+- Same-file flow through straight-line assignments, bounded `if/else` joins, and statically resolved direct calls to unique, undecorated synchronous module-level functions (argument-to-parameter propagation only; maximum three call edges).
 - SQL execution candidates through `.execute()` / `.executemany()`, process execution candidates through
   qualified `subprocess` / `os` calls, and direct `eval()` / `exec()` calls.
 - Source and sink line/column evidence, source expression, intermediate variable
@@ -20,7 +20,7 @@ The JSON contract is published at `docs/schemas/mizan-attack-path-analysis.v1.js
 
 ## Explicit non-claims
 
-- No function-to-function or module-to-function propagation. The Flask-RESTful source recognition does not by itself establish a path through Postgraas-style method calls.
+- No return-value summaries, method/receiver resolution, dynamic dispatch, decorated-function resolution, async-call execution, or cross-module propagation. Recursive calls, ambiguous names, unresolved star/keyword bindings, and nested direct-call return expressions are bounded or diagnosed rather than inferred. The Flask-RESTful source recognition does not by itself establish a path through Postgraas-style method calls.
 - No cross-file/import/type resolution.
 - `if/else` branches are analyzed with branch-local environments and conservative may-taint joins; an absent `else` includes the unchanged fall-through path. Branches terminated by `return` or `raise` are excluded from the post-branch join. This can intentionally retain a candidate when any reachable modeled branch carries tainted provenance.
 - Loops, exception handlers, match statements, and context managers remain unsupported and produce `control_flow_not_analyzed` diagnostics rather than being flattened.
