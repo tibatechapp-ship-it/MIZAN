@@ -229,15 +229,92 @@ def _scope_candidates(
     source: str,
     start_index: int,
     diagnostics: list[dict],
-) -> list[AttackPathCandidate]:
-    environment: dict[str, tuple[_Origin, ...]] = {}
-    parser_names: set[str] = set()
+    initial_environment: dict[str, tuple[_Origin, ...]] | None = None,
+    initial_parser_names: set[str] | None = None,
+    return_state: bool = False,
+):
+    environment = dict(initial_environment or {})
+    parser_names = set(initial_parser_names or ())
     candidates: list[AttackPathCandidate] = []
-    unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
+    unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
                    ast.AsyncWith, ast.Match)
+
+    def collect_expression(expression: ast.AST) -> None:
+        for call in _iter_calls(expression):
+            sink = _call_sink(call)
+            if sink is None:
+                continue
+            sink_kind, sink_argument = sink
+            origins = _expression_origins(
+                sink_argument, environment, source, parser_names
+            )
+            for origin in origins:
+                candidate_id = f"ap{start_index + len(candidates):06d}"
+                candidates.append(AttackPathCandidate(
+                    candidate_id=candidate_id,
+                    source=origin.evidence,
+                    sink_kind=sink_kind,
+                    sink_line=int(getattr(call, "lineno", 1)),
+                    sink_column=int(getattr(call, "col_offset", 0)),
+                    sink_expression=ast.get_source_segment(source, call) or ast.unparse(call),
+                    scope=scope,
+                    via_names=origin.via_names,
+                ))
+
     for statement in body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
+
+        if isinstance(statement, ast.If):
+            # The condition executes before either branch and can itself
+            # contain a sink. Each branch receives an isolated snapshot.
+            collect_expression(statement.test)
+            branch_candidates, branch_environment, branch_parsers = _scope_candidates(
+                statement.body,
+                scope=scope,
+                source=source,
+                start_index=start_index + len(candidates),
+                diagnostics=diagnostics,
+                initial_environment=environment,
+                initial_parser_names=parser_names,
+                return_state=True,
+            )
+            candidates.extend(branch_candidates)
+
+            if statement.orelse:
+                else_candidates, else_environment, else_parsers = _scope_candidates(
+                    statement.orelse,
+                    scope=scope,
+                    source=source,
+                    start_index=start_index + len(candidates),
+                    diagnostics=diagnostics,
+                    initial_environment=environment,
+                    initial_parser_names=parser_names,
+                    return_state=True,
+                )
+                candidates.extend(else_candidates)
+            else:
+                # An absent else is an implicit fall-through path retaining
+                # the pre-branch bindings.
+                else_environment = dict(environment)
+                else_parsers = set(parser_names)
+
+            # Conservative may-taint join: a binding is tainted after the
+            # branch if any continuing modeled branch carries provenance.
+            joined: dict[str, tuple[_Origin, ...]] = {}
+            for name in sorted(set(branch_environment) | set(else_environment)):
+                origins = tuple(dict.fromkeys(
+                    branch_environment.get(name, ()) + else_environment.get(name, ())
+                ))
+                if origins:
+                    joined[name] = origins
+            environment = joined
+
+            # Parser identity is a must-property: retain it only when every
+            # branch preserves the known RequestParser binding.
+            parser_names = branch_parsers & else_parsers
+            continue
+
         if isinstance(statement, ast.Assign) and any(
             isinstance(target, (ast.Tuple, ast.List))
             for target in statement.targets
@@ -251,16 +328,15 @@ def _scope_candidates(
             environment.clear()
             parser_names.clear()
             continue
+
         if isinstance(statement, unsupported):
             diagnostics.append({
                 "code": "control_flow_not_analyzed",
                 "scope": scope,
                 "line": int(getattr(statement, "lineno", 1)),
                 "construct": type(statement).__name__,
-                "message": "Nested control flow is not flattened; paths through it remain unassessed.",
+                "message": "This control-flow construct is not modeled; bindings are invalidated rather than flattened.",
             })
-            # Any binding may be changed in the unsupported region. Clear
-            # state rather than carrying stale provenance across the join.
             environment.clear()
             parser_names.clear()
             continue
@@ -294,39 +370,14 @@ def _scope_candidates(
         else:
             targets = ()
 
-        # Evaluate using the pre-statement environment; then update bindings.
         for expression in expressions:
-            for call in _iter_calls(expression):
-                sink = _call_sink(call)
-                if sink is None:
-                    continue
-                sink_kind, sink_argument = sink
-                origins = _expression_origins(
-                    sink_argument, environment, source, parser_names
-                )
-                for origin in origins:
-                    via = origin.via_names
-                    candidate_id = (
-                        f"ap{start_index + len(candidates):06d}"
-                    )
-                    candidates.append(AttackPathCandidate(
-                        candidate_id=candidate_id,
-                        source=origin.evidence,
-                        sink_kind=sink_kind,
-                        sink_line=int(getattr(call, "lineno", 1)),
-                        sink_column=int(getattr(call, "col_offset", 0)),
-                        sink_expression=ast.get_source_segment(source, call) or ast.unparse(call),
-                        scope=scope,
-                        via_names=via,
-                    ))
+            collect_expression(expression)
 
         if isinstance(statement, ast.AnnAssign) and statement.value is None:
             continue
 
         if targets:
             assigned_value = expressions[0] if expressions else None
-            # Track only explicit RequestParser instances. Rebinding a name
-            # to another value removes its parser identity.
             for name in targets:
                 if _is_request_parser_constructor(assigned_value):
                     parser_names.add(name)
@@ -349,8 +400,9 @@ def _scope_candidates(
                 else:
                     environment.pop(name, None)
 
+    if return_state:
+        return candidates, environment, parser_names
     return candidates
-
 
 def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> AttackPathResult:
     """Find narrow same-scope Python source-to-sink candidates without execution."""
