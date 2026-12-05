@@ -93,10 +93,32 @@ def _source_evidence(node: ast.AST, family: str, source: str) -> SourceEvidence:
     )
 
 
-def _source_family(node: ast.AST) -> str | None:
+def _is_request_parser_constructor(node: ast.AST) -> bool:
+    """Recognize the explicit Flask-RESTful RequestParser constructor only."""
+    if not isinstance(node, ast.Call):
+        return False
+    target = ast.unparse(node.func)
+    return target in {
+        "reqparse.RequestParser",
+        "flask_restful.reqparse.RequestParser",
+    }
+
+
+def _is_request_parser_result(node: ast.AST, parser_names: set[str]) -> bool:
+    """Recognize parse_args() only when called on a known RequestParser alias."""
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "parse_args"
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in parser_names
+    )
+
+
+def _source_family(node: ast.AST, parser_names: set[str]) -> str | None:
     if is_input_source(node):
         return "input"
-    if is_request_source(node):
+    if is_request_source(node) or _is_request_parser_result(node, parser_names):
         return "request"
     return None
 
@@ -105,20 +127,21 @@ def _expression_origins(
     node: ast.AST | None,
     environment: dict[str, tuple[_Origin, ...]],
     source: str,
+    parser_names: set[str],
 ) -> tuple[_Origin, ...]:
     if node is None or isinstance(node, (
         ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
         ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
     )):
         return ()
-    family = _source_family(node)
+    family = _source_family(node, parser_names)
     if family is not None:
         return (_Origin(_source_evidence(node, family, source)),)
     if isinstance(node, ast.Name):
         return environment.get(node.id, ())
     found: list[_Origin] = []
     for child in ast.iter_child_nodes(node):
-        found.extend(_expression_origins(child, environment, source))
+        found.extend(_expression_origins(child, environment, source, parser_names))
     # Preserve first-seen order while removing duplicate provenance records.
     unique: dict[tuple, _Origin] = {}
     for item in found:
@@ -208,6 +231,7 @@ def _scope_candidates(
     diagnostics: list[dict],
 ) -> list[AttackPathCandidate]:
     environment: dict[str, tuple[_Origin, ...]] = {}
+    parser_names: set[str] = set()
     candidates: list[AttackPathCandidate] = []
     unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
                    ast.AsyncWith, ast.Match)
@@ -274,7 +298,9 @@ def _scope_candidates(
                 if sink is None:
                     continue
                 sink_kind, sink_argument = sink
-                origins = _expression_origins(sink_argument, environment, source)
+                origins = _expression_origins(
+                    sink_argument, environment, source, parser_names
+                )
                 for origin in origins:
                     via = origin.via_names
                     candidate_id = (
@@ -295,11 +321,21 @@ def _scope_candidates(
             continue
 
         if targets:
+            assigned_value = expressions[0] if expressions else None
+            # Track only explicit RequestParser instances. Rebinding a name
+            # to another value removes its parser identity.
+            for name in targets:
+                if _is_request_parser_constructor(assigned_value):
+                    parser_names.add(name)
+                else:
+                    parser_names.discard(name)
             origins = _expression_origins(
-                expressions[0] if expressions else None, environment, source
+                assigned_value, environment, source, parser_names
             )
             if isinstance(statement, ast.AugAssign):
-                prior = _expression_origins(statement.target, environment, source)
+                prior = _expression_origins(
+                    statement.target, environment, source, parser_names
+                )
                 origins = tuple(dict.fromkeys(prior + origins))
             for name in targets:
                 if origins:
