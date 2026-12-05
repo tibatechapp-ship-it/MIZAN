@@ -168,19 +168,24 @@ def _assigned_names(target: ast.AST) -> tuple[str, ...]:
 def _scope_bound_names(
     body: list[ast.stmt],
     parameters: tuple[str, ...] = (),
+    *,
+    nested_definitions_are_bindings: bool = False,
 ) -> set[str]:
     """Return names locally bound in this scope, excluding nested scopes."""
     names = set(parameters)
 
     class BoundNameCollector(ast.NodeVisitor):
-        def visit_FunctionDef(self, _node):
-            return
+        def visit_FunctionDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
 
-        def visit_AsyncFunctionDef(self, _node):
-            return
+        def visit_AsyncFunctionDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
 
-        def visit_ClassDef(self, _node):
-            return
+        def visit_ClassDef(self, node):
+            if nested_definitions_are_bindings:
+                names.add(node.name)
 
         def visit_Name(self, node):
             if isinstance(node.ctx, (ast.Store, ast.Del)):
@@ -438,6 +443,12 @@ def _scope_candidates(
                     initial_environment=environment,
                     initial_parser_names=parser_names,
                     return_state=True,
+                    functions_by_name=functions_by_name,
+                    ambiguous_function_names=ambiguous_function_names,
+                    call_contexts=call_contexts,
+                    call_stack=call_stack,
+                    call_depth=call_depth,
+                    bound_names=bound_names,
                 )
                 candidates.extend(else_candidates)
             else:
@@ -654,7 +665,9 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             ambiguous_function_names=ambiguous_function_names,
             call_contexts=call_contexts,
             call_stack=(id(function),),
-            bound_names=_scope_bound_names(function.body, parameter_names),
+            bound_names=_scope_bound_names(
+                function.body, parameter_names, nested_definitions_are_bindings=True
+            ),
         ))
 
     context_index = 0
@@ -685,7 +698,9 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             call_contexts=call_contexts,
             call_stack=context["call_stack"],
             call_depth=context["call_depth"],
-            bound_names=_scope_bound_names(target.body, parameter_names),
+            bound_names=_scope_bound_names(
+                target.body, parameter_names, nested_definitions_are_bindings=True
+            ),
         ))
 
     return AttackPathResult(
