@@ -164,6 +164,42 @@ def _assigned_names(target: ast.AST) -> tuple[str, ...]:
     return ()
 
 
+def _scope_bound_names(
+    body: list[ast.stmt],
+    parameters: tuple[str, ...] = (),
+) -> set[str]:
+    """Return names locally bound in this scope, excluding nested scopes."""
+    names = set(parameters)
+
+    class BoundNameCollector(ast.NodeVisitor):
+        def visit_FunctionDef(self, _node):
+            return
+
+        def visit_AsyncFunctionDef(self, _node):
+            return
+
+        def visit_ClassDef(self, _node):
+            return
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                names.add(node.id)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+
+    collector = BoundNameCollector()
+    for statement in body:
+        collector.visit(statement)
+    return names
+
+
 def _call_sink(call: ast.Call) -> tuple[str, ast.AST] | None:
     func = call.func
     if isinstance(func, ast.Attribute):
@@ -232,16 +268,117 @@ def _scope_candidates(
     initial_environment: dict[str, tuple[_Origin, ...]] | None = None,
     initial_parser_names: set[str] | None = None,
     return_state: bool = False,
+    functions_by_name: dict[str, ast.FunctionDef | ast.AsyncFunctionDef] | None = None,
+    ambiguous_function_names: set[str] | None = None,
+    call_contexts: list[dict] | None = None,
+    call_stack: tuple[int, ...] = (),
+    call_depth: int = 0,
+    bound_names: set[str] | None = None,
 ):
     environment = dict(initial_environment or {})
     parser_names = set(initial_parser_names or ())
     candidates: list[AttackPathCandidate] = []
     unsupported = (ast.For, ast.AsyncFor, ast.While, ast.Try, ast.With,
                    ast.AsyncWith, ast.Match)
+    functions_by_name = functions_by_name or {}
+    ambiguous_function_names = ambiguous_function_names or set()
+    call_contexts = call_contexts if call_contexts is not None else []
+    bound_names = bound_names if bound_names is not None else _scope_bound_names(body)
     reachable = True
 
     def collect_expression(expression: ast.AST) -> None:
         for call in _iter_calls(expression):
+            if isinstance(call.func, ast.Name):
+                target_name = call.func.id
+                target = functions_by_name.get(target_name)
+                if target is not None and target_name not in bound_names:
+                    target_id = id(target)
+                    if target_id in call_stack:
+                        diagnostics.append({
+                            "code": "recursive_call_not_analyzed",
+                            "scope": scope,
+                            "line": int(getattr(call, "lineno", 1)),
+                            "target": target_name,
+                            "message": "Recursive call edges are not expanded; analysis stops at the recursion boundary.",
+                        })
+                    elif call_depth >= 3:
+                        diagnostics.append({
+                            "code": "interprocedural_depth_limit",
+                            "scope": scope,
+                            "line": int(getattr(call, "lineno", 1)),
+                            "target": target_name,
+                            "message": "Direct-call propagation is bounded to three call edges.",
+                        })
+                    else:
+                        positional = list(target.args.posonlyargs) + list(target.args.args)
+                        parameters = {item.arg: item for item in positional}
+                        parameters.update({item.arg: item for item in target.args.kwonlyargs})
+                        mapping: dict[str, tuple[_Origin, ...]] = {}
+                        unsupported_binding = bool(call.keywords and any(item.arg is None for item in call.keywords))
+                        if len(call.args) > len(positional):
+                            unsupported_binding = True
+                        for index, argument in enumerate(call.args[:len(positional)]):
+                            parameter = positional[index]
+                            nested_resolved_call = any(
+                                isinstance(inner.func, ast.Name)
+                                and inner.func.id in functions_by_name
+                                for inner in _iter_calls(argument)
+                            )
+                            if nested_resolved_call:
+                                diagnostics.append({
+                                    "code": "nested_call_argument_not_analyzed",
+                                    "scope": scope,
+                                    "line": int(getattr(call, "lineno", 1)),
+                                    "target": target_name,
+                                    "message": "A direct-call result used as an argument is not summarized in this phase.",
+                                })
+                                continue
+                            origins = _expression_origins(argument, environment, source, parser_names)
+                            if origins:
+                                mapping[parameter.arg] = tuple(
+                                    _Origin(item.evidence, item.via_names + (parameter.arg,))
+                                    for item in origins
+                                )
+                        for keyword in call.keywords:
+                            if keyword.arg is None:
+                                continue
+                            parameter = parameters.get(keyword.arg)
+                            if parameter is None:
+                                unsupported_binding = True
+                                continue
+                            origins = _expression_origins(keyword.value, environment, source, parser_names)
+                            if origins:
+                                mapping[parameter.arg] = tuple(
+                                    _Origin(item.evidence, item.via_names + (parameter.arg,))
+                                    for item in origins
+                                )
+                        if unsupported_binding and mapping:
+                            diagnostics.append({
+                                "code": "dynamic_call_binding_not_analyzed",
+                                "scope": scope,
+                                "line": int(getattr(call, "lineno", 1)),
+                                "target": target_name,
+                                "message": "Star arguments, excess positional arguments, or unresolved keywords prevent safe parameter binding.",
+                            })
+                        elif mapping:
+                            call_contexts.append({
+                                "target": target,
+                                "environment": mapping,
+                                "caller_scope": scope,
+                                "call_line": int(getattr(call, "lineno", 1)),
+                                "call_column": int(getattr(call, "col_offset", 0)),
+                                "call_stack": call_stack + (target_id,),
+                                "call_depth": call_depth + 1,
+                            })
+                elif target_name in ambiguous_function_names and target_name not in bound_names:
+                    diagnostics.append({
+                        "code": "ambiguous_call_target_not_analyzed",
+                        "scope": scope,
+                        "line": int(getattr(call, "lineno", 1)),
+                        "target": target_name,
+                        "message": "Multiple same-file functions share this name; the call target is not resolved.",
+                    })
+
             sink = _call_sink(call)
             if sink is None:
                 continue
@@ -281,6 +418,12 @@ def _scope_candidates(
                 initial_environment=environment,
                 initial_parser_names=parser_names,
                 return_state=True,
+                functions_by_name=functions_by_name,
+                ambiguous_function_names=ambiguous_function_names,
+                call_contexts=call_contexts,
+                call_stack=call_stack,
+                call_depth=call_depth,
+                bound_names=bound_names,
             )
             candidates.extend(branch_candidates)
 
