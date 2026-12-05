@@ -103,6 +103,17 @@ class PythonModuleIndex:
 
         if parts[0] in bound_names:
             return ()
+        if len(parts) == 1:
+            local_symbol = (
+                current.functions.get(parts[0])
+                or current.classes.get(parts[0])
+            )
+            if local_symbol is not None:
+                return (local_symbol,)
+        if len(parts) == 2 and parts[0] in current.classes:
+            local_method = current.methods.get(parts[0], {}).get(parts[1])
+            if local_method is not None:
+                return (local_method,)
         binding = current.imports.get(parts[0])
         if binding is None:
             return ()
