@@ -50,54 +50,80 @@ class PythonModuleIndex:
         call: ast.Call,
         *,
         bound_names: set[str],
-        receiver_types: dict[str, ModuleSymbol] | None = None,
+        receiver_types: dict[str, ModuleSymbol | tuple[ModuleSymbol, ...]] | None = None,
     ) -> ModuleSymbol | None:
-        """Resolve an imported call only when the caller supplies lexical bindings."""
+        """Resolve only when exactly one explicit call target is supported."""
+        targets = self.resolve_call_targets(
+            module_path, call, bound_names=bound_names,
+            receiver_types=receiver_types,
+        )
+        return targets[0] if len(targets) == 1 else None
 
+    def resolve_call_targets(
+        self,
+        module_path: str,
+        call: ast.Call,
+        *,
+        bound_names: set[str],
+        receiver_types: dict[str, ModuleSymbol | tuple[ModuleSymbol, ...]] | None = None,
+    ) -> tuple[ModuleSymbol, ...]:
+        """Resolve a direct import or a bounded union of explicit receiver methods."""
         module_name = self.path_to_module.get(_normalise_path(module_path))
         if module_name is None:
-            return None
+            return ()
         current = self.modules.get(module_name)
         if current is None:
-            return None
+            return ()
 
         parts = _attribute_parts(call.func)
         if not parts:
-            return None
+            return ()
+
         receiver_name = ".".join(parts[:-1]) if len(parts) > 1 else ""
-        receiver_symbol = (receiver_types or {}).get(receiver_name)
-        if (
-            receiver_symbol is not None
-            and receiver_symbol.kind == "class"
-            and len(parts) > 1
-        ):
-            receiver_module = self.modules.get(receiver_symbol.module)
-            if receiver_module is not None:
+        receiver_value = (receiver_types or {}).get(receiver_name)
+        if receiver_value is not None and len(parts) > 1:
+            receiver_symbols = (
+                receiver_value
+                if isinstance(receiver_value, tuple)
+                else (receiver_value,)
+            )
+            targets: dict[tuple[str, str, str], ModuleSymbol] = {}
+            for receiver_symbol in receiver_symbols:
+                if receiver_symbol.kind != "class":
+                    continue
+                receiver_module = self.modules.get(receiver_symbol.module)
+                if receiver_module is None:
+                    continue
                 method = receiver_module.methods.get(
                     receiver_symbol.name, {}
                 ).get(parts[-1])
                 if method is not None:
-                    return method
+                    targets[(method.module, method.owner or "", method.name)] = method
+            return tuple(targets.values())
 
         if parts[0] in bound_names:
-            return None
+            return ()
         binding = current.imports.get(parts[0])
         if binding is None:
-            return None
+            return ()
 
         if binding.symbol_name is not None:
             target_module = self.modules.get(binding.module_name)
             if target_module is None:
-                return None
+                return ()
             if len(parts) == 1:
-                return (
+                symbol = (
                     target_module.functions.get(binding.symbol_name)
                     or target_module.classes.get(binding.symbol_name)
                 )
+                return (symbol,) if symbol is not None else ()
             class_symbol = target_module.classes.get(binding.symbol_name)
             if class_symbol is not None and len(parts) == 2:
-                return target_module.methods.get(binding.symbol_name, {}).get(parts[1])
-            return None
+                method = target_module.methods.get(
+                    binding.symbol_name, {}
+                ).get(parts[1])
+                return (method,) if method is not None else ()
+            return ()
 
         target_module_name = binding.module_name
         if len(parts) > 1:
@@ -106,14 +132,15 @@ class PythonModuleIndex:
                 target_module_name += "." + ".".join(intermediate)
             target_name = parts[-1]
         else:
-            return None
+            return ()
         target_module = self.modules.get(target_module_name)
         if target_module is None:
-            return None
-        return (
+            return ()
+        symbol = (
             target_module.functions.get(target_name)
             or target_module.classes.get(target_name)
         )
+        return (symbol,) if symbol is not None else ()
 
 
 def _normalise_path(path: str) -> str:
@@ -172,6 +199,113 @@ def _assignment_target_names(target: ast.AST) -> tuple[str, ...]:
             for name in _assignment_target_names(item)
         )
     return ()
+
+
+def infer_factory_return_types(
+    module_path: str,
+    source: str,
+    function_name: str,
+    index: PythonModuleIndex,
+) -> tuple[ModuleSymbol, ...]:
+    """Infer the complete class set returned by a simple factory function.
+
+    Supported forms are direct imported-class construction and construction
+    from a module-scope dictionary whose values are all explicit imported
+    class symbols. A dynamic dictionary key yields the complete value union.
+    Any unresolved mapping value makes the factory result unresolved.
+    """
+    path = _normalise_path(module_path)
+    try:
+        tree = ast.parse(source, filename=path, type_comments=True)
+    except SyntaxError:
+        return ()
+
+    class_maps: dict[str, dict[object, ModuleSymbol]] = {}
+    for statement in tree.body:
+        if not isinstance(statement, ast.Assign) or not isinstance(statement.value, ast.Dict):
+            continue
+        targets = [
+            target.id for target in statement.targets
+            if isinstance(target, ast.Name)
+        ]
+        if not targets:
+            continue
+        mapping: dict[object, ModuleSymbol] = {}
+        complete = True
+        for key_node, value_node in zip(statement.value.keys, statement.value.values):
+            if key_node is None:
+                complete = False
+                break
+            symbol = None
+            if isinstance(value_node, (ast.Name, ast.Attribute)):
+                constructor = ast.Call(func=value_node, args=[], keywords=[])
+                symbol = index.resolve_call(path, constructor, bound_names=set())
+            if symbol is None or symbol.kind != "class":
+                complete = False
+                break
+            key = key_node.value if isinstance(key_node, ast.Constant) else None
+            if key in mapping:
+                complete = False
+                break
+            mapping[key] = symbol
+        if complete and mapping:
+            for target_name in targets:
+                class_maps[target_name] = mapping
+
+    functions = [
+        node for node in tree.body
+        if isinstance(node, ast.FunctionDef) and node.name == function_name
+    ]
+    if len(functions) != 1 or functions[0].decorator_list:
+        return ()
+    function = functions[0]
+
+    return_nodes: list[ast.Return] = []
+
+    class ReturnCollector(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            if node is function:
+                for statement in node.body:
+                    self.visit(statement)
+
+        def visit_AsyncFunctionDef(self, _node):
+            return
+
+        def visit_ClassDef(self, _node):
+            return
+
+        def visit_Return(self, node):
+            return_nodes.append(node)
+
+    ReturnCollector().visit(function)
+    if not return_nodes:
+        return ()
+
+    found: dict[tuple[str, str], ModuleSymbol] = {}
+    for return_node in return_nodes:
+        value = return_node.value
+        if not isinstance(value, ast.Call):
+            return ()
+        if isinstance(value.func, ast.Subscript) and isinstance(value.func.value, ast.Name):
+            mapping = class_maps.get(value.func.value.id)
+            if not mapping:
+                return ()
+            key_node = value.func.slice
+            if isinstance(key_node, ast.Constant):
+                symbol = mapping.get(key_node.value)
+                if symbol is None:
+                    return ()
+                found[(symbol.module, symbol.name)] = symbol
+            else:
+                for symbol in mapping.values():
+                    found[(symbol.module, symbol.name)] = symbol
+            continue
+        symbol = index.resolve_call(path, value, bound_names=set())
+        if symbol is None or symbol.kind != "class":
+            return ()
+        found[(symbol.module, symbol.name)] = symbol
+
+    return tuple(found[key] for key in sorted(found))
 
 
 def infer_explicit_instance_types(
