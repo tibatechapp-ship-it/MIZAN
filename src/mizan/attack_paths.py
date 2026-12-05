@@ -1,7 +1,7 @@
 """Evidence-first, single-file Python attack-path candidates.
 
-This first slice deliberately models only straight-line statements within one
-lexical scope. It does not infer function calls, cross-file flow, runtime
+This slice models straight-line statements and bounded if/else branches within
+one lexical scope. It does not infer function calls, cross-file flow, runtime
 reachability, sanitization, or exploitability. Unsupported control-flow blocks
 are reported as diagnostics instead of being flattened into a fictitious path.
 """
@@ -68,7 +68,7 @@ class AttackPathResult:
                 "python_ast_only",
                 "single_file_only",
                 "single_lexical_scope_only",
-                "straight_line_statements_only",
+                "bounded_if_else_control_flow_only",
                 "no_interprocedural_flow",
                 "no_cross_module_flow",
                 "no_runtime_validation",
