@@ -288,6 +288,25 @@ class PythonModuleIndexTests(unittest.TestCase):
         )
         self.assertEqual([item.name for item in factory_types], ["PGClusterBackend"])
 
+    def test_factory_mapping_mutation_invalidates_return_union(self):
+        sources = {
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class DockerBackend:\n"
+                "    pass\n"
+                "BACKENDS = {'docker': DockerBackend}\n"
+                "BACKENDS['dynamic'] = load_backend()\n"
+                "def get_backend(config):\n"
+                "    return BACKENDS[config['type']](config)\n"
+            ),
+            "app.py": "",
+        }
+        index = build_python_module_index(sources)
+        factory_types = infer_factory_return_types(
+            "pkg/backend.py", sources["pkg/backend.py"], "get_backend", index
+        )
+        self.assertEqual(factory_types, ())
+
     def test_factory_with_unresolved_mapping_value_is_not_partially_inferred(self):
         sources = {
             "pkg/__init__.py": "",
