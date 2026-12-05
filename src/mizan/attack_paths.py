@@ -214,6 +214,18 @@ def _scope_candidates(
     for statement in body:
         if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
+        if isinstance(statement, ast.Assign) and any(
+            isinstance(target, (ast.Tuple, ast.List))
+            for target in statement.targets
+        ):
+            diagnostics.append({
+                "code": "destructuring_assignment_not_analyzed",
+                "scope": scope,
+                "line": int(getattr(statement, "lineno", 1)),
+                "message": "Destructuring assignment is skipped to avoid assigning one source to unrelated values.",
+            })
+            environment.clear()
+            continue
         if isinstance(statement, unsupported):
             diagnostics.append({
                 "code": "control_flow_not_analyzed",
@@ -278,6 +290,9 @@ def _scope_candidates(
                         scope=scope,
                         via_names=via,
                     ))
+
+        if isinstance(statement, ast.AnnAssign) and statement.value is None:
+            continue
 
         if targets:
             origins = _expression_origins(
