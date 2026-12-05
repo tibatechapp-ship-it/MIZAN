@@ -6,6 +6,7 @@ from pathlib import Path
 from ._version import __version__
 from .analyzer import analyze_repository
 from .plugins import PLUGINS
+from .threat_model_context import build_threat_model_context
 
 
 def scan_repository(directory=".", category="all"):
@@ -13,6 +14,7 @@ def scan_repository(directory=".", category="all"):
     if category not in {"all", "security", "quality"}:
         raise ValueError(f"Unsupported scan category: {category}")
 
+    root = Path(directory).expanduser().resolve()
     analysis = analyze_repository(directory)
     all_findings = analysis["findings"]
 
@@ -50,6 +52,8 @@ def scan_repository(directory=".", category="all"):
             "findings": findings,
         })
 
+    findings = combined + custom_findings
+    threat_context = build_threat_model_context(root, findings)
     return {
         "engine": "MIZAN Security Scanner",
         "version": __version__,
@@ -61,8 +65,13 @@ def scan_repository(directory=".", category="all"):
         "custom_rules_loaded": analysis.get("custom_rules_loaded", 0),
         "custom_rules_errors": analysis.get("custom_rules_errors", []),
         "custom_findings_count": len(custom_findings),
-        "findings_count": len(combined) + len(custom_findings),
-        "findings": combined + custom_findings,
+        "findings_count": len(findings),
+        "findings": findings,
+        "threat_model_context": threat_context,
+        "threat_model_errors": (
+            threat_context.get("errors", [])
+            if threat_context.get("status") == "invalid" else []
+        ),
     }
 
 
