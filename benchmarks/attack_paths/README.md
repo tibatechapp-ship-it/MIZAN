@@ -8,9 +8,9 @@ SHA-256 values and the engine Git revision.
 
 - `synthetic_boundary_v2`: authored boundary fixtures; engineering tests, not
   independent real-world evidence.
-- `real_world`: reserved for pinned, licensed upstream samples with complete
-  provenance and independently reviewed expected labels. No real-world sample
-  is admitted until its provenance record is complete.
+- `real_world`: pinned, licensed upstream excerpts with recorded provenance.
+  Their labels remain provisional until independent human review; they are
+  reported separately and never contribute to synthetic precision/recall.
 
 ## Run
 
@@ -26,11 +26,11 @@ single-file.
 
 ## Synthetic boundary coverage
 
-v3 covers alias propagation, request-to-SQL, dynamic evaluation, constant
-sinks, source-without-sink, reassignment, nested-function-local flow,
-unmodelled wrappers/sanitizer boundaries, positive if-branch flow with
-conservative joins, unsupported exception-flow diagnostics, closure capture,
-and cross-module limits.
+The current v2 suite covers alias propagation, request-to-SQL, dynamic
+evaluation, constant sinks, source-without-sink, reassignment,
+nested-function-local flow, unmodelled wrappers/sanitizer boundaries,
+positive if-branch flow with conservative joins, unsupported exception-flow
+diagnostics, closure capture, and cross-module limits.
 
 A value passed through `shlex.quote` remains a candidate because sanitizer
 semantics are not modelled. This tests conservative behavior; it does not
