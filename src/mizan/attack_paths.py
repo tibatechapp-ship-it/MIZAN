@@ -757,6 +757,61 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         name for name, count in function_counts.items() if count > 1
     }
 
+    # Build bounded symbolic return summaries. A summary records only
+    # parameter provenance and direct request/input sources returned by a
+    # function's modeled statements; unknown direct-call results stay opaque.
+    return_summaries: dict[str, tuple[_Origin, ...]] = {}
+    for function_name, function in functions_by_name.items():
+        parameter_nodes = (
+            list(function.args.posonlyargs)
+            + list(function.args.args)
+            + list(function.args.kwonlyargs)
+        )
+        symbolic_environment = {
+            parameter.arg: (
+                _Origin(
+                    SourceEvidence(
+                        family="parameter",
+                        line=int(getattr(parameter, "lineno", function.lineno)),
+                        column=int(getattr(parameter, "col_offset", 0)),
+                        expression=parameter.arg,
+                    ),
+                    via_names=(parameter.arg,),
+                ),
+            )
+            for parameter in parameter_nodes
+        }
+        summary_origins: list[_Origin] = []
+        _scope_candidates(
+            function.body,
+            scope=f"{function.name}@{function.lineno}#return-summary",
+            source=source,
+            start_index=0,
+            diagnostics=[],
+            initial_environment=symbolic_environment,
+            return_state=True,
+            functions_by_name={},
+            ambiguous_function_names=ambiguous_function_names,
+            known_function_names=known_function_names,
+            call_contexts=[],
+            call_stack=(id(function),),
+            bound_names=_scope_bound_names(
+                function.body,
+                tuple(item.arg for item in parameter_nodes),
+                nested_definitions_are_bindings=True,
+            ),
+            return_origins=summary_origins,
+        )
+        unique_summaries: dict[tuple, _Origin] = {}
+        for item in summary_origins:
+            key = (
+                item.evidence.family, item.evidence.line,
+                item.evidence.column, item.evidence.expression,
+                item.via_names,
+            )
+            unique_summaries.setdefault(key, item)
+        return_summaries[function_name] = tuple(unique_summaries.values())
+
     candidates.extend(_scope_candidates(
         tree.body, scope="module", source=source, start_index=0,
         diagnostics=diagnostics,
@@ -765,6 +820,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
         known_function_names=known_function_names,
         call_contexts=call_contexts,
         bound_names=_scope_bound_names(tree.body),
+        return_summaries=return_summaries,
     ))
 
     # Analyze each lexical function independently, then analyze bounded
@@ -798,6 +854,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=(id(function),),
+            return_summaries=return_summaries,
             bound_names=_scope_bound_names(
                 function.body, parameter_names, nested_definitions_are_bindings=True
             ),
@@ -831,6 +888,7 @@ def analyze_python_attack_paths(source: str, *, path: str = "<memory>") -> Attac
             known_function_names=known_function_names,
             call_contexts=call_contexts,
             call_stack=context["call_stack"],
+            return_summaries=return_summaries,
             call_depth=context["call_depth"],
             bound_names=_scope_bound_names(
                 target.body, parameter_names, nested_definitions_are_bindings=True
