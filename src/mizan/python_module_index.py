@@ -232,6 +232,48 @@ def _assignment_target_names_for_factory(
     return tuple(names)
 
 
+def _factory_function_bound_names(
+    function: ast.FunctionDef,
+) -> set[str]:
+    names = {
+        item.arg for item in (
+            list(function.args.posonlyargs)
+            + list(function.args.args)
+            + list(function.args.kwonlyargs)
+        )
+    }
+
+    class BoundNameCollector(ast.NodeVisitor):
+        def visit_FunctionDef(self, node):
+            if node is not function:
+                names.add(node.name)
+                return
+            for statement in node.body:
+                self.visit(statement)
+
+        def visit_AsyncFunctionDef(self, node):
+            names.add(node.name)
+
+        def visit_ClassDef(self, node):
+            names.add(node.name)
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                names.add(node.id)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    names.add(alias.asname or alias.name)
+
+    BoundNameCollector().visit(function)
+    return names
+
+
 def infer_factory_return_types(
     module_path: str,
     source: str,
@@ -317,6 +359,7 @@ def infer_factory_return_types(
     if len(functions) != 1 or functions[0].decorator_list:
         return ()
     function = functions[0]
+    function_bound_names = _factory_function_bound_names(function)
 
     return_nodes: list[ast.Return] = []
 
@@ -348,6 +391,8 @@ def infer_factory_return_types(
             isinstance(value.func, ast.Subscript)
             and isinstance(value.func.value, ast.Name)
         ):
+            if value.func.value.id in function_bound_names:
+                return ()
             mapping = class_maps.get(value.func.value.id)
             if not mapping:
                 return ()
@@ -361,7 +406,9 @@ def infer_factory_return_types(
                 for symbol in mapping.values():
                     found[(symbol.module, symbol.name)] = symbol
             continue
-        symbol = index.resolve_call(path, value, bound_names=set())
+        symbol = index.resolve_call(
+            path, value, bound_names=function_bound_names
+        )
         if symbol is None or symbol.kind != "class":
             return ()
         found[(symbol.module, symbol.name)] = symbol
