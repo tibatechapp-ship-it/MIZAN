@@ -328,6 +328,20 @@ class PythonAttackPathTests(unittest.TestCase):
         )
         self.assertEqual(result.candidates, ())
 
+    def test_positional_only_parameter_is_not_bound_by_keyword(self):
+        result = analyze_python_attack_paths(
+            "import os\n"
+            "def run(command, /):\n"
+            "    os.system(command)\n"
+            "run(command=input())\n"
+        )
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn(
+            "dynamic_call_binding_not_analyzed",
+            [item["code"] for item in result.diagnostics],
+        )
+
     def test_recursive_direct_call_is_reported_and_not_expanded(self):
         result = analyze_python_attack_paths(
             "def first(command):\n"
