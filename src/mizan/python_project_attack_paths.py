@@ -610,7 +610,7 @@ def analyze_python_project_attack_paths(
                 )
             return True
 
-        def process_statements(statements: list[ast.stmt]) -> None:
+        def process_statements(statements: list[ast.stmt]) -> bool:
             for statement in statements:
                 if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
@@ -619,7 +619,7 @@ def analyze_python_project_attack_paths(
                     before_environment = dict(environment)
                     before_parsers = set(parser_names)
 
-                    process_statements(statement.body)
+                    body_completes = process_statements(statement.body)
                     body_environment = dict(environment)
                     body_parsers = set(parser_names)
 
@@ -628,25 +628,38 @@ def analyze_python_project_attack_paths(
                     parser_names.clear()
                     parser_names.update(before_parsers)
                     if statement.orelse:
-                        process_statements(statement.orelse)
+                        else_completes = process_statements(statement.orelse)
                         else_environment = dict(environment)
                         else_parsers = set(parser_names)
                     else:
+                        else_completes = True
                         else_environment = dict(before_environment)
                         else_parsers = set(before_parsers)
 
+                    completing_environments = []
+                    completing_parsers = []
+                    if body_completes:
+                        completing_environments.append(body_environment)
+                        completing_parsers.append(body_parsers)
+                    if else_completes:
+                        completing_environments.append(else_environment)
+                        completing_parsers.append(else_parsers)
                     joined: dict[str, tuple[_Origin, ...]] = {}
-                    names = set(body_environment) | set(else_environment)
+                    names = set().union(*(set(item) for item in completing_environments)) if completing_environments else set()
                     for name in names:
                         origins = tuple(dict.fromkeys(
-                            body_environment.get(name, ()) + else_environment.get(name, ())
+                            origin
+                            for branch_environment in completing_environments
+                            for origin in branch_environment.get(name, ())
                         ))
                         if origins:
                             joined[name] = origins
                     environment.clear()
                     environment.update(joined)
                     parser_names.clear()
-                    parser_names.update(body_parsers & else_parsers)
+                    parser_names.update(set.intersection(*completing_parsers) if completing_parsers else set())
+                    if not completing_environments:
+                        return False
                     continue
                 if isinstance(statement, ast.Try):
                     before_environment = dict(environment)
@@ -947,6 +960,13 @@ def analyze_python_project_attack_paths(
                     process_expression(statement.test)
                     if statement.msg is not None:
                         process_expression(statement.msg)
+                elif isinstance(statement, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+                    if isinstance(statement, ast.Return) and statement.value is not None:
+                        process_expression(statement.value)
+                    elif isinstance(statement, ast.Raise) and statement.exc is not None:
+                        process_expression(statement.exc)
+                    return False
+            return True
 
         process_statements(function.body)
 
