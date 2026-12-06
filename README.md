@@ -224,7 +224,6 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/AI_COLLABORATION.md`](docs/AI_COLLABORATION.md) | how AI agents contribute to this repo |
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
-| [`docs/security/G1_RULE_CATALOG_AUDIT_2026-12-06.md`](docs/security/G1_RULE_CATALOG_AUDIT_2026-12-06.md) | live canonical rule catalog and unified scan routing audit |
 | [`SECURITY.md`](SECURITY.md) | disclosure policy |
 | [`CHANGELOG.md`](CHANGELOG.md) | every release, measured and documented |
 
