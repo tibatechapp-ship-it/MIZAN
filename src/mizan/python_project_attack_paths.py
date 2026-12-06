@@ -12,6 +12,7 @@ import hashlib
 from dataclasses import dataclass
 
 from .attack_paths import AttackPathCandidate, SourceEvidence, _Origin
+from .taint import is_input_source, is_request_source
 from .python_module_index import (
     ModuleSymbol,
     PythonModuleIndex,
@@ -189,6 +190,15 @@ def _expression_origins(
     direct = _request_source(node, parser_names, source)
     if direct is not None:
         return (direct,)
+    if is_input_source(node) or is_request_source(node):
+        family = "input" if is_input_source(node) else "request"
+        segment = ast.get_source_segment(source, node) or ast.unparse(node)
+        return (_Origin(SourceEvidence(
+            family=family,
+            line=int(getattr(node, "lineno", 1)),
+            column=int(getattr(node, "col_offset", 0)),
+            expression=segment,
+        )),)
     if isinstance(node, ast.Name):
         return environment.get(node.id, ())
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
