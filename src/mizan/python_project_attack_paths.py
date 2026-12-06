@@ -493,16 +493,16 @@ def analyze_python_project_attack_paths(
             elif isinstance(node, ast.AnnAssign) and _is_parser_constructor(node.value, aliases):
                 parser_names.update(_target_names(node.target))
         for node in ast.walk(function):
-            if isinstance(node, ast.Call):
-                if is_input_source(node) or is_request_source(node):
-                    return True
-                if (
-                    isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "parse_args"
-                    and isinstance(node.func.value, ast.Name)
-                    and node.func.value.id in parser_names
-                ):
-                    return True
+            if is_input_source(node) or is_request_source(node):
+                return True
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "parse_args"
+                and isinstance(node.func.value, ast.Name)
+                and node.func.value.id in parser_names
+            ):
+                return True
         return False
 
     def analyze_symbol(
