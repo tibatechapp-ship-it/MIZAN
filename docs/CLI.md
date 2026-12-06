@@ -1,6 +1,6 @@
 # CLI surface — measured, not claimed
 
-Snapshot of `mizan --help` at 0.17.0-dev (2026-12-05), 25 subcommands.
+Snapshot of `mizan --help` at 0.17.0-dev (2026-12-05), 26 subcommands.
 Purpose strings are verbatim from each command's own `--help` output (or from
 the README table where a command exposes no one-liner). The Network/Token
 columns come from an import audit of the implementing modules: `urllib`
@@ -29,6 +29,7 @@ contract; write-capable flows are explicit, user-driven commands.
 | `approve` | Report PR eligibility measured from a scan report — report-only: MIZAN never approves or merges PRs (F-01); findings are counted from a mandatory report file, never from a flag (F-02) | no (local git, read-only gh) | no | no |
 | `intel-verify` | Wave 7-C verify-before-everything gate: check quoted advisory ids (CVE/GHSA/PYSEC) live against OSV and the GitHub Advisory Database; verdicts `verified-present` / `coverage-gap` / `not-found-anywhere` / `unknown` — never guessed; extraction mode verifies every id found in a text/JSON/MD file (the corpus-intake gate) | yes — api.osv.dev + api.github.com (read-only GETs) | no | `.mizan/` cache dir (beside `osv-cache.json`) |
 | `sbom` | Wave 7-D: export a CycloneDX 1.5 SBOM from the same offline 7.1 dependency inventory the scanner reads — deterministic (byte-identical for an identical tree), read-only, version_source travels on every component; unresolved ranges are exported versionless and flagged, never guessed (schema: docs/schemas/mizan-sbom.v1.json) | no — inventory only, zero network | no | no (output file only if `--output`) |
+| `ai-assets` | Inventory local model-weight candidates without loading/deserializing; bounded SHA-256, partial-state reporting, optional CycloneDX 1.6 BOM with operator-supplied model manifest and optional offline Ed25519 verification | no — local only | no | explicit JSON/BOM output paths only |
 | `fix` | Apply safe dependency upgrades with test-based validation | no — runs your tests locally | no | yes (explicit) |
 | `baseline` | Save current findings as a gate baseline (delta scanning) | no | no | `.mizan/baseline.json` |
 | `import-sarif` | Import an external SARIF 2.1.0 report (Semgrep, Gitleaks, Trivy, Bandit, ...) into MIZAN's normalized finding schema — read-only, provenance preserved, failures are loud | no | no | no (output file only if `--output`) |
