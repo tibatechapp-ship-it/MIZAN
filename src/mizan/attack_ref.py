@@ -24,7 +24,7 @@ Doctrine encoded here (measured 2026-11-29, never guessed):
     plan's red lines.
 """
 
-from mizan.plugins import PLUGINS
+from mizan.rule_catalog import SECURITY_RULE_IDS
 
 SCHEMA = "mizan.attack-reference.v1"
 
@@ -245,17 +245,12 @@ _MAPPING_BY_RULE = {m["rule_id"]: m for m in ATTACK_MAPPING}
 
 
 def _security_rule_ids():
-    """Collect the registered security-plugin rule ids."""
-    ids = set()
-    for plugin in PLUGINS:
-        if plugin.category == "security":
-            ids.update(plugin.rules)
-    return ids
+    """Collect all canonical source-code security rule ids."""
+    return set(SECURITY_RULE_IDS)
 
 
-# The two analyzer-emitted rules of waves 7-G and 7.5 (measured
-# 2026-11-29: emitted by the analyzer, not yet in the plugin registry —
-# a pre-existing registry gap recorded in the measurement note).
+# The two dedicated analyzer-emitted rules outside the plugin tuple.
+# They are registered in the canonical rule catalog and mapped here.
 ANALYZER_EMITTED_EXTRA = ("ai-dangerous-deserialization",
                           "unauthorized-object-access-candidate")
 
@@ -342,7 +337,6 @@ def mapping_surface():
         "every_technique_resolves": all(
             m["technique_id"] in ATTACK_TECHNIQUES
             for m in ATTACK_MAPPING if m["technique_id"] is not None),
-        "mapped_rule_ids_covered": security.union(
-            ANALYZER_EMITTED_EXTRA) == set(_MAPPING_BY_RULE),
+        "mapped_rule_ids_covered": security == set(_MAPPING_BY_RULE),
     }
     return surface
