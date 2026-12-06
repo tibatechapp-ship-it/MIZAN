@@ -42,7 +42,7 @@ The module index is preparatory metadata. It does not itself propagate taint or 
 
 ## 3. Current exact-head benchmark artifact — exact limitations
 
-The current PR #86 pull-request CI uploaded artifact `python-attack-path-corpus-report` for engine revision `7dbd5f3275896b23ff001eca0535606221984a98`. The report's engine revision matches the exact PR head.
+The current PR #86 pull-request CI uploads `python-attack-path-corpus-report`. The acceptance check requires the artifact's `engine_revision` to equal the exact PR head; the result is not accepted when those revisions differ.
 
 Synthetic boundary corpus:
 - 10 supported cases: 7 TP, 3 TN, 0 FP, 0 FN (precision=1.0 and recall=1.0 on this synthetic subset only).
