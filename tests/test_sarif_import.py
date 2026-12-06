@@ -74,6 +74,7 @@ class SarifImportProvenanceTests(unittest.TestCase):
         self.assertEqual(
             finding["source"]["rule_id"], "python.lang.security"
         )
+        self.assertNotIn("version", finding["source"])
         self.assertEqual(finding["location"]["file"], "app.py")
         self.assertEqual(finding["location"]["line"], 12)
         self.assertEqual(finding["message"], "example finding")
