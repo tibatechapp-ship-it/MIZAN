@@ -93,6 +93,16 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                 f"SARIF run {index} is missing tool.driver.name: {path}"
             )
         tool_names.append(tool_name)
+        raw_tool_version = (
+            driver.get("semanticVersion") or driver.get("version")
+        )
+        tool_version = None
+        if (
+            isinstance(raw_tool_version, (str, int, float))
+            and not isinstance(raw_tool_version, bool)
+            and str(raw_tool_version).strip()
+        ):
+            tool_version = str(raw_tool_version).strip()
 
         results = run.get("results", [])
         if not isinstance(results, list):
@@ -184,6 +194,10 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     "source": {
                         "tool": tool_name,
                         "rule_id": rule_id,
+                        **(
+                            {"version": tool_version}
+                            if tool_version is not None else {}
+                        ),
                     },
                     "location": {"file": file_path, "line": line},
                     "message": message,
