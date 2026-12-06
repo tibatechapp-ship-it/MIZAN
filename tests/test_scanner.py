@@ -51,6 +51,57 @@ class ScannerTests(unittest.TestCase):
                 )
             )
 
+    def test_security_scan_preserves_catalogued_analyzer_findings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "app.py").write_text(
+                "from flask import Flask\\n"
+                "from models import Invoice\\n"
+                "from langchain_community.load import load\\n"
+                "app = Flask(__name__)\\n"
+                "@app.route('/invoices/<int:invoice_id>')\\n"
+                "def get_invoice(invoice_id):\\n"
+                "    invoice = Invoice.query.get(invoice_id)\\n"
+                "    chain = load('chain.pkl', "
+                "allow_dangerous_deserialization=True)\\n"
+                "    return {'invoice': invoice.number}\\n",
+                encoding="utf-8",
+            )
+            result = scan_repository(root, "security")
+            rules = {item["rule"] for item in result["findings"]}
+            self.assertIn("ai-dangerous-deserialization", rules)
+            self.assertIn("unauthorized-object-access-candidate", rules)
+            self.assertEqual(result["analyzer_findings_count"], 2)
+            self.assertEqual(
+                {item["rule"] for item in result["analyzer_findings"]},
+                {
+                    "ai-dangerous-deserialization",
+                    "unauthorized-object-access-candidate",
+                },
+            )
+
+    def test_quality_scan_excludes_non_plugin_security_analyzer_findings(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "app.py").write_text(
+                "from flask import Flask\\n"
+                "from models import Invoice\\n"
+                "from langchain_community.load import load\\n"
+                "app = Flask(__name__)\\n"
+                "@app.route('/invoices/<int:invoice_id>')\\n"
+                "def get_invoice(invoice_id):\\n"
+                "    invoice = Invoice.query.get(invoice_id)\\n"
+                "    chain = load('chain.pkl', "
+                "allow_dangerous_deserialization=True)\\n"
+                "    return {'invoice': invoice.number}\\n",
+                encoding="utf-8",
+            )
+            result = scan_repository(root, "quality")
+            rules = {item["rule"] for item in result["findings"]}
+            self.assertNotIn("ai-dangerous-deserialization", rules)
+            self.assertNotIn("unauthorized-object-access-candidate", rules)
+            self.assertEqual(result["analyzer_findings_count"], 0)
+
     def test_quality_scan(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
