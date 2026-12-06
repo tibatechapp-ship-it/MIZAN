@@ -73,6 +73,60 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
         self.assertEqual(result.candidates, ())
 
+    def test_annotated_request_parser_assignment_is_a_source(self):
+        sources = {
+            "app.py": (
+                "from flask_restful import reqparse\\n"
+                "def handler():\\n"
+                "    parser: reqparse.RequestParser = reqparse.RequestParser()\\n"
+                "    args = parser.parse_args()\\n"
+                "    cursor.execute(args['query'])\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "request")
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_parser_rebinding_in_unsupported_loop_invalidates_source(self):
+        sources = {
+            "app.py": (
+                "from flask_restful import reqparse\\n"
+                "def handler():\\n"
+                "    parser = reqparse.RequestParser()\\n"
+                "    for parser in parser_factory():\\n"
+                "        pass\\n"
+                "    args = parser.parse_args()\\n"
+                "    cursor.execute(args['query'])\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertIn(
+            "project_control_flow_not_analyzed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_parser_destructuring_rebinding_invalidates_source(self):
+        sources = {
+            "app.py": (
+                "from flask_restful import reqparse\\n"
+                "def handler():\\n"
+                "    parser = reqparse.RequestParser()\\n"
+                "    parser, other = make_pair()\\n"
+                "    args = parser.parse_args()\\n"
+                "    cursor.execute(args['query'])\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
     def test_shadowed_flask_restful_reqparse_alias_is_not_a_source(self):
         sources = {
             "app.py": (
