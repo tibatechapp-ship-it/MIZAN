@@ -56,6 +56,28 @@ class KnowledgeIngestionTests(unittest.TestCase):
             self.assertNotIn("do-not-copy", json.dumps(manifest))
             self.assertFalse(manifest["interpretation"]["raw_record_content_stored"])
 
+    def test_jsonl_rejects_oversized_line_before_decoding(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "records.jsonl"
+            path.write_bytes(b'{"value":"' + b"x" * 4096 + b'"}\\n')
+            with self.assertRaisesRegex(KnowledgeIngestionError, "max_record_bytes"):
+                ingest_file(path, "fixture-source", registry(), rights_approved=True,
+                            max_record_bytes=64)
+
+    def test_parquet_rejects_oversized_decoded_record(self):
+        try:
+            import pyarrow as pa
+            import pyarrow.parquet as parquet
+        except ImportError:
+            self.skipTest("pyarrow is optional")
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "records.parquet"
+            table = pa.table({"value": ["x" * 4096]})
+            parquet.write_table(table, path)
+            with self.assertRaisesRegex(KnowledgeIngestionError, "max_record_bytes"):
+                ingest_file(path, "fixture-source", registry(), rights_approved=True,
+                            max_record_bytes=64)
+
     def test_json_array_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "records.json"
