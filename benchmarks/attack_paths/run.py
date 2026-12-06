@@ -118,6 +118,21 @@ def main() -> int:
             "label": case["label"],
             "category": case["category"],
             "candidate_found": candidate_found,
+            "candidate_details": [
+                {
+                    "source_family": item.source.family,
+                    "source_line": item.source.line,
+                    "source_expression": item.source.expression,
+                    "sink_kind": item.sink_kind,
+                    "sink_line": item.sink_line,
+                    "sink_expression": item.sink_expression,
+                    "scope": item.scope,
+                    "via_names": list(item.via_names),
+                    "runtime_reachability": item.runtime_reachability,
+                    "exploitability": item.exploitability,
+                }
+                for item in result.candidates
+            ],
             "diagnostics": [item.get("code") for item in result.diagnostics],
             "analyzer_status": result.status,
             "assessment": case.get("assessment", "manual_review_required"),
