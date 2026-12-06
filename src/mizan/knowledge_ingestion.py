@@ -157,11 +157,16 @@ def ingest_file(
     duplicates = 0
     for index, record in _iter_json_records(path, max_record_bytes, max_records):
         try:
-            fingerprint = hashlib.sha256(_canonical_bytes(record)).hexdigest()
+            canonical = _canonical_bytes(record)
         except (TypeError, ValueError, RecursionError) as exc:
             raise KnowledgeIngestionError(
                 f"record {index} cannot be canonicalized"
             ) from exc
+        if len(canonical) > max_record_bytes:
+            raise KnowledgeIngestionError(
+                f"record {index} exceeds max_record_bytes after decoding"
+            )
+        fingerprint = hashlib.sha256(canonical).hexdigest()
         if fingerprint in records:
             duplicates += 1
             continue
