@@ -21,7 +21,7 @@ label is not proof that embedded third-party content is covered.
 The integrated CLI command is:
 
     mizan knowledge-ingest records.jsonl \\
-      --source-id forensic-toolkit \\
+      --source-id darkknight25-forensic-toolkit-dataset \\
       --registry data/security_knowledge_sources.json \\
       --rights-approved --output /tmp/mizan-knowledge-manifest.json
 
