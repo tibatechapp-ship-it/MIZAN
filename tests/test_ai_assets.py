@@ -116,7 +116,7 @@ class AiAssetInventoryTests(unittest.TestCase):
     def test_directory_walk_errors_make_inventory_partial(self):
         def failing_walk(root, *, followlinks=False, onerror=None):
             if onerror is not None:
-                onerror(PermissionError("permission denied", filename=str(self.root / "blocked")))
+                onerror(PermissionError(13, "permission denied", str(self.root / "blocked")))
             yield str(root), [], []
 
         with patch("mizan.ai_assets.os.walk", side_effect=failing_walk):
