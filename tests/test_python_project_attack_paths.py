@@ -525,5 +525,46 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
 
 
+    def test_sqlalchemy_execute_detects_dynamic_text_expression(self):
+        sources = {
+            "app.py": (
+                "from sqlalchemy import text\n"
+                "def handler(session):\n"
+                "    statement = text('SELECT * FROM users WHERE name = ' + input())\n"
+                "    session.execute(statement)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_django_structured_filter_is_not_a_raw_sql_sink(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    User.objects.filter(name=input())\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_sqlalchemy_structured_filter_by_is_not_a_raw_sql_sink(self):
+        sources = {
+            "app.py": (
+                "def handler(query):\n"
+                "    query.filter_by(name=input())\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
 if __name__ == "__main__":
     unittest.main()
