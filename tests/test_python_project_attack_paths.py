@@ -396,5 +396,62 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
 
 
+    def test_django_raw_detects_dynamic_sql_text(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    query = 'SELECT * FROM users WHERE name = ' + input()\n"
+                "    User.objects.raw(query, params=['fixed'])\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_django_raw_does_not_taint_sql_from_bound_params(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    query = 'SELECT * FROM users WHERE name = %s'\n"
+                "    User.objects.raw(query, params=[input()])\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_sqlalchemy_exec_driver_sql_detects_dynamic_sql_text(self):
+        sources = {
+            "app.py": (
+                "def handler(connection):\n"
+                "    query = 'SELECT * FROM users WHERE name = ' + input()\n"
+                "    connection.exec_driver_sql(query, {'name': 'fixed'})\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_sqlalchemy_execute_does_not_taint_static_text_from_bound_params(self):
+        sources = {
+            "app.py": (
+                "from sqlalchemy import text\n"
+                "def handler(session):\n"
+                "    statement = text('SELECT * FROM users WHERE name = :name')\n"
+                "    session.execute(statement, {'name': input()})\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
 if __name__ == "__main__":
     unittest.main()
