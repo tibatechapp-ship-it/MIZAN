@@ -473,6 +473,7 @@ def analyze_python_project_attack_paths(
                         origin.evidence.family, origin.evidence.line,
                         origin.evidence.column, symbol.path,
                         int(getattr(call, "lineno", 1)), sink_kind,
+                        origin.via_names,
                     )
                     if candidate_key in candidate_keys:
                         continue
