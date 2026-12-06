@@ -120,8 +120,8 @@ control-flow joins, or sanitizers.
 
 ### Exact-head project-flow validation
 
-Validated on PR #87 head
-`0cd59c0acd9a9aa0a00ef4ac683d52d9be303cfa`:
+Validated on the pre-fix PR #87 head
+`0f481bd1a4721e3cf8499ef0eb44f8ee3694edd7`:
 
 - The pinned Postgraas CVE-2018-25088 project observation emitted a static SQL source-to-sink candidate.
 - The evidence trace includes both

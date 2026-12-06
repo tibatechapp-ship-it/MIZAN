@@ -25,6 +25,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertTrue(result.candidates)
         self.assertTrue(all(item.sink_kind == "sql_execution" for item in result.candidates))
         self.assertTrue(all(item.source.family == "request" for item in result.candidates))
+        for candidate in result.candidates:
+            self.assertFalse(any(
+                left == right
+                for left, right in zip(candidate.via_names, candidate.via_names[1:])
+            ), candidate.via_names)
         self.assertTrue(any(
             item.sink_line in {22, 24}
             and "create_postgres_db" in item.via_names
@@ -587,6 +592,56 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.file_count, 0)
         self.assertTrue(any(
             item.get("code") == "project_source_byte_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_sha_uses_stable_nul_delimited_sorted_sources(self):
+        import hashlib
+
+        sources = {"z.py": "value = 2\n", "a.py": "value = 1\n"}
+        result = analyze_python_project_attack_paths(sources)
+        expected = hashlib.sha256()
+        for path, content in sorted(sources.items()):
+            expected.update(path.encode("utf-8"))
+            expected.update(b"\0")
+            expected.update(content.encode("utf-8"))
+            expected.update(b"\0")
+        self.assertEqual(result.source_sha256, expected.hexdigest())
+
+    def test_project_sha_only_covers_sources_accepted_by_limits(self):
+        import hashlib
+
+        sources = {
+            "a.py": "x=1\n",
+            "b.py": "this file is beyond the byte budget\n",
+        }
+        result = analyze_python_project_attack_paths(
+            sources, max_total_bytes=len(sources["a.py"].encode("utf-8"))
+        )
+        expected = hashlib.sha256()
+        expected.update(b"a.py")
+        expected.update(b"\0")
+        expected.update(sources["a.py"].encode("utf-8"))
+        expected.update(b"\0")
+        self.assertEqual(result.source_sha256, expected.hexdigest())
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_source_byte_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_file_limit_does_not_encode_unselected_sources(self):
+        class MustNotEncode(str):
+            def encode(self, *args, **kwargs):
+                raise AssertionError("source beyond max_files was encoded")
+
+        result = analyze_python_project_attack_paths(
+            {"a.py": "value = 1\n", "z.py": MustNotEncode("not selected")},
+            max_files=1,
+        )
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_file_count_limit"
             for item in result.diagnostics
         ))
 

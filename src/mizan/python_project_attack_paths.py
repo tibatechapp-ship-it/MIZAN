@@ -336,29 +336,33 @@ def analyze_python_project_attack_paths(
     if min(max_call_depth, max_files, max_total_bytes, max_candidates) < 1:
         raise ValueError("project-flow resource limits must all be positive")
 
-    digest = hashlib.sha256()
-    for path, content in sorted(sources.items()):
-        digest.update(path.encode("utf-8"))
-        digest.update(b"\\0")
-        digest.update(content.encode("utf-8"))
-        digest.update(b"\\0")
-    project_sha = digest.hexdigest()
-
     diagnostics: list[dict] = []
     sources_by_path: dict[str, str] = {}
     accepted_bytes = 0
-    for path, content in sorted(sources.items()):
+    for index, path in enumerate(sorted(sources)):
         normalized_path = str(path)
-        content_bytes = len(content.encode("utf-8"))
-        if len(sources_by_path) >= max_files:
+        if index >= max_files:
             diagnostics.append({
                 "code": "project_file_count_limit",
                 "path": normalized_path,
                 "limit": max_files,
-                "message": "Project file-count limit reached; this file was not analyzed.",
+                "message": "Project file-count limit reached; remaining files were not analyzed.",
+            })
+            break
+        content = sources[path]
+        remaining_bytes = max_total_bytes - accepted_bytes
+        # UTF-8 uses at least one byte per code point. Reject obviously oversized
+        # strings before allocating their encoded representation.
+        if len(content) > remaining_bytes:
+            diagnostics.append({
+                "code": "project_source_byte_limit",
+                "path": normalized_path,
+                "limit": max_total_bytes,
+                "message": "Project source-byte budget would be exceeded; this file was not analyzed.",
             })
             continue
-        if accepted_bytes + content_bytes > max_total_bytes:
+        encoded = content.encode("utf-8")
+        if len(encoded) > remaining_bytes:
             diagnostics.append({
                 "code": "project_source_byte_limit",
                 "path": normalized_path,
@@ -367,7 +371,17 @@ def analyze_python_project_attack_paths(
             })
             continue
         sources_by_path[normalized_path] = content
-        accepted_bytes += content_bytes
+        accepted_bytes += len(encoded)
+
+    # The digest identifies exactly the bounded source set that is analyzed.
+    # NUL separators retain the stable v1 path/content framing.
+    digest = hashlib.sha256()
+    for path, content in sorted(sources_by_path.items()):
+        digest.update(path.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update(content.encode("utf-8"))
+        digest.update(b"\0")
+    project_sha = digest.hexdigest()
 
     trees: dict[str, ast.Module] = {}
     for path, content in sources_by_path.items():
@@ -584,7 +598,11 @@ def analyze_python_project_attack_paths(
                             f"{symbol.module}.{symbol.owner + '.' if symbol.owner else ''}"
                             f"{symbol.name}@{symbol.line}"
                         ),
-                        via_names=origin.via_names + (symbol.name,),
+                        via_names=(
+                            origin.via_names
+                            if origin.via_names and origin.via_names[-1] == symbol.name
+                            else origin.via_names + (symbol.name,)
+                        ),
                     ))
                 return
 
