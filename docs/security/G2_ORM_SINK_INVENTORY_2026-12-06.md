@@ -69,7 +69,7 @@ The current PR #88 branch adds first-argument SQL-text recognition for:
 
 Four regression fixtures were added: dynamic SQL text through Django `raw`, tainted bound values with static Django SQL, dynamic SQL through `exec_driver_sql`, and static SQLAlchemy `text()` with separately bound values.
 
-**Limitations:** this is an experimental method-name heuristic, not verified framework identity or broad ORM support. It does not yet cover Django `RawSQL` / `extra()`, dynamic identifiers, SQLAlchemy textual composition through `bindparams()`, wrappers/aliases, or query-builder semantics. Exact-head MIZAN CI is pending for PR #88 head `3697192d43deae459d3b87ca66cfbb92f15173f2`; Security Scan passed. Do not treat the added fixtures as validated until CI completes.
+**Limitations:** this is an experimental method-name heuristic, not verified framework identity or broad ORM support. It does not yet cover Django `RawSQL` / `extra()`, dynamic identifiers, SQLAlchemy textual composition through `bindparams()`, wrappers/aliases, or query-builder semantics. Exact-head PR #88 head `3697192d43deae459d3b87ca66cfbb92f15173f2` passed MIZAN CI and Security Scan: Python 3.11–3.15, 1,415 tests (8 skipped), independent corpus, and wheel/installed-CLI smoke. CycloneDX validation was skipped by workflow condition, not passed.
 
 ## Current exclusions
 
