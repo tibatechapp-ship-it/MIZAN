@@ -1,6 +1,6 @@
 # Real-world corpus
 
-Status: **eight pinned, licensed samples from eight independent repositories: one positive vulnerable training example, three safe parameterized-query examples, and four explicit scope-boundary observations, including one independently CVE-confirmed vulnerable application whose source wrapper is not yet modelled. This observational set is not included in synthetic precision/recall.**
+Status: **eight pinned, licensed samples from eight independent repositories: two positive vulnerable examples (one training sample and one confirmed CVE sample), three safe parameterized-query examples, and three explicit scope-boundary observations. The exact-head corpus report at engine revision `3697192d43deae459d3b87ca66cfbb92f15173f2` found no real-world expectation failures. This observational set is not included in synthetic precision/recall.**
 
 ## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
@@ -63,7 +63,7 @@ Status: **eight pinned, licensed samples from eight independent repositories: on
 - Assessment: expected no attack-path candidate. The route reads a verification token from `request.args`, while the SQL query text remains fixed with a `?` placeholder and the token is passed separately as the parameter tuple. This is a safe binding observation for this excerpt only, not a claim that the entire application is secure or production-deployed.
 
 
-## Sample 7: Blue Yonder postgraas_server — confirmed CVE, source-model boundary
+## Sample 7: Blue Yonder postgraas_server — confirmed CVE, static candidate detected
 
 - Project: Blue Yonder postgraas_server, PostgreSQL-as-a-Service application.
 - Repository: https://github.com/blue-yonder/postgraas_server
@@ -72,7 +72,7 @@ Status: **eight pinned, licensed samples from eight independent repositories: on
 - Source/call chain: `management_resources.py:126–168` (Git blob `e949bb4928b4bed848c278ff6c355708fef5c3c6`) → `backends/postgres_cluster/__init__.py:9–12` (Git blob `253dc7d3d93af73268c46292a155e2a19b27b512`) → vulnerable SQL sink.
 - License: Apache-2.0; upstream `LICENSE.txt` retained in `LICENSES/POSTGRAAS-APACHE-2.0.txt`.
 - Ground truth: confirmed SQL injection, CVE-2018-25088 (CWE-89). Upstream fix: `7cd8d016edc74a78af0d81c948bfafbcc93c937c`, release `2.0.0`. The fix replaces formatted values with bound parameters and safely quotes SQL identifiers.
-- MIZAN assessment: `out_of_scope`, not scored. The source is obtained through Flask-RESTful `reqparse.RequestParser.parse_args()`, which is not among the analyzer's currently modelled request sources. This is a confirmed vulnerable production-project path, but **not a MIZAN detection claim**. It is deliberately excluded from synthetic precision/recall and is not counted as a safe negative. No exploit was executed.
+- MIZAN assessment: the bounded project analyzer emits a static source-to-sink candidate across the six pinned files. The corpus artifact records ten candidate paths across the `pg_database` / `pg_roles` checks and role/database SQL operations. The source is `RequestParser.parse_args()` and the sink expressions are formatted SQL passed to `cursor.execute()`. This is a static detection observation only: runtime reachability and exploitability remain `not_assessed`, and independent human adjudication remains pending. It is not included in synthetic precision/recall. No exploit was executed.
 
 
 ## Sample 8: Parsl patched visualization endpoint — safe parameterized SQL
