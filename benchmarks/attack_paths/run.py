@@ -134,6 +134,7 @@ def main() -> int:
                 for item in result.candidates
             ],
             "diagnostics": [item.get("code") for item in result.diagnostics],
+            "diagnostic_details": list(result.diagnostics),
             "analyzer_status": result.status,
             "assessment": case.get("assessment", "manual_review_required"),
             "rationale": case.get("rationale", ""),
