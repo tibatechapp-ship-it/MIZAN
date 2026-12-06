@@ -24,6 +24,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertGreaterEqual(result.file_count, 6)
         self.assertTrue(result.candidates)
         self.assertTrue(all(item.sink_kind == "sql_execution" for item in result.candidates))
+        for candidate in result.candidates:
+            self.assertFalse(any(
+                left == right
+                for left, right in zip(candidate.via_names, candidate.via_names[1:])
+            ), candidate.via_names)
         self.assertTrue(all(item.source.family == "request" for item in result.candidates))
         self.assertTrue(any(
             item.sink_line in {22, 24}

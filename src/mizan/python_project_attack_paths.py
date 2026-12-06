@@ -519,7 +519,11 @@ def analyze_python_project_attack_paths(
                             f"{symbol.module}.{symbol.owner + '.' if symbol.owner else ''}"
                             f"{symbol.name}@{symbol.line}"
                         ),
-                        via_names=origin.via_names + (symbol.name,),
+                        via_names=(
+                            origin.via_names
+                            if origin.via_names and origin.via_names[-1] == symbol.name
+                            else origin.via_names + (symbol.name,)
+                        ),
                     ))
                 return
 
