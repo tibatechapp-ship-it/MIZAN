@@ -728,9 +728,31 @@ def analyze_python_project_attack_paths(
                     branch_environments = []
                     branch_parsers = []
 
-                    body_completes = process_statements(statement.body)
-                    exception_environment = dict(environment)
-                    exception_parsers = set(parser_names)
+                    # An exception may occur between any two statements in
+                    # the try suite. Preserve each statement-boundary state,
+                    # not just the final state after later assignments.
+                    exception_states = [
+                        (dict(before_environment), set(before_parsers))
+                    ]
+                    body_completes = True
+                    for try_statement in statement.body:
+                        if not body_completes:
+                            break
+                        body_completes = process_statements([try_statement])
+                        exception_states.append(
+                            (dict(environment), set(parser_names))
+                        )
+
+                    exception_environment = {}
+                    for state_environment, _ in exception_states:
+                        for name, origins in state_environment.items():
+                            exception_environment[name] = tuple(dict.fromkeys(
+                                exception_environment.get(name, ()) + origins
+                            ))
+                    exception_parsers = (
+                        set.intersection(*(state_parsers for _, state_parsers in exception_states))
+                        if exception_states else set()
+                    )
                     normal_environment = dict(environment)
                     normal_parsers = set(parser_names)
                     if body_completes and statement.orelse:
@@ -893,8 +915,13 @@ def analyze_python_project_attack_paths(
                             parser_names.discard(name)
                         continue
 
+                    iterable_origins = ()
                     if isinstance(statement, ast.For):
                         process_expression(statement.iter)
+                        iterable_origins = _expression_origins(
+                            statement.iter, environment, parser_names,
+                            sources_by_path[symbol.path],
+                        )
                     else:
                         process_expression(statement.test)
 
@@ -916,6 +943,11 @@ def analyze_python_project_attack_paths(
                     for name in loop_targets:
                         environment.pop(name, None)
                         parser_names.discard(name)
+                        if iterable_origins:
+                            environment[name] = tuple(
+                                _Origin(item.evidence, item.via_names + (name,))
+                                for item in iterable_origins
+                            )
 
                     current_environment = dict(environment)
                     current_parsers = set(parser_names)
@@ -1065,7 +1097,7 @@ def analyze_python_project_attack_paths(
             if not isinstance(node, ast.ClassDef):
                 continue
             for member in node.body:
-                if isinstance(member, ast.FunctionDef) and has_modeled_source(path, member):
+                if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef)) and has_modeled_source(path, member):
                     symbol = ModuleSymbol(
                         module=index.path_to_module[path], name=member.name,
                         kind="method", path=path, line=int(member.lineno),
@@ -1073,7 +1105,7 @@ def analyze_python_project_attack_paths(
                     )
                     analyze_symbol(symbol, {}, (), 0)
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef) and has_modeled_source(path, node):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and has_modeled_source(path, node):
                 symbol = ModuleSymbol(
                     module=index.path_to_module[path], name=node.name,
                     kind="function", path=path, line=int(node.lineno),

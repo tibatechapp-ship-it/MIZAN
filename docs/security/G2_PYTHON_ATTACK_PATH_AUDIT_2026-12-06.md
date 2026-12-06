@@ -27,7 +27,7 @@ This branch ports the final source/test/docs/benchmark pieces selectively:
 - Straight-line statements and bounded `if/else` branch-local environments with conservative may-taint joins.
 - Direct synchronous same-file call argument-to-parameter flow for unique module-level functions.
 - Single-function return summaries for bounded parameter aliases and recognized source expressions.
-- Explicit diagnostics for unsupported loops, exception handlers, match statements, context managers, recursive/ambiguous calls, and unsupported expressions.
+- This section describes the original single-file analyzer: its unsupported loops/exception handlers remain explicit diagnostics. The separate project-flow extension and its narrower bounded `for`/`while` and `try/except` support are documented in Section 6.
 - Static evidence only; no runtime reachability, sanitizer semantics, exploitability, or cross-file taint proof.
 
 ### Python module index
@@ -103,6 +103,10 @@ The analyzer models:
 - RequestParser source identity only when `reqparse` is imported from
   `flask_restful` and is not shadowed in the analyzed function.
 
+- Simple synchronous `for`/`while` may-analysis with a zero-iteration join and a four-iteration fixed-point cap. Provenance from a tainted iterable is conservatively assigned to each simple or destructured loop target.
+- Bounded `try/except` joins preserve the pre-try state and snapshots after each top-level statement in the try suite, so a later safe reassignment does not erase an earlier state that may reach a handler. This is not a full Python exception model or typed-handler reachability proof.
+- Async functions/methods with a modeled source are detected as unsupported entry points; the result becomes `partial` with `project_async_call_not_analyzed`. Async propagation is not implemented.
+
 The Postgraas CVE-2018-25088 corpus observation now uses six complete pinned
 upstream source files: `management_resources.py`, `create_app.py`, backend
 factory, Docker backend, PostgreSQL-cluster backend, and PostgreSQL driver.
@@ -149,3 +153,11 @@ Results:
 - MIZAN Security Scan and MIZAN Automated Scan passed on both push and pull-request events. CycloneDX 1.6 schema validation was skipped by workflow condition and is not counted as a pass.
 
 This snapshot supersedes the older pre-final PR #87 evidence above for current cumulative status. The analyzer remains an isolated static-analysis API; the evidence does not establish runtime reachability, exploitability, or broad Python framework coverage.
+
+## 8. Follow-on precision corrections — PR #88 and SARIF interoperability
+
+The review found and corrected three project-flow reporting/dataflow gaps: iterable provenance is now transferred conservatively to loop targets; `try/except` handler entry joins retain states at each top-level try-suite statement boundary; and async entry points containing modeled sources produce a `partial` diagnostic rather than being silently skipped. Regression tests cover ordinary loops, destructured loop targets, the intermediate tainted try state, and async entry detection. The handler model remains bounded and does not implement typed exception reachability or exact `finally` completion semantics.
+
+The SARIF importer also resolves a missing `ruleId` from inline `result.rule.id` or `result.ruleIndex` into `tool.driver.rules`, and wraps invalid UTF-8 as `SarifImportError` so the CLI keeps its incomplete/fail-loud contract. Regression tests exercise both reference forms and invalid encoding.
+
+These corrections require exact-head CI and a refreshed independent corpus artifact before any metrics are carried forward. The historical numbers in Section 7 belong to the earlier exact code snapshot only; they are not validation of these follow-on commits.
