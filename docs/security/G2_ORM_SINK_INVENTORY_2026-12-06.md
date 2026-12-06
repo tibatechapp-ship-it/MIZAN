@@ -67,9 +67,9 @@ The current PR #88 branch adds first-argument SQL-text recognition for:
 - SQLAlchemy `Connection.exec_driver_sql(sql, parameters)`.
 - Existing generic `.execute(statement, params)` handling continues to inspect only the first argument, so a static SQLAlchemy `text(...)` statement with separately supplied bound parameters is a negative control.
 
-Four regression fixtures were added: dynamic SQL text through Django `raw`, tainted bound values with static Django SQL, dynamic SQL through `exec_driver_sql`, and static SQLAlchemy `text()` with separately bound values.
+Seven regression fixtures now cover: dynamic SQL text through Django `raw`, tainted bound values with static Django SQL, dynamic SQL through `exec_driver_sql`, static SQLAlchemy `text()` with separately bound values, dynamic SQL nested inside SQLAlchemy `text()`, and structured Django `filter()` / SQLAlchemy `filter_by()` calls as non-raw-SQL boundaries.
 
-**Limitations:** this is an experimental method-name heuristic, not verified framework identity or broad ORM support. It does not yet cover Django `RawSQL` / `extra()`, dynamic identifiers, SQLAlchemy textual composition through `bindparams()`, wrappers/aliases, or query-builder semantics. Exact-head PR #88 head `3697192d43deae459d3b87ca66cfbb92f15173f2` passed MIZAN CI and Security Scan: Python 3.11–3.15, 1,415 tests (8 skipped), independent corpus, and wheel/installed-CLI smoke. CycloneDX validation was skipped by workflow condition, not passed.
+**Limitations:** this is an experimental method-name heuristic, not verified framework identity or broad ORM support. It does not yet cover Django `RawSQL` / `extra()`, dynamic identifiers, SQLAlchemy textual composition through `bindparams()`, wrappers/aliases, or query-builder semantics. PR #88 head `3697192d43deae459d3b87ca66cfbb92f15173f2` passed MIZAN CI and Security Scan: Python 3.11–3.15, 1,415 tests (8 skipped), independent corpus, and wheel/installed-CLI smoke. Newer head `c11aa68b36feefc488e5df411843a4d3dafcb13a` includes seven ORM boundary fixtures plus abrupt-completion changes; Security Scan passed, while exact-head MIZAN CI was still running when this document was updated. CycloneDX validation was skipped by workflow condition, not passed.
 
 ## Current exclusions
 
