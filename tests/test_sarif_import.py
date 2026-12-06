@@ -290,6 +290,31 @@ class SarifStrictValidationTests(unittest.TestCase):
         self._assert_rejected(self._write(doc), "is not an")
 
 
+    def test_rule_id_is_resolved_from_inline_rule_when_rule_id_is_absent(self):
+        doc = valid_report(result={"rule": {"id": "inline-rule"}})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        path = self._write(doc)
+        self.assertEqual(normalize_sarif(path)[0]["source"]["rule_id"], "inline-rule")
+
+    def test_rule_id_is_resolved_from_rule_index_when_direct_ids_are_absent(self):
+        doc = valid_report(result={"ruleIndex": 0})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        doc["runs"][0]["tool"]["driver"]["rules"] = [{"id": "indexed-rule"}]
+        path = self._write(doc)
+        self.assertEqual(normalize_sarif(path)[0]["source"]["rule_id"], "indexed-rule")
+
+    def test_out_of_range_rule_index_is_rejected(self):
+        doc = valid_report(result={"ruleIndex": 4})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        path = self._write(doc)
+        self._assert_rejected(path, "outside tool.driver.rules")
+
+    def test_invalid_utf8_is_reported_as_sarif_import_error(self):
+        path = self.root / "invalid-utf8.sarif"
+        path.write_bytes(b"\\xff\\xfe{")
+        self._assert_rejected(path, "Cannot read")
+
+
 class SarifImportSummaryTests(unittest.TestCase):
     def test_import_summary_shape_and_scan_complete(self):
         with tempfile.TemporaryDirectory() as temp:
