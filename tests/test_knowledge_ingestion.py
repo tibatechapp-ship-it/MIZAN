@@ -4,7 +4,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mizan.cli import main as mizan_main\nfrom mizan.knowledge_ingestion import (
+from mizan.cli import main as mizan_main
+from mizan.knowledge_ingestion import (
     KnowledgeIngestionError,
     RightsGateError,
     ingest_file,
