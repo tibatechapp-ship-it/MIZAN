@@ -295,12 +295,12 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_for_loop_joins_zero_iteration_and_tainted_iteration_paths(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler(items):\\n"
-                "    command = 'safe'\\n"
-                "    for item in items:\\n"
-                "        command = input()\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler(items):\n"
+                "    command = 'safe'\n"
+                "    for item in items:\n"
+                "        command = input()\n"
+                "    subprocess.run(command)\n"
             ),
         }
 
@@ -316,14 +316,14 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_loop_fixed_point_propagates_taint_through_loop_carried_binding(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler(flag):\\n"
-                "    command = 'safe'\\n"
-                "    alias = command\\n"
-                "    while flag:\\n"
-                "        alias = input()\\n"
-                "        command = alias\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    alias = command\n"
+                "    while flag:\n"
+                "        alias = input()\n"
+                "        command = alias\n"
+                "    subprocess.run(command)\n"
             ),
         }
 
@@ -335,13 +335,13 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_loop_with_break_invalidates_written_binding(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler(items):\\n"
-                "    command = input()\\n"
-                "    for item in items:\\n"
-                "        command = 'safe'\\n"
-                "        break\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler(items):\n"
+                "    command = input()\n"
+                "    for item in items:\n"
+                "        command = 'safe'\n"
+                "        break\n"
+                "    subprocess.run(command)\n"
             ),
         }
 
