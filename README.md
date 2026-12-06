@@ -224,6 +224,9 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/AI_COLLABORATION.md`](docs/AI_COLLABORATION.md) | how AI agents contribute to this repo |
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
+| [`docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md`](docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md) | global research matrix and staged decisions (historical snapshot; refresh before relying on status) |
+| [`docs/security/EXTERNAL_ADAPTER_CONTRACT.md`](docs/security/EXTERNAL_ADAPTER_CONTRACT.md) | safe optional-adapter lifecycle, provenance and fail-closed contract |
+| [`docs/security/BENCHMARK_EVIDENCE_STRATEGY.md`](docs/security/BENCHMARK_EVIDENCE_STRATEGY.md) | corpus governance, metrics, differential evaluation and acceptance gates |
 | [`SECURITY.md`](SECURITY.md) | disclosure policy |
 | [`CHANGELOG.md`](CHANGELOG.md) | every release, measured and documented |
 
