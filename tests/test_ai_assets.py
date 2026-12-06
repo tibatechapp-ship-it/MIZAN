@@ -140,5 +140,13 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(report["schema"], "mizan.ai-assets.v1")
         self.assertEqual(report["assets"][0]["path"], "model.safetensors")
 
+    def test_output_write_failure_returns_incomplete_exit(self):
+        error = io.StringIO()
+        output = self.root / "missing" / "inventory.json"
+        with redirect_stderr(error):
+            result = run_cli(str(self.root), out=str(output))
+        self.assertEqual(result, 2)
+        self.assertIn("unable to write inventory output", error.getvalue())
+
 if __name__ == "__main__":
     unittest.main()
