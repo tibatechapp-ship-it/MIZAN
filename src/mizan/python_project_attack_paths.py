@@ -389,11 +389,6 @@ def analyze_python_project_attack_paths(
             )
             if imported_current_app:
                 receiver_types["current_app.postgraas_backend"] = app_types
-                diagnostics.append({
-                    "code": "flask_current_app_receiver_from_explicit_app_factory",
-                    "path": path,
-                    "message": "Receiver types were derived from an explicit app.postgraas_backend factory assignment and its complete statically resolved factory class union.",
-                })
 
     candidates: list[AttackPathCandidate] = []
     candidate_keys: set[tuple] = set()
@@ -405,6 +400,44 @@ def analyze_python_project_attack_paths(
             aliases, _ = _request_parser_aliases(trees[path])
             reqparse_cache[path] = aliases
         return reqparse_cache[path]
+
+    def valid_parser_aliases(path: str, function: ast.AST) -> set[str]:
+        aliases = module_parser_aliases(path)
+        module_name = index.path_to_module.get(path)
+        module_info = index.modules.get(module_name) if module_name else None
+        valid_aliases = set()
+        if module_info is not None:
+            for alias in aliases:
+                binding = module_info.imports.get(alias)
+                if binding is None or binding.module_name != "flask_restful":
+                    continue
+                if binding.symbol_name in {None, "reqparse"}:
+                    valid_aliases.add(alias)
+        if valid_aliases & _local_bound_names(function):
+            return set()
+        return valid_aliases
+
+    def has_modeled_source(path: str, function: ast.AST) -> bool:
+        aliases = valid_parser_aliases(path, function)
+        parser_names = set()
+        for node in ast.walk(function):
+            if isinstance(node, ast.Assign) and _is_parser_constructor(node.value, aliases):
+                for target in node.targets:
+                    parser_names.update(_target_names(target))
+            elif isinstance(node, ast.AnnAssign) and _is_parser_constructor(node.value, aliases):
+                parser_names.update(_target_names(node.target))
+        for node in ast.walk(function):
+            if isinstance(node, ast.Call):
+                if is_input_source(node) or is_request_source(node):
+                    return True
+                if (
+                    isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "parse_args"
+                    and isinstance(node.func.value, ast.Name)
+                    and node.func.value.id in parser_names
+                ):
+                    return True
+        return False
 
     def analyze_symbol(
         symbol: ModuleSymbol,
@@ -452,21 +485,8 @@ def analyze_python_project_attack_paths(
             })
             return
 
-        aliases = module_parser_aliases(symbol.path)
-        module_name = index.path_to_module.get(symbol.path)
-        module_info = index.modules.get(module_name) if module_name else None
-        valid_aliases = set()
-        if module_info is not None:
-            for alias in aliases:
-                binding = module_info.imports.get(alias)
-                if binding is None or binding.module_name != "flask_restful":
-                    continue
-                if binding.symbol_name in {None, "reqparse"}:
-                    valid_aliases.add(alias)
-        aliases = valid_aliases
+        aliases = valid_parser_aliases(symbol.path, function)
         bound_names = _local_bound_names(function)
-        if aliases & bound_names:
-            aliases = set()
         environment = dict(seed_environment)
         parser_names: set[str] = set()
         next_stack = call_stack + (key,)
@@ -717,7 +737,7 @@ def analyze_python_project_attack_paths(
             if not isinstance(node, ast.ClassDef):
                 continue
             for member in node.body:
-                if isinstance(member, ast.FunctionDef):
+                if isinstance(member, ast.FunctionDef) and has_modeled_source(path, member):
                     symbol = ModuleSymbol(
                         module=index.path_to_module[path], name=member.name,
                         kind="method", path=path, line=int(member.lineno),
@@ -725,7 +745,7 @@ def analyze_python_project_attack_paths(
                     )
                     analyze_symbol(symbol, {}, (), 0)
         for node in tree.body:
-            if isinstance(node, ast.FunctionDef):
+            if isinstance(node, ast.FunctionDef) and has_modeled_source(path, node):
                 symbol = ModuleSymbol(
                     module=index.path_to_module[path], name=node.name,
                     kind="function", path=path, line=int(node.lineno),
