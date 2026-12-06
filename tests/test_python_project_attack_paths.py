@@ -238,13 +238,13 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_except_target_binding_is_cleared_after_handler(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler():\\n"
-                "    try:\\n"
-                "        raise RuntimeError()\\n"
-                "    except Exception as error:\\n"
-                "        pass\\n"
-                "    subprocess.run(error)\\n"
+                "import subprocess\n"
+                "def handler():\n"
+                "    try:\n"
+                "        raise RuntimeError()\n"
+                "    except Exception as error:\n"
+                "        pass\n"
+                "    subprocess.run(error)\n"
             ),
         }
 
@@ -257,14 +257,14 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_try_except_paths_join_tainted_and_untainted_values(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler(flag):\\n"
-                "    command = 'safe'\\n"
-                "    try:\\n"
-                "        command = input()\\n"
-                "    except ValueError:\\n"
-                "        command = 'safe'\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "    except ValueError:\n"
+                "        command = 'safe'\n"
+                "    subprocess.run(command)\n"
             ),
         }
 
@@ -276,14 +276,14 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_finally_reassignment_clears_tainted_binding(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler():\\n"
-                "    command = input()\\n"
-                "    try:\\n"
-                "        pass\\n"
-                "    finally:\\n"
-                "        command = 'fixed'\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    try:\n"
+                "        pass\n"
+                "    finally:\n"
+                "        command = 'fixed'\n"
+                "    subprocess.run(command)\n"
             ),
         }
 
