@@ -240,7 +240,6 @@ class PythonProjectAttackPathTests(unittest.TestCase):
             "app.py": (
                 "import subprocess\\n"
                 "def handler():\\n"
-                "    error = input()\\n"
                 "    try:\\n"
                 "        raise RuntimeError()\\n"
                 "    except Exception as error:\\n"
