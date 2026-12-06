@@ -8,7 +8,7 @@
 
 This branch ports the final work from the old stacked PR #73–#78 chain onto the current review stack. It expands the isolated Python attack-path API and adds a read-only module/import index. It does not integrate these candidates into the production scanner or change finding severity.
 
-The work is deliberately not described as interprocedural or cross-module taint analysis. The module index resolves explicit symbols and bounded receiver-type evidence; the attack-path analyzer remains a bounded same-file, same-scope candidate analyzer.
+The work is not general interprocedural or cross-module taint analysis. The attack-path analyzer supports a narrow same-file direct-call argument flow and bounded direct-call return summaries, while the module index resolves explicit symbols and receiver-type evidence. It does not compose arbitrary call chains or propagate taint across modules.
 
 ## 1. Earlier PR stack and port decision
 
@@ -40,15 +40,16 @@ This branch ports the final source/test/docs/benchmark pieces selectively:
 
 The module index is preparatory metadata. It does not itself propagate taint or report vulnerabilities.
 
-## 3. Historical benchmark artifact — exact limitations
+## 3. Current exact-head benchmark artifact — exact limitations
 
-The earlier PR #78 CI uploaded artifact `python-attack-path-corpus-report.zip` for engine revision `011b69da08f66b3cb7e1303a79886c181a3cf2f0`.
+The current PR #86 pull-request CI uploaded artifact `python-attack-path-corpus-report` for engine revision `7dbd5f3275896b23ff001eca0535606221984a98`. The report's engine revision matches the exact PR head.
 
 Synthetic boundary corpus:
-- 9 supported cases: 6 TP, 3 TN, 0 FP, 0 FN.
-- 1 unsupported case and 3 out-of-scope cases excluded from metrics.
+- 10 supported cases: 7 TP, 3 TN, 0 FP, 0 FN (precision=1.0 and recall=1.0 on this synthetic subset only).
+- 1 unsupported case and 2 out-of-scope cases excluded from metrics.
 - 0 failed cases.
-- Manifest SHA-256: `c510edf6181bdbd8ed65bb64b36a6a7451aeba814455891aef59e27452512ba5`.
+- One former out-of-scope fixture was reclassified as supported after verifying that its `get_value() -> input()` return summary is now modeled and the sink receives that direct call return.
+- The current manifest SHA-256 is recorded in the exact-head CI artifact.
 
 This is a small synthetic boundary corpus, not representative field precision/recall.
 
@@ -60,7 +61,7 @@ Real-world observations:
 - ORM-based examples remain out of scope; parameterized SQL examples are retained as negative observations.
 - The report explicitly states that unsupported/out-of-scope cases are excluded from metrics and that static candidates are not runtime or exploitability proofs.
 
-The old artifact is historical evidence only. The new CI job in this branch reruns the corpus on the current ported engine and uploads a new artifact. Do not reuse the old metrics as the current branch's result.
+The exact-head artifact is the current branch's measurement. Metrics remain limited to the 10 supported synthetic cases and are not field precision/recall.
 
 ## 4. Production boundary
 
