@@ -95,7 +95,10 @@ class AiAssetInventoryTests(unittest.TestCase):
             first.symlink_to(target)
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable on this platform")
-        second.write_bytes(b"weights")
+        try:
+            second.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on this platform")
         report = inventory_ai_assets(self.root, max_files=1)
         self.assertEqual(report["assets_count"], 1)
         self.assertEqual(report["assets"][0]["status"], "skipped_symlink")
