@@ -355,5 +355,46 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
 
 
+    def test_try_handler_receives_bindings_assigned_before_later_raise(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "        raise ValueError()\n"
+                "    except ValueError:\n"
+                "        subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_try_else_is_not_analyzed_when_try_suite_always_raises(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        raise ValueError()\n"
+                "    except ValueError:\n"
+                "        pass\n"
+                "    else:\n"
+                "        command = input()\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
 if __name__ == "__main__":
     unittest.main()
