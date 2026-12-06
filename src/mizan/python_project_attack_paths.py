@@ -527,8 +527,7 @@ def analyze_python_project_attack_paths(
                         continue
                     parameter_environment = _bind_arguments(
                         call, target_node, target_symbol, environment,
-                        parser_names, sources_by_path[symbol.path],
-                        sources_by_path[target_symbol.path], diagnostics,
+                        parser_names, sources_by_path[symbol.path], diagnostics,
                     )
                     if parameter_environment:
                         analyze_symbol(
