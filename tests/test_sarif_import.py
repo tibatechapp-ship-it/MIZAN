@@ -361,22 +361,24 @@ class ExternalSarifCompatibilityTests(unittest.TestCase):
     def test_gitleaks_and_trivy_provenance_round_trip(self):
         fixture_root = Path(__file__).parent / "fixtures" / "sarif"
         cases = (
-            ("gitleaks.sarif", "gitleaks", "test-rule", None, "auth.py"),
+            ("gitleaks.sarif", "gitleaks", "test-rule", "v8.0.0", None, "auth.py"),
             (
                 "trivy.sarif",
                 "Trivy",
                 "CVE-2019-1549",
+                "dev",
                 "warning",
                 "testdata/fixtures/images/alpine-310.tar.gz",
             ),
         )
-        for filename, tool, rule_id, level, file_path in cases:
+        for filename, tool, rule_id, version, level, file_path in cases:
             with self.subTest(tool=tool):
                 findings = normalize_sarif(fixture_root / filename)
                 self.assertEqual(len(findings), 1)
                 finding = findings[0]
                 self.assertEqual(finding["source"]["tool"], tool)
                 self.assertEqual(finding["source"]["rule_id"], rule_id)
+                self.assertEqual(finding["source"]["version"], version)
                 self.assertEqual(finding["tool_level"], level)
                 self.assertEqual(finding["severity"], "unknown")
                 self.assertEqual(finding["location"]["file"], file_path)
