@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1394 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1317 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -146,18 +146,6 @@ mizan full-scan . --gate critical,high
 
 # Do the docs still match the code?
 mizan doc-scan . --format text
-
-# Inventory local AI model-weight files without loading or deserializing them
-mkdir -p reports
-mizan ai-assets . --output reports/ai-assets.json
-
-# Export CycloneDX 1.6 AI/ML BOM (model identity remains operator-supplied)
-mizan ai-assets . --bom reports/ai-models.cdx.json
-
-# Optional: verify an Ed25519-signed manifest against an operator-pinned key
-# Install mizan-engine[ai-provenance] only when this offline verification is needed
-mizan ai-assets . --bom reports/ai-models.cdx.json \
-  --manifest .mizan/ai-models.json --trusted-key /path/to/trusted-key.pem
 ```
 
 ## The gate: honest exit codes
@@ -240,8 +228,6 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`CHANGELOG.md`](CHANGELOG.md) | every release, measured and documented |
 | [`docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md`](docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md) | JS/TS parser corpus adjudication and production acceptance gates |
 | [`docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md`](docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md) | external scanner interoperability, SARIF provenance and adapter boundaries |
-| [`docs/security/G4_AI_SECURITY_SCOPE_AUDIT_2026-12-06.md`](docs/security/G4_AI_SECURITY_SCOPE_AUDIT_2026-12-06.md) | current AI supply-chain checks and explicit LLM/agent security limits |
-| [`docs/security/G5_GOVERNANCE_COMPLIANCE_SCOPE_AUDIT_2026-12-06.md`](docs/security/G5_GOVERNANCE_COMPLIANCE_SCOPE_AUDIT_2026-12-06.md) | threat-model, repository posture and compliance-control boundaries |
 
 ## Project status
 
