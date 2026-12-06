@@ -15,7 +15,6 @@ from .attack_paths import AttackPathCandidate, SourceEvidence, _Origin
 from .taint import is_input_source, is_request_source
 from .python_module_index import (
     ModuleSymbol,
-    PythonModuleIndex,
     build_python_module_index,
     infer_factory_return_types,
 )
@@ -268,7 +267,6 @@ def _bind_arguments(
     caller_environment: dict[str, tuple[_Origin, ...]],
     caller_parser_names: set[str],
     caller_source: str,
-    callee_source: str,
     diagnostics: list[dict],
 ) -> dict[str, tuple[_Origin, ...]]:
     positional = list(target.args.posonlyargs) + list(target.args.args)
@@ -454,8 +452,18 @@ def analyze_python_project_attack_paths(
             })
             return
 
-        tree = trees[symbol.path]
         aliases = module_parser_aliases(symbol.path)
+        module_name = index.path_to_module.get(symbol.path)
+        module_info = index.modules.get(module_name) if module_name else None
+        valid_aliases = set()
+        if module_info is not None:
+            for alias in aliases:
+                binding = module_info.imports.get(alias)
+                if binding is None or binding.module_name != "flask_restful":
+                    continue
+                if binding.symbol_name in {None, "reqparse"}:
+                    valid_aliases.add(alias)
+        aliases = valid_aliases
         bound_names = _local_bound_names(function)
         if aliases & bound_names:
             aliases = set()
@@ -507,6 +515,15 @@ def analyze_python_project_attack_paths(
                     )
                     target_node = nodes.get(target_key)
                     if target_node is None:
+                        continue
+                    if target_node.decorator_list:
+                        diagnostics.append({
+                            "code": "project_decorated_call_not_analyzed",
+                            "path": target_symbol.path,
+                            "line": int(getattr(call, "lineno", 1)),
+                            "target": target_symbol.name,
+                            "message": "Decorated functions and methods are not expanded because decorator behavior is not modeled.",
+                        })
                         continue
                     parameter_environment = _bind_arguments(
                         call, target_node, target_symbol, environment,
