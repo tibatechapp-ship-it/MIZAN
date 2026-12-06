@@ -59,7 +59,7 @@ class KnowledgeIngestionTests(unittest.TestCase):
     def test_jsonl_rejects_oversized_line_before_decoding(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "records.jsonl"
-            path.write_bytes(b'{"value":"' + b"x" * 4096 + b'"}\\n')
+            path.write_bytes(b'{"value":"' + b"x" * 4096 + b'"}\n')
             with self.assertRaisesRegex(KnowledgeIngestionError, "max_record_bytes"):
                 ingest_file(path, "fixture-source", registry(), rights_approved=True,
                             max_record_bytes=64)
