@@ -336,6 +336,15 @@ engine does scan keeps the fail-loud exit contract unchanged.
 [`docs/FREE_AND_OPEN_SOURCE_POLICY.md`](docs/FREE_AND_OPEN_SOURCE_POLICY.md)
 for the full policy.
 
-## External security knowledge corpora
+## MIZAN Security Knowledge Corpus
 
-MIZAN provides a bounded, read-only audit utility for evaluating external JSON/JSONL cybersecurity collections. It indexes file provenance and possible YARA, Sigma, Semgrep, Snort/Suricata, and KQL artifacts without executing or copying raw corpus content. Results are review candidates only; see docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md.
+MIZAN provides a bounded, read-only audit utility for external security
+knowledge inputs. It identifies **MIZAN Rule Candidates** and
+**MIZAN Detection Patterns** from JSON/JSONL without executing source content
+or copying raw records into the report. Candidates remain outside the
+production Rule Catalog until provenance, rights, human review, and positive
+and negative tests are complete.
+
+When a source is gated, MIZAN can inspect its public metadata and file
+taxonomy only; this does not count as downloading or auditing its records.
+See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).
