@@ -308,5 +308,15 @@ class AiBomTests(unittest.TestCase):
         self.assertEqual(parsed["specVersion"], "1.6")
 
 
+    def test_manifest_size_limit_refuses_unbounded_input(self):
+        manifest_path = self.root / "oversized-manifest.json"
+        manifest_path.write_bytes(b" " * (1024 * 1024 + 1))
+        with self.assertRaisesRegex(ValueError, "1 MiB size limit"):
+            build_ai_bom(self.inventory, manifest_path)
+
+    def test_inventory_asset_records_must_be_objects(self):
+        with self.assertRaisesRegex(ValueError, "must contain objects"):
+            build_ai_bom({"assets": [None]})
+
 if __name__ == "__main__":
     unittest.main()
