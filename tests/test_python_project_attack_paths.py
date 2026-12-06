@@ -90,7 +90,7 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].source.family, "request")
         self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
 
-    def test_parser_rebinding_in_unsupported_loop_invalidates_source(self):
+    def test_parser_rebinding_in_bounded_loop_invalidates_source(self):
         sources = {
             "app.py": (
                 "from flask_restful import reqparse\n"
