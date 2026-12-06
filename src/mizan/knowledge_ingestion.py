@@ -72,14 +72,16 @@ def _iter_json_records(path: Path, max_record_bytes: int,
     suffix = path.suffix.lower()
     if suffix == ".jsonl":
         with path.open("rb") as stream:
+            record_number = 0
             for line_number, line in enumerate(stream, 1):
                 if not line.strip():
                     continue
+                record_number += 1
                 if len(line) > max_record_bytes:
                     raise KnowledgeIngestionError(
                         f"record {line_number} exceeds max_record_bytes"
                     )
-                if line_number > max_records:
+                if record_number > max_records:
                     raise KnowledgeIngestionError("max_records limit reached")
                 try:
                     yield line_number, json.loads(line.decode("utf-8-sig"))
