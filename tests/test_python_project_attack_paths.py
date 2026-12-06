@@ -1,0 +1,98 @@
+"""Tests for bounded cross-module Python attack-path analysis."""
+from pathlib import Path
+import unittest
+
+from mizan.python_project_attack_paths import analyze_python_project_attack_paths
+
+
+class PythonProjectAttackPathTests(unittest.TestCase):
+    def test_postgraas_confirmed_cve_path_crosses_factory_method_and_modules(self):
+        root = (
+            Path(__file__).resolve().parents[1]
+            / "benchmarks"
+            / "attack_paths"
+            / "project_fixtures"
+            / "postgraas_vulnerable"
+        )
+        sources = {
+            path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+            for path in root.rglob("*.py")
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertGreaterEqual(result.file_count, 6)
+        self.assertTrue(result.candidates)
+        self.assertTrue(all(item.sink_kind == "sql_execution" for item in result.candidates))
+        for candidate in result.candidates:
+            self.assertFalse(any(
+                left == right
+                for left, right in zip(candidate.via_names, candidate.via_names[1:])
+            ), candidate.via_names)
+        self.assertTrue(all(item.source.family == "request" for item in result.candidates))
+        self.assertTrue(any(
+            item.sink_line in {22, 24}
+            and "create_postgres_db" in item.via_names
+            and "check_db_or_user_exists" in item.via_names
+            for item in result.candidates
+        ))
+        self.assertFalse(result.execution_performed)
+        self.assertEqual(result.to_dict()["schema"], "mizan.python-project-attack-path.v1")
+
+    def test_explicit_import_propagates_input_to_sink_in_another_module(self):
+        sources = {
+            "app.py": (
+                "from pkg.db import run\n"
+                "def handler():\n"
+                "    run(input())\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/db.py": (
+                "import subprocess\n"
+                "def run(command):\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].source.family, "input")
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_parameterized_sql_does_not_taint_the_query_argument(self):
+        sources = {
+            "app.py": (
+                "from pkg.db import run_query\n"
+                "def handler():\n"
+                "    run_query(input(), (input(),))\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/db.py": (
+                "def run_query(query, params):\n"
+                "    cursor.execute('SELECT * FROM users WHERE name = %s', params)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_shadowed_flask_restful_reqparse_alias_is_not_a_source(self):
+        sources = {
+            "app.py": (
+                "from flask_restful import reqparse\n"
+                "def handler(reqparse):\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    args = parser.parse_args()\n"
+                "    cursor.execute(args['query'])\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

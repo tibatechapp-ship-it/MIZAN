@@ -8,7 +8,7 @@
 
 This branch ports the final work from the old stacked PR #73–#78 chain onto the current review stack. It expands the isolated Python attack-path API and adds a read-only module/import index. It does not integrate these candidates into the production scanner or change finding severity.
 
-The work is not general interprocedural or cross-module taint analysis. The attack-path analyzer supports a narrow same-file direct-call argument flow and bounded direct-call return summaries, while the module index resolves explicit symbols and receiver-type evidence. It does not compose arbitrary call chains or propagate taint across modules.
+The original `analyze_python_attack_paths` API remains a bounded single-file analyzer. A separate `analyze_python_project_attack_paths` API now follows a constrained set of explicit cross-module call edges, imported symbols, factory-resolved receiver classes, simple argument bindings, and dictionary-value provenance. Neither API provides general interprocedural taint analysis or dynamic dispatch.
 
 ## 1. Earlier PR stack and port decision
 
@@ -83,3 +83,55 @@ Every out-of-scope or unsupported path remains explicitly unscored.
 5. Keep this analyzer isolated until field precision, false-positive rate, and coverage denominators are independently measured.
 
 **Decision:** this is a useful Python analysis expansion, not proof of broad Python vulnerability coverage. The confirmed CVE miss and explicit unsupported cases remain visible.
+
+
+## 6. Bounded project-flow extension — current branch
+
+A separate project analyzer was added on branch
+`feat/g2-bounded-project-python-flow`. It accepts an explicit mapping of
+relative Python paths to source strings and performs AST-only analysis without
+repository traversal, imports, or execution.
+
+The analyzer models:
+- Explicit import resolution through the existing module index.
+- A complete class union returned by a statically indexed factory mapping.
+- The Flask `current_app.postgraas_backend` receiver only when an explicit
+  `app.postgraas_backend = get_backend(...)` assignment and imported
+  `current_app` binding are present.
+- Bounded synchronous direct calls, simple positional/keyword parameter
+  binding, and dictionary/subscript provenance.
+- RequestParser source identity only when `reqparse` is imported from
+  `flask_restful` and is not shadowed in the analyzed function.
+
+The Postgraas CVE-2018-25088 corpus observation now uses six complete pinned
+upstream source files: `management_resources.py`, `create_app.py`, backend
+factory, Docker backend, PostgreSQL-cluster backend, and PostgreSQL driver.
+The expected static path is RequestParser input → credential mapping → Flask
+backend factory/receiver → PostgreSQL backend method → imported driver helper
+→ formatted SQL → `cursor.execute`.
+
+This is a confirmed-positive historical sample. A matching static candidate
+does not prove runtime reachability or exploitability, and it does not replace
+independent review. The project-flow report is kept separate from synthetic
+precision/recall. The analyzer does not claim coverage for ORM queries,
+dynamic imports, dynamic dispatch outside the explicit factory union, arbitrary
+control-flow joins, or sanitizers.
+
+
+### Exact-head project-flow validation
+
+Validated on the pre-fix PR #87 head
+`0f481bd1a4721e3cf8499ef0eb44f8ee3694edd7`:
+
+- The pinned Postgraas CVE-2018-25088 project observation emitted a static SQL source-to-sink candidate.
+- The evidence trace includes both
+  `db_credentials -> connection_info -> PGClusterBackend.create ->
+  connection_dict -> create_postgres_db -> check_db_or_user_exists ->
+  cursor.execute` and the earlier `exists -> check_db_or_user_exists` route.
+- The project result status is `complete` for the modeled path with no project diagnostics on this exact corpus run. This does not imply all control flow in the full upstream project is modeled.
+- The real-world expectation passed. It remains a single pinned confirmed-positive observation, not a field accuracy metric or independent human sign-off.
+- The synthetic boundary corpus remains unchanged: 10 supported cases (TP=7, TN=3, FP=0, FN=0), 1 unsupported, 2 out of scope, and 0 failed cases.
+- Exact-head PR CI passed on Python 3.11–3.15, wheel/installed-CLI smoke, and the independent corpus job. The test log reports 1,397 tests.
+- MIZAN Security Scan and MIZAN Automated Scan passed on the same head.
+
+No target code was executed. Runtime reachability and exploitability remain `not_assessed`.
