@@ -660,6 +660,7 @@ def analyze_python_project_attack_paths(
                     })
                     for name in _written_names([statement]):
                         environment.pop(name, None)
+                        parser_names.discard(name)
                     continue
 
                 if isinstance(statement, ast.Assign):
@@ -668,6 +669,7 @@ def analyze_python_project_attack_paths(
                         for target in statement.targets:
                             for name in _target_names(target):
                                 environment.pop(name, None)
+                                parser_names.discard(name)
                         continue
                     origins = _expression_origins(
                         statement.value, environment, parser_names,
@@ -696,10 +698,15 @@ def analyze_python_project_attack_paths(
                             sources_by_path[symbol.path],
                         )
                         for name in _target_names(statement.target):
-                            if origins:
-                                environment[name] = origins
-                            else:
+                            if _is_parser_constructor(statement.value, aliases):
+                                parser_names.add(name)
                                 environment.pop(name, None)
+                            else:
+                                parser_names.discard(name)
+                                if origins:
+                                    environment[name] = origins
+                                else:
+                                    environment.pop(name, None)
                     continue
                 if isinstance(statement, ast.AugAssign):
                     process_expression(statement.value)
@@ -708,6 +715,7 @@ def analyze_python_project_attack_paths(
                         + _expression_origins(statement.value, environment, parser_names, sources_by_path[symbol.path])
                     ))
                     for name in _target_names(statement.target):
+                        parser_names.discard(name)
                         if origins:
                             environment[name] = origins
                         else:
