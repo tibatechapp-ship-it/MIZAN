@@ -678,7 +678,141 @@ def analyze_python_project_attack_paths(
                     if statement.finalbody:
                         process_statements(statement.finalbody)
                     continue
-                if isinstance(statement, (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Match)):
+                if isinstance(statement, (ast.For, ast.While)):
+                    # A bounded may-analysis: include the zero-iteration path
+                    # and iterate the loop body to a small fixed point. Reject
+                    # abrupt/nested control flow rather than guessing its join.
+                    class LoopBoundaryVisitor(ast.NodeVisitor):
+                        unsupported = False
+
+                        def visit_FunctionDef(self, _node):
+                            return
+
+                        def visit_AsyncFunctionDef(self, _node):
+                            return
+
+                        def visit_Lambda(self, _node):
+                            return
+
+                        def visit_ClassDef(self, _node):
+                            return
+
+                        def visit_For(self, node):
+                            if node is not statement:
+                                self.unsupported = True
+                            self.generic_visit(node)
+
+                        def visit_AsyncFor(self, _node):
+                            self.unsupported = True
+
+                        def visit_While(self, node):
+                            if node is not statement:
+                                self.unsupported = True
+                            self.generic_visit(node)
+
+                        def visit_Break(self, _node):
+                            self.unsupported = True
+
+                        def visit_Continue(self, _node):
+                            self.unsupported = True
+
+                        def visit_Return(self, _node):
+                            self.unsupported = True
+
+                        def visit_Raise(self, _node):
+                            self.unsupported = True
+
+                        def visit_Try(self, _node):
+                            self.unsupported = True
+
+                        def visit_With(self, _node):
+                            self.unsupported = True
+
+                        def visit_AsyncWith(self, _node):
+                            self.unsupported = True
+
+                        def visit_Match(self, _node):
+                            self.unsupported = True
+
+                    boundary = LoopBoundaryVisitor()
+                    for child in statement.body:
+                        boundary.visit(child)
+                    unsupported = (
+                        boundary.unsupported
+                        or bool(statement.orelse)
+                        or isinstance(statement, ast.AsyncFor)
+                    )
+                    if unsupported:
+                        diagnostics.append({
+                            "code": "project_control_flow_not_analyzed",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": type(statement).__name__,
+                            "message": "Loop contains else/abrupt/nested control flow outside the bounded loop model; affected bindings are invalidated.",
+                        })
+                        for name in _written_names([statement]):
+                            environment.pop(name, None)
+                            parser_names.discard(name)
+                        continue
+
+                    if isinstance(statement, ast.For):
+                        process_expression(statement.iter)
+                    else:
+                        process_expression(statement.test)
+
+                    before_environment = dict(environment)
+                    before_parsers = set(parser_names)
+                    for name in _target_names(statement.target) if isinstance(statement, ast.For) else ():
+                        environment.pop(name, None)
+                        parser_names.discard(name)
+
+                    current_environment = dict(environment)
+                    current_parsers = set(parser_names)
+                    converged = False
+                    for _iteration in range(4):
+                        environment.clear()
+                        environment.update(current_environment)
+                        parser_names.clear()
+                        parser_names.update(current_parsers)
+                        process_statements(statement.body)
+                        body_environment = dict(environment)
+                        body_parsers = set(parser_names)
+
+                        joined_environment = {}
+                        for name in set(before_environment) | set(body_environment):
+                            origins = tuple(dict.fromkeys(
+                                before_environment.get(name, ()) + body_environment.get(name, ())
+                            ))
+                            if origins:
+                                joined_environment[name] = origins
+                        joined_parsers = before_parsers & body_parsers
+                        if (
+                            joined_environment == current_environment
+                            and joined_parsers == current_parsers
+                        ):
+                            converged = True
+                            current_environment = joined_environment
+                            current_parsers = joined_parsers
+                            break
+                        current_environment = joined_environment
+                        current_parsers = joined_parsers
+
+                    environment.clear()
+                    environment.update(current_environment)
+                    parser_names.clear()
+                    parser_names.update(current_parsers)
+                    if not converged:
+                        diagnostics.append({
+                            "code": "project_loop_fixed_point_limit",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": type(statement).__name__,
+                            "iterations": 4,
+                            "message": "Loop analysis reached its iteration bound; joined origins are retained conservatively.",
+                        })
+                    continue
+
+                if isinstance(statement, (ast.AsyncFor, ast.With, ast.AsyncWith, ast.Match)):
                     diagnostics.append({
                         "code": "project_control_flow_not_analyzed",
                         "path": symbol.path,
