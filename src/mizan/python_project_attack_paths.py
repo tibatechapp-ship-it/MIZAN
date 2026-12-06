@@ -981,20 +981,20 @@ def analyze_python_project_attack_paths(
                     continue
                 if isinstance(statement, ast.Expr):
                     process_expression(statement.value)
-                elif isinstance(statement, ast.Return) and statement.value is not None:
-                    process_expression(statement.value)
-                elif isinstance(statement, ast.Raise) and statement.exc is not None:
-                    process_expression(statement.exc)
+                elif isinstance(statement, ast.Return):
+                    if statement.value is not None:
+                        process_expression(statement.value)
+                    return False
+                elif isinstance(statement, ast.Raise):
+                    if statement.exc is not None:
+                        process_expression(statement.exc)
+                    return False
+                elif isinstance(statement, (ast.Break, ast.Continue)):
+                    return False
                 elif isinstance(statement, ast.Assert):
                     process_expression(statement.test)
                     if statement.msg is not None:
                         process_expression(statement.msg)
-                elif isinstance(statement, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
-                    if isinstance(statement, ast.Return) and statement.value is not None:
-                        process_expression(statement.value)
-                    elif isinstance(statement, ast.Raise) and statement.exc is not None:
-                        process_expression(statement.exc)
-                    return False
             return True
 
         process_statements(function.body)
