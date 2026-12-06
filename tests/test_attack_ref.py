@@ -24,14 +24,11 @@ from mizan.attack_ref import (
     mapping_surface,
 )
 from mizan.plugins import PLUGINS
+from mizan.rule_catalog import SECURITY_RULE_IDS
 
 
 def _security_rule_ids():
-    ids = set()
-    for plugin in PLUGINS:
-        if plugin.category == "security":
-            ids.update(plugin.rules)
-    return ids
+    return set(SECURITY_RULE_IDS)
 
 
 class TestProvenanceContract(unittest.TestCase):
@@ -76,7 +73,7 @@ class TestMappingSurface(unittest.TestCase):
     """The mapped set matches the registries exactly — no more, no less."""
 
     def test_mapped_ids_cover_registry_plus_extras(self):
-        expected = _security_rule_ids() | set(ANALYZER_EMITTED_EXTRA)
+        expected = _security_rule_ids()
         mapped = {m["rule_id"] for m in ATTACK_MAPPING}
         self.assertEqual(mapped, expected)
 
@@ -87,7 +84,7 @@ class TestMappingSurface(unittest.TestCase):
     def test_no_unknown_rule_ids(self):
         mapped = {m["rule_id"] for m in ATTACK_MAPPING}
         self.assertEqual(
-            mapped - _security_rule_ids() - set(ANALYZER_EMITTED_EXTRA),
+            mapped - _security_rule_ids(),
             set())
 
     def test_analyzer_emitted_extras_are_mapped(self):
@@ -106,8 +103,7 @@ class TestMappingSurface(unittest.TestCase):
         self.assertTrue(surface["every_mapping_has_provenance"])
         self.assertTrue(surface["every_technique_resolves"])
         self.assertTrue(surface["mapped_rule_ids_covered"])
-        self.assertEqual(surface["registry_gap"],
-                         list(ANALYZER_EMITTED_EXTRA))
+        self.assertEqual(surface["registry_gap"], [])
         self.assertEqual(surface["mapping_count"], 34)
         self.assertEqual(surface["mapped"], 31)
         self.assertEqual(surface["recorded_without_technique"], 3)
