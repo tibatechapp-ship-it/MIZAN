@@ -77,6 +77,15 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True))
         self.assertEqual([x["path"] for x in first["assets"]], ["a.gguf", "b.pt"])
 
+    def test_traversal_entry_limit_bounds_non_asset_tree(self):
+        for index in range(10):
+            (self.root / f"ordinary-{index}.txt").write_text("not a model")
+        report = inventory_ai_assets(self.root, max_entries=3)
+        self.assertEqual(report["entries_visited"], 3)
+        self.assertEqual(report["scan_state"], "partial")
+        self.assertIn("traversal_entry_limit", report["partial_reasons"])
+        self.assertEqual(report["assets_count"], 0)
+
     def test_file_count_limit_also_bounds_symlink_records(self):
         target = self.root / "target"
         target.write_bytes(b"target")
@@ -86,7 +95,10 @@ class AiAssetInventoryTests(unittest.TestCase):
             first.symlink_to(target)
         except (OSError, NotImplementedError):
             self.skipTest("symlinks unavailable on this platform")
-        second.write_bytes(b"weights")
+        try:
+            second.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks unavailable on this platform")
         report = inventory_ai_assets(self.root, max_files=1)
         self.assertEqual(report["assets_count"], 1)
         self.assertEqual(report["assets"][0]["status"], "skipped_symlink")
@@ -112,6 +124,8 @@ class AiAssetInventoryTests(unittest.TestCase):
             inventory_ai_assets(self.root, max_file_bytes=0)
         with self.assertRaisesRegex(ValueError, "max_total_bytes"):
             inventory_ai_assets(self.root, max_total_bytes=1.5)
+        with self.assertRaisesRegex(ValueError, "max_entries"):
+            inventory_ai_assets(self.root, max_entries=0)
 
     def test_directory_walk_errors_make_inventory_partial(self):
         def failing_walk(root, *, followlinks=False, onerror=None):
@@ -119,12 +133,14 @@ class AiAssetInventoryTests(unittest.TestCase):
                 onerror(PermissionError(13, "permission denied", str(self.root / "blocked")))
             yield str(root), [], []
 
-        with patch("mizan.ai_assets.os.walk", side_effect=failing_walk):
+        with patch("mizan.ai_assets.os.scandir", side_effect=PermissionError(
+            13, "permission denied", str(self.root / "blocked")
+        )):
             report = inventory_ai_assets(self.root)
         self.assertEqual(report["scan_state"], "partial")
         self.assertIn("directory_read_error", report["partial_reasons"])
         self.assertEqual(report["read_errors"][0]["error_type"], "PermissionError")
-        self.assertIn("blocked", report["read_errors"][0]["path"])
+        self.assertIn(str(self.root), report["read_errors"][0]["path"])
 
     def test_top_level_cli_command_writes_inventory(self):
         from mizan.cli import main as cli_main

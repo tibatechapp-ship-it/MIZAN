@@ -247,7 +247,12 @@ def _written_names(statements: list[ast.stmt]) -> set[str]:
 
 def _sink(call: ast.Call) -> tuple[str, ast.AST] | None:
     func = call.func
-    if isinstance(func, ast.Attribute) and func.attr in {"execute", "executemany"} and call.args:
+    if isinstance(func, ast.Attribute) and func.attr in {
+        "execute", "executemany", "exec_driver_sql", "raw",
+    } and call.args:
+        # Django QuerySet/Manager.raw and SQLAlchemy Connection.exec_driver_sql
+        # take SQL text as their first argument. Bound values in later
+        # parameters must not taint the SQL-text expression.
         return "sql_execution", call.args[0]
     if isinstance(func, ast.Attribute) and func.attr in {
         "run", "call", "Popen", "check_call", "check_output",
@@ -318,14 +323,60 @@ def analyze_python_project_attack_paths(
     sources: dict[str, str],
     *,
     max_call_depth: int = 6,
+    max_files: int = 256,
+    max_total_bytes: int = 5_000_000,
+    max_candidates: int = 1_000,
 ) -> ProjectAttackPathResult:
     """Analyze bounded source-to-sink flows across explicitly indexed Python files.
 
     Source files are strings supplied by the caller. No filesystem traversal,
-    imports, subprocesses, or execution of analyzed code are performed.
+    imports, subprocesses, or execution of analyzed code are performed. Input
+    size, file count, call depth, and emitted candidate count are bounded.
     """
+    if min(max_call_depth, max_files, max_total_bytes, max_candidates) < 1:
+        raise ValueError("project-flow resource limits must all be positive")
+
+    diagnostics: list[dict] = []
+    sources_by_path: dict[str, str] = {}
+    accepted_bytes = 0
+    for index, path in enumerate(sorted(sources)):
+        normalized_path = str(path)
+        if index >= max_files:
+            diagnostics.append({
+                "code": "project_file_count_limit",
+                "path": normalized_path,
+                "limit": max_files,
+                "message": "Project file-count limit reached; remaining files were not analyzed.",
+            })
+            break
+        content = sources[path]
+        remaining_bytes = max_total_bytes - accepted_bytes
+        # UTF-8 uses at least one byte per code point. Reject obviously oversized
+        # strings before allocating their encoded representation.
+        if len(content) > remaining_bytes:
+            diagnostics.append({
+                "code": "project_source_byte_limit",
+                "path": normalized_path,
+                "limit": max_total_bytes,
+                "message": "Project source-byte budget would be exceeded; this file was not analyzed.",
+            })
+            continue
+        encoded = content.encode("utf-8")
+        if len(encoded) > remaining_bytes:
+            diagnostics.append({
+                "code": "project_source_byte_limit",
+                "path": normalized_path,
+                "limit": max_total_bytes,
+                "message": "Project source-byte budget would be exceeded; this file was not analyzed.",
+            })
+            continue
+        sources_by_path[normalized_path] = content
+        accepted_bytes += len(encoded)
+
+    # The digest identifies exactly the bounded source set that is analyzed.
+    # NUL separators retain the stable v1 path/content framing.
     digest = hashlib.sha256()
-    for path, content in sorted(sources.items()):
+    for path, content in sorted(sources_by_path.items()):
         digest.update(path.encode("utf-8"))
         digest.update(b"\0")
         digest.update(content.encode("utf-8"))
@@ -333,8 +384,6 @@ def analyze_python_project_attack_paths(
     project_sha = digest.hexdigest()
 
     trees: dict[str, ast.Module] = {}
-    sources_by_path = {str(path): content for path, content in sources.items()}
-    diagnostics: list[dict] = []
     for path, content in sources_by_path.items():
         try:
             trees[path] = ast.parse(content, filename=path, type_comments=True)
@@ -523,6 +572,19 @@ def analyze_python_project_attack_paths(
                     if candidate_key in candidate_keys:
                         continue
                     candidate_keys.add(candidate_key)
+                    if len(candidates) >= max_candidates:
+                        if not any(
+                            item.get("code") == "project_candidate_limit"
+                            for item in diagnostics
+                        ):
+                            diagnostics.append({
+                                "code": "project_candidate_limit",
+                                "path": symbol.path,
+                                "line": int(getattr(call, "lineno", 1)),
+                                "limit": max_candidates,
+                                "message": "Project candidate limit reached; additional candidates were suppressed.",
+                            })
+                        continue
                     candidates.append(AttackPathCandidate(
                         candidate_id=f"pap{len(candidates):06d}",
                         source=origin.evidence,
@@ -536,7 +598,11 @@ def analyze_python_project_attack_paths(
                             f"{symbol.module}.{symbol.owner + '.' if symbol.owner else ''}"
                             f"{symbol.name}@{symbol.line}"
                         ),
-                        via_names=origin.via_names + (symbol.name,),
+                        via_names=(
+                            origin.via_names
+                            if origin.via_names and origin.via_names[-1] == symbol.name
+                            else origin.via_names + (symbol.name,)
+                        ),
                     ))
                 return
 
@@ -592,7 +658,20 @@ def analyze_python_project_attack_paths(
             for child in ast.iter_child_nodes(expression):
                 process_expression(child)
 
-        def process_statements(statements: list[ast.stmt]) -> None:
+        def block_may_complete_normally(statements: list[ast.stmt]) -> bool:
+            if not statements:
+                return True
+            last = statements[-1]
+            if isinstance(last, (ast.Raise, ast.Return, ast.Break, ast.Continue)):
+                return False
+            if isinstance(last, ast.If) and last.orelse:
+                return (
+                    block_may_complete_normally(last.body)
+                    or block_may_complete_normally(last.orelse)
+                )
+            return True
+
+        def process_statements(statements: list[ast.stmt]) -> bool:
             for statement in statements:
                 if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
@@ -601,7 +680,7 @@ def analyze_python_project_attack_paths(
                     before_environment = dict(environment)
                     before_parsers = set(parser_names)
 
-                    process_statements(statement.body)
+                    body_completes = process_statements(statement.body)
                     body_environment = dict(environment)
                     body_parsers = set(parser_names)
 
@@ -610,25 +689,38 @@ def analyze_python_project_attack_paths(
                     parser_names.clear()
                     parser_names.update(before_parsers)
                     if statement.orelse:
-                        process_statements(statement.orelse)
+                        else_completes = process_statements(statement.orelse)
                         else_environment = dict(environment)
                         else_parsers = set(parser_names)
                     else:
+                        else_completes = True
                         else_environment = dict(before_environment)
                         else_parsers = set(before_parsers)
 
+                    completing_environments = []
+                    completing_parsers = []
+                    if body_completes:
+                        completing_environments.append(body_environment)
+                        completing_parsers.append(body_parsers)
+                    if else_completes:
+                        completing_environments.append(else_environment)
+                        completing_parsers.append(else_parsers)
                     joined: dict[str, tuple[_Origin, ...]] = {}
-                    names = set(body_environment) | set(else_environment)
+                    names = set().union(*(set(item) for item in completing_environments)) if completing_environments else set()
                     for name in names:
                         origins = tuple(dict.fromkeys(
-                            body_environment.get(name, ()) + else_environment.get(name, ())
+                            origin
+                            for branch_environment in completing_environments
+                            for origin in branch_environment.get(name, ())
                         ))
                         if origins:
                             joined[name] = origins
                     environment.clear()
                     environment.update(joined)
                     parser_names.clear()
-                    parser_names.update(body_parsers & else_parsers)
+                    parser_names.update(set.intersection(*completing_parsers) if completing_parsers else set())
+                    if not completing_environments:
+                        return False
                     continue
                 if isinstance(statement, ast.Try):
                     before_environment = dict(environment)
@@ -636,27 +728,52 @@ def analyze_python_project_attack_paths(
                     branch_environments = []
                     branch_parsers = []
 
-                    process_statements(statement.body)
+                    body_completes = process_statements(statement.body)
+                    exception_environment = dict(environment)
+                    exception_parsers = set(parser_names)
                     normal_environment = dict(environment)
                     normal_parsers = set(parser_names)
-                    if statement.orelse:
-                        process_statements(statement.orelse)
+                    if body_completes and statement.orelse:
+                        body_completes = process_statements(statement.orelse)
                         normal_environment = dict(environment)
                         normal_parsers = set(parser_names)
-                    branch_environments.append(normal_environment)
-                    branch_parsers.append(normal_parsers)
+                    if body_completes:
+                        branch_environments.append(normal_environment)
+                        branch_parsers.append(normal_parsers)
 
+                    # Exception handlers may be entered after any statement in
+                    # the try suite. Join pre-try and post-suite states to avoid
+                    # losing taint assigned before a later exception.
+                    handler_entry = {}
+                    for name in set(before_environment) | set(exception_environment):
+                        origins = tuple(dict.fromkeys(
+                            before_environment.get(name, ())
+                            + exception_environment.get(name, ())
+                        ))
+                        if origins:
+                            handler_entry[name] = origins
+                    handler_parser_entry = before_parsers & exception_parsers
+                    handler_abrupt = False
                     for handler in statement.handlers:
                         environment.clear()
-                        environment.update(before_environment)
+                        environment.update(handler_entry)
                         parser_names.clear()
-                        parser_names.update(before_parsers)
-                        process_statements(handler.body)
-                        branch_environments.append(dict(environment))
-                        branch_parsers.append(set(parser_names))
+                        parser_names.update(handler_parser_entry)
+                        handler_completes = process_statements(handler.body)
+                        handler_abrupt = handler_abrupt or not handler_completes
+                        if handler.name:
+                            environment.pop(handler.name, None)
+                            parser_names.discard(handler.name)
+                        if handler_completes:
+                            branch_environments.append(dict(environment))
+                            branch_parsers.append(set(parser_names))
 
+                    abrupt_path_with_finally = (
+                        (not body_completes or handler_abrupt)
+                        and bool(statement.finalbody)
+                    )
                     joined: dict[str, tuple[_Origin, ...]] = {}
-                    names = set().union(*(set(item) for item in branch_environments))
+                    names = set().union(*(set(item) for item in branch_environments)) if branch_environments else set()
                     for name in names:
                         origins = tuple(dict.fromkeys(
                             origin
@@ -665,14 +782,188 @@ def analyze_python_project_attack_paths(
                         ))
                         if origins:
                             joined[name] = origins
+
+                    # finally also runs for abrupt exits. This bounded model
+                    # cannot preserve each pending completion independently;
+                    # widen its entry state and emit an explicit diagnostic.
+                    if abrupt_path_with_finally:
+                        for name in set(before_environment) | set(exception_environment):
+                            origins = tuple(dict.fromkeys(
+                                before_environment.get(name, ())
+                                + exception_environment.get(name, ())
+                                + joined.get(name, ())
+                            ))
+                            if origins:
+                                joined[name] = origins
+                        diagnostics.append({
+                            "code": "project_finally_abrupt_completion_not_fully_modeled",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": "TryFinally",
+                            "message": "A try/handler path exits abruptly; finally is analyzed with a widened state, but pending completion override semantics are not modeled.",
+                        })
+
                     environment.clear()
                     environment.update(joined)
+                    parser_sets = branch_parsers or [before_parsers]
                     parser_names.clear()
-                    parser_names.update(set.intersection(*branch_parsers) if branch_parsers else before_parsers)
+                    parser_names.update(set.intersection(*parser_sets))
                     if statement.finalbody:
-                        process_statements(statement.finalbody)
+                        if not process_statements(statement.finalbody):
+                            return False
+                    if not branch_environments:
+                        # A normal finally suite does not cancel a pending
+                        # return/raise/break/continue from the try or handler.
+                        return False
                     continue
-                if isinstance(statement, (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Match)):
+                if isinstance(statement, (ast.For, ast.While)):
+                    # A bounded may-analysis: include the zero-iteration path
+                    # and iterate the loop body to a small fixed point. Reject
+                    # abrupt/nested control flow rather than guessing its join.
+                    class LoopBoundaryVisitor(ast.NodeVisitor):
+                        unsupported = False
+
+                        def visit_FunctionDef(self, _node):
+                            return
+
+                        def visit_AsyncFunctionDef(self, _node):
+                            return
+
+                        def visit_Lambda(self, _node):
+                            return
+
+                        def visit_ClassDef(self, _node):
+                            return
+
+                        def visit_For(self, node):
+                            if node is not statement:
+                                self.unsupported = True
+                            self.generic_visit(node)
+
+                        def visit_AsyncFor(self, _node):
+                            self.unsupported = True
+
+                        def visit_While(self, node):
+                            if node is not statement:
+                                self.unsupported = True
+                            self.generic_visit(node)
+
+                        def visit_Break(self, _node):
+                            self.unsupported = True
+
+                        def visit_Continue(self, _node):
+                            self.unsupported = True
+
+                        def visit_Return(self, _node):
+                            self.unsupported = True
+
+                        def visit_Raise(self, _node):
+                            self.unsupported = True
+
+                        def visit_Try(self, _node):
+                            self.unsupported = True
+
+                        def visit_With(self, _node):
+                            self.unsupported = True
+
+                        def visit_AsyncWith(self, _node):
+                            self.unsupported = True
+
+                        def visit_Match(self, _node):
+                            self.unsupported = True
+
+                    boundary = LoopBoundaryVisitor()
+                    for child in statement.body:
+                        boundary.visit(child)
+                    unsupported = (
+                        boundary.unsupported
+                        or bool(statement.orelse)
+                        or isinstance(statement, ast.AsyncFor)
+                    )
+                    if unsupported:
+                        diagnostics.append({
+                            "code": "project_control_flow_not_analyzed",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": type(statement).__name__,
+                            "message": "Loop contains else/abrupt/nested control flow outside the bounded loop model; affected bindings are invalidated.",
+                        })
+                        for name in _written_names([statement]):
+                            environment.pop(name, None)
+                            parser_names.discard(name)
+                        continue
+
+                    if isinstance(statement, ast.For):
+                        process_expression(statement.iter)
+                    else:
+                        process_expression(statement.test)
+
+                    before_environment = dict(environment)
+                    before_parsers = set(parser_names)
+                    loop_targets = (
+                        set(_target_names(statement.target))
+                        if isinstance(statement, ast.For) else set()
+                    )
+                    invalidated_parser_targets = loop_targets & before_parsers
+                    if invalidated_parser_targets:
+                        diagnostics.append({
+                            "code": "project_loop_binding_not_analyzed",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "names": sorted(invalidated_parser_targets),
+                            "message": "A loop target may rebind a recognized request-parser variable; parser identity is invalidated.",
+                        })
+                    for name in loop_targets:
+                        environment.pop(name, None)
+                        parser_names.discard(name)
+
+                    current_environment = dict(environment)
+                    current_parsers = set(parser_names)
+                    converged = False
+                    for _iteration in range(4):
+                        environment.clear()
+                        environment.update(current_environment)
+                        parser_names.clear()
+                        parser_names.update(current_parsers)
+                        process_statements(statement.body)
+                        body_environment = dict(environment)
+                        body_parsers = set(parser_names)
+
+                        joined_environment = {}
+                        for name in set(before_environment) | set(body_environment):
+                            origins = tuple(dict.fromkeys(
+                                before_environment.get(name, ()) + body_environment.get(name, ())
+                            ))
+                            if origins:
+                                joined_environment[name] = origins
+                        joined_parsers = before_parsers & body_parsers
+                        if (
+                            joined_environment == current_environment
+                            and joined_parsers == current_parsers
+                        ):
+                            converged = True
+                            current_environment = joined_environment
+                            current_parsers = joined_parsers
+                            break
+                        current_environment = joined_environment
+                        current_parsers = joined_parsers
+
+                    environment.clear()
+                    environment.update(current_environment)
+                    parser_names.clear()
+                    parser_names.update(current_parsers)
+                    if not converged:
+                        diagnostics.append({
+                            "code": "project_loop_fixed_point_limit",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": type(statement).__name__,
+                            "iterations": 4,
+                            "message": "Loop analysis reached its iteration bound; joined origins are retained conservatively.",
+                        })
+                    continue
+
+                if isinstance(statement, (ast.AsyncFor, ast.With, ast.AsyncWith, ast.Match)):
                     diagnostics.append({
                         "code": "project_control_flow_not_analyzed",
                         "path": symbol.path,
@@ -751,14 +1042,21 @@ def analyze_python_project_attack_paths(
                     continue
                 if isinstance(statement, ast.Expr):
                     process_expression(statement.value)
-                elif isinstance(statement, ast.Return) and statement.value is not None:
-                    process_expression(statement.value)
-                elif isinstance(statement, ast.Raise) and statement.exc is not None:
-                    process_expression(statement.exc)
+                elif isinstance(statement, ast.Return):
+                    if statement.value is not None:
+                        process_expression(statement.value)
+                    return False
+                elif isinstance(statement, ast.Raise):
+                    if statement.exc is not None:
+                        process_expression(statement.exc)
+                    return False
+                elif isinstance(statement, (ast.Break, ast.Continue)):
+                    return False
                 elif isinstance(statement, ast.Assert):
                     process_expression(statement.test)
                     if statement.msg is not None:
                         process_expression(statement.msg)
+            return True
 
         process_statements(function.body)
 

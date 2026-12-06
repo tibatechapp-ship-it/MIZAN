@@ -1,5 +1,3 @@
-> **Current-state correction — 2026-12-06 (supersedes stale statements below):** PR #87 adds the bounded project-level analyzer and emits a static Postgraas source-to-SQL candidate across six pinned files. PR #88 includes parser/backend binding hardening, bounded loop may-analysis, bounded try/except joins, and explicit normal-completion propagation. On head `641be2774e94e3e88c7a50511b973258b23aa4da`, bare/valued `return` and `raise`, plus `break`/`continue`, stop the current block; `if` joins only branches that may continue. A regression on intermediate head `c11aa68` was caught by two tests and fixed before the passing exact-head CI. The passing head completed Python 3.11–3.15, 1,422 tests (8 skipped), independent corpus, wheel/installed-CLI smoke, and Security Scan; CycloneDX validation was skipped by workflow condition. The newer PR #88 head `7c1675e11eb34c407a450aa449b49f5321332fc6` adds file-count (256), source-byte (5,000,000), and candidate (1,000) ceilings with explicit diagnostics and four tests; its exact-head CI/Security checks are queued, so these newest resource-limit changes are not yet verified. ORM coverage remains experimental: Django `raw()`, SQLAlchemy `exec_driver_sql()`, nested `text(dynamic_sql)`, and structured-query negative controls only. Exact framework identity and broader ORM APIs remain open. `finally` pending-completion override semantics, typed handler reachability, nested/abrupt loop semantics, independent review, measured runtime/memory profiles, and production integration remain open. Runtime reachability and exploitability remain `not_assessed`.
-
 # G2 Python Attack-Path & Module-Index Audit
 
 **Date:** 2026-12-06  
@@ -122,8 +120,8 @@ control-flow joins, or sanitizers.
 
 ### Exact-head project-flow validation
 
-Validated on PR #87 head
-`0cd59c0acd9a9aa0a00ef4ac683d52d9be303cfa`:
+Validated on the pre-fix PR #87 head
+`0f481bd1a4721e3cf8499ef0eb44f8ee3694edd7`:
 
 - The pinned Postgraas CVE-2018-25088 project observation emitted a static SQL source-to-sink candidate.
 - The evidence trace includes both

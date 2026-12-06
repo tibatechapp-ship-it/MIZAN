@@ -25,6 +25,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertTrue(result.candidates)
         self.assertTrue(all(item.sink_kind == "sql_execution" for item in result.candidates))
         self.assertTrue(all(item.source.family == "request" for item in result.candidates))
+        for candidate in result.candidates:
+            self.assertFalse(any(
+                left == right
+                for left, right in zip(candidate.via_names, candidate.via_names[1:])
+            ), candidate.via_names)
         self.assertTrue(any(
             item.sink_line in {22, 24}
             and "create_postgres_db" in item.via_names
@@ -90,7 +95,7 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0].source.family, "request")
         self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
 
-    def test_parser_rebinding_in_unsupported_loop_invalidates_source(self):
+    def test_parser_rebinding_in_bounded_loop_invalidates_source(self):
         sources = {
             "app.py": (
                 "from flask_restful import reqparse\n"
@@ -107,7 +112,7 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
         self.assertEqual(result.candidates, ())
         self.assertIn(
-            "project_control_flow_not_analyzed",
+            "project_loop_binding_not_analyzed",
             {item["code"] for item in result.diagnostics},
         )
 
@@ -233,6 +238,443 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         result = analyze_python_project_attack_paths(sources)
 
         self.assertEqual(result.candidates, ())
+
+
+    def test_except_target_binding_is_cleared_after_handler(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    try:\n"
+                "        raise RuntimeError()\n"
+                "    except Exception as error:\n"
+                "        pass\n"
+                "    subprocess.run(error)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        # Python deletes the except target after the handler; the earlier
+        # tainted value must not leak through that rebinding/deletion.
+        self.assertEqual(result.candidates, ())
+
+    def test_try_except_paths_join_tainted_and_untainted_values(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "    except ValueError:\n"
+                "        command = 'safe'\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_finally_reassignment_clears_tainted_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    try:\n"
+                "        pass\n"
+                "    finally:\n"
+                "        command = 'fixed'\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+    def test_for_loop_joins_zero_iteration_and_tainted_iteration_paths(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(items):\n"
+                "    command = 'safe'\n"
+                "    for item in items:\n"
+                "        command = input()\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+        self.assertNotIn(
+            "project_control_flow_not_analyzed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_loop_fixed_point_propagates_taint_through_loop_carried_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    alias = command\n"
+                "    while flag:\n"
+                "        alias = input()\n"
+                "        command = alias\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_loop_with_break_invalidates_written_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(items):\n"
+                "    command = input()\n"
+                "    for item in items:\n"
+                "        command = 'safe'\n"
+                "        break\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertIn(
+            "project_control_flow_not_analyzed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+
+
+    def test_try_handler_receives_bindings_assigned_before_later_raise(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "        raise ValueError()\n"
+                "    except ValueError:\n"
+                "        subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_try_else_is_not_analyzed_when_try_suite_always_raises(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        raise ValueError()\n"
+                "    except ValueError:\n"
+                "        pass\n"
+                "    else:\n"
+                "        command = input()\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
+    def test_django_raw_detects_dynamic_sql_text(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    query = 'SELECT * FROM users WHERE name = ' + input()\n"
+                "    User.objects.raw(query, params=['fixed'])\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_django_raw_does_not_taint_sql_from_bound_params(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    query = 'SELECT * FROM users WHERE name = %s'\n"
+                "    User.objects.raw(query, params=[input()])\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_sqlalchemy_exec_driver_sql_detects_dynamic_sql_text(self):
+        sources = {
+            "app.py": (
+                "def handler(connection):\n"
+                "    query = 'SELECT * FROM users WHERE name = ' + input()\n"
+                "    connection.exec_driver_sql(query, {'name': 'fixed'})\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_sqlalchemy_execute_does_not_taint_static_text_from_bound_params(self):
+        sources = {
+            "app.py": (
+                "from sqlalchemy import text\n"
+                "def handler(session):\n"
+                "    statement = text('SELECT * FROM users WHERE name = :name')\n"
+                "    session.execute(statement, {'name': input()})\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
+    def test_return_stops_flow_to_later_sink(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    return\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_raise_stops_flow_to_later_sink(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    raise ValueError()\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_if_branch_that_returns_does_not_taint_fallthrough_path(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    if flag:\n"
+                "        command = input()\n"
+                "        return\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_finally_does_not_cancel_pending_return(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "        return\n"
+                "    finally:\n"
+                "        marker = 'cleanup'\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertTrue(any(
+            item.get("code") == "project_finally_abrupt_completion_not_fully_modeled"
+            for item in result.diagnostics
+        ))
+
+
+
+    def test_sqlalchemy_execute_detects_dynamic_text_expression(self):
+        sources = {
+            "app.py": (
+                "from sqlalchemy import text\n"
+                "def handler(session):\n"
+                "    statement = text('SELECT * FROM users WHERE name = ' + input())\n"
+                "    session.execute(statement)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_django_structured_filter_is_not_a_raw_sql_sink(self):
+        sources = {
+            "app.py": (
+                "def handler():\n"
+                "    User.objects.filter(name=input())\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_sqlalchemy_structured_filter_by_is_not_a_raw_sql_sink(self):
+        sources = {
+            "app.py": (
+                "def handler(query):\n"
+                "    query.filter_by(name=input())\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
+
+    def test_project_file_count_limit_is_explicit(self):
+        result = analyze_python_project_attack_paths(
+            {"a.py": "value = 1\n", "b.py": "value = 2\n"},
+            max_files=1,
+        )
+
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_file_count_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_source_byte_limit_is_explicit(self):
+        result = analyze_python_project_attack_paths(
+            {"app.py": "value = 'larger than budget'\n"},
+            max_total_bytes=4,
+        )
+
+        self.assertEqual(result.file_count, 0)
+        self.assertTrue(any(
+            item.get("code") == "project_source_byte_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_sha_uses_stable_nul_delimited_sorted_sources(self):
+        import hashlib
+
+        sources = {"z.py": "value = 2\n", "a.py": "value = 1\n"}
+        result = analyze_python_project_attack_paths(sources)
+        expected = hashlib.sha256()
+        for path, content in sorted(sources.items()):
+            expected.update(path.encode("utf-8"))
+            expected.update(b"\0")
+            expected.update(content.encode("utf-8"))
+            expected.update(b"\0")
+        self.assertEqual(result.source_sha256, expected.hexdigest())
+
+    def test_project_sha_only_covers_sources_accepted_by_limits(self):
+        import hashlib
+
+        sources = {
+            "a.py": "x=1\n",
+            "b.py": "this file is beyond the byte budget\n",
+        }
+        result = analyze_python_project_attack_paths(
+            sources, max_total_bytes=len(sources["a.py"].encode("utf-8"))
+        )
+        expected = hashlib.sha256()
+        expected.update(b"a.py")
+        expected.update(b"\0")
+        expected.update(sources["a.py"].encode("utf-8"))
+        expected.update(b"\0")
+        self.assertEqual(result.source_sha256, expected.hexdigest())
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_source_byte_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_file_limit_does_not_encode_unselected_sources(self):
+        class MustNotEncode(str):
+            def encode(self, *args, **kwargs):
+                raise AssertionError("source beyond max_files was encoded")
+
+        result = analyze_python_project_attack_paths(
+            {"a.py": "value = 1\n", "z.py": MustNotEncode("not selected")},
+            max_files=1,
+        )
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_file_count_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_candidate_limit_suppresses_excess_candidates(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "import os\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    subprocess.run(command)\n"
+                "    os.system(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(
+            sources,
+            max_candidates=1,
+        )
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertTrue(any(
+            item.get("code") == "project_candidate_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_resource_limits_must_be_positive(self):
+        with self.assertRaises(ValueError):
+            analyze_python_project_attack_paths(
+                {"app.py": "value = 1\n"},
+                max_files=0,
+            )
+
 
 
 if __name__ == "__main__":
