@@ -428,7 +428,7 @@ MIZAN وكيل اختراق — قائمة «ما لن نفعله» أعلاه �
 | Remediation Intelligence | خطتا `repair`/`fix` + فرز الخطورة | بيانات KEV/الثقة متاحة الآن (7-A) — التنفيذ تالٍ |
 | Risk Prioritization | `severity_of` + reachability معلوماتي | بيانات KEV/الثقة متاحة الآن (7-A) — التنفيذ تالٍ |
 | Security Graph | لا شيء | PoC بحثي خلف بوابة P1 — لا ادعاء قبل القياس |
-| Attack Path Analysis | taint داخل-الملف PoC | عبر-الملفات يبقى P3 بحثي بقياس زمن معلن |
+| Attack Path Analysis | محلل Python ساكن محدود داخل الملف + امتداد تجريبي معزول عبر الملفات (PR #86–#88؛ Postgraas static candidate على ستة ملفات؛ bounded `for`/`while` may-analysis بحد أربع دورات؛ تجارب Django `raw` وSQLAlchemy `exec_driver_sql` مع فصل أولي للمعاملات المربوطة) | التوسعة ليست إنتاجية: أشكال الحلقات/الإنهاء والاستثناءات المتقدمة وتوسعة ORM والتحقق من هوية الأطر والمراجعة المستقلة وقياس الأداء وبوابات التكامل ما زالت مفتوحة؛ لا runtime/exploitability claim |
 | Threat Correlation / Incident Intelligence / Behavioral Analytics / Policy Decision | لا شيء | مسودات مواصفات خلف الموجة 7 — لا كود قبل البوابة |
 
 ### و) المختبر الأمني المستقل — سيناريوهات، ولا نسبة حماية عامة أبدًا
@@ -503,3 +503,23 @@ dynamic-execution (R-1)، وصمت كامل أمام الإسناد النمطي
 2026-12-01 (M-1/M-2/M-3) وثّقتها هذه الإضافة والإضافتان المؤرختان في
 CHANGELOG و§18 — مغلقًا انحراف الوثائق الذي قاسه محرك الوثائق نفسه
 (7 مواقع doc-needs-review عند 892c2af مقابل صفر عند 278866e).
+
+
+---
+
+## تحديث مؤرخ 2026-12-06 — مصالحة مسار تحليل هجوم Python (Issue #70 / PR #86–#88)
+
+هذا التحديث يصحح وصف Attack Path Analysis التاريخي أعلاه وفق الأدلة المنشورة في سلسلة المراجعة الحالية، ولا يعلن اكتمال المسار أو إدخاله إلى `mizan scan`.
+
+- **الموجود فعليًا:** PR #86 وسّع تحليل AST داخل الملف وفهرسة الوحدات؛ PR #87 أضاف واجهة مشروع مستقلة محدودة، وأنتجت على ستة ملفات Postgraas المثبتة مرشحًا ساكنًا من Flask-RESTful RequestParser إلى `cursor.execute()`؛ PR #88 أصلح ست حالات حدودية في هوية RequestParser وربط Flask backend.
+- **حالة العينة التاريخية Postgraas CVE-2018-25088:** لم تعد «غير مكتشفة» في قياس PR #87. الحالة الصحيحة هي «static source-to-sink candidate emitted» مع بقاء runtime reachability وexploitability `not_assessed`، والمراجعة البشرية المستقلة معلقة.
+- **ما اكتمل منذ خط الأساس:** bounded `for`/`while` may-analysis (zero-iteration join، 4-pass cap)؛ إيقاف تدفق المحلل عند `return/raise/break/continue`؛ دمج الفروع التي تكمل التنفيذ فقط؛ تحسين `try/except` و`try/else`؛ تشخيص صريح عندما يمر `finally` عبر مسار abrupt لا يحافظ النموذج على completion الخاص به. أضيفت اختبارات حدودية على PR #88. كما أضيفت تجارب ORM للنص الديناميكي عبر Django `raw` وSQLAlchemy `exec_driver_sql` و`text(dynamic_sql)`، مع ضوابط سلبية لـ bound parameters وDjango `filter` وSQLAlchemy `filter_by`.
+- **ما لم يكتمل:** دلالات `finally` الدقيقة لكل pending completion، typed handler reachability، الحلقات ذات abrupt exits/nesting/else، إثبات هوية Django/SQLAlchemy وتغطية `RawSQL`/`extra()`/dynamic identifiers/wrappers، مراجعة مستقلة للعينات الثماني، وقياس الأداء/حدود الموارد قبل أي توسيع إنتاجي.
+
+- **تحديث تدفق abrupt completion (PR #88):** الرأس `641be2774e94e3e88c7a50511b973258b23aa4da` يوقف التحليل بعد bare/valued `return` و`raise` و`break` و`continue`، ويستبعد فروع `if` التي لا تكمل التنفيذ من join. أصلحنا فشل CI في الرأس الوسيط `c11aa68` بعد أن كشف اختباران أن `return`/`raise` كانا يمران عبر فروع معالجة التعبير القديمة. الرأس النهائي اجتاز CI وSecurity Scan: 1,422 اختباراً، 8 متخطاة، Python 3.11–3.15، Corpus مستقل، وبناء Wheel/CLI. تحقق CycloneDX متخطى بشرط سير العمل.
+- **حدود الموارد الأولية (PR #88):** أضيفت حدود افتراضية 256 ملفاً، و5,000,000 بايت للمصادر، و1,000 مرشح، إضافة إلى حد عمق الاستدعاء الحالي؛ تجاوز كل حد يصدر diagnostic ولا يُخفى كأنه فحص كامل. أضيفت أربعة اختبارات للحدود والقيم غير الصالحة. الرأس `7c1675e11eb34c407a450aa449b49f5321332fc6` اجتاز CI وSecurity Scan: 1,426 اختباراً، 8 متخطاة، Python 3.11–3.15، Corpus مستقل، وWheel/CLI smoke. تحقق CycloneDX متخطى بشرط سير العمل.
+- **بوابة الإنتاج:** لا ربط مع `mizan scan` ولا تغيير شدة findings قبل اكتمال بوابات Issue #70 ومراجعة بشرية مسجلة. جميع نتائج المحلل ساكنة، ولا تنفذ مصدر الهدف أو تثبت قابلية الاستغلال.
+- **الأرقام الاصطناعية:** 10 حالات مدعومة (TP=7, TN=3, FP=0, FN=0)، وحالة unsupported واحدة وحالتان out-of-scope؛ هذه المقاييس تخص المجموعة الاصطناعية المدعومة فقط ولا تمثل دقة ميدانية.
+- **مرجع الحالة التفصيلي:** Issue #70، وPR #87، وPR #88، ووثيقة `docs/security/G2_PYTHON_ATTACK_PATH_AUDIT_2026-12-06.md`.
+
+يُقرأ هذا التحديث على أنه أحدث من الصياغات التاريخية التي تصف المسار بأنه داخل الملف فقط أو تصف Postgraas بأنه لم يُكتشف.
