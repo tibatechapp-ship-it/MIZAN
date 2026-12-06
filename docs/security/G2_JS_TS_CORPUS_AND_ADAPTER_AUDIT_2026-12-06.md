@@ -96,7 +96,7 @@ Before JS/TS security rules or production adapters are enabled:
 - JS/TS syntax adapter: experimental PR work only.
 - JS/TS symbol/scope inventory: experimental and semantically incomplete.
 - Tree-sitter TypeScript parser: blocked by compiler disagreement.
-- `.mjs` / `.cjs` source discovery: narrow fix implemented in this branch; CI pending.
+- `.mjs` / `.cjs` source discovery: narrow fix implemented and covered by regression tests. On the implementation predecessor head `b1b30118566b93ee42c93e9da0c202fb3e81d32a`, MIZAN CI and MIZAN Security Scan passed for both `pull_request` and `push`; MIZAN Automated Scan passed on `push` and was not present in the `pull_request` run list. This is historical evidence for that exact head, not a claim about later documentation-only revisions. These checks validate the narrow discovery change only, not JS/TS semantic analysis or production security support.
 - JS/TS production security rules: not authorized by current evidence.
 
 **Conclusion:** advance JS/TS through reproducible corpus and independent adjudication first. Do not convert parser success or parser disagreement into vulnerability evidence.

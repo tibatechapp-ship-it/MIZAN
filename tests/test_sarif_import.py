@@ -362,7 +362,7 @@ class ExternalSarifCompatibilityTests(unittest.TestCase):
     def test_gitleaks_and_trivy_provenance_round_trip(self):
         fixture_root = Path(__file__).parent / "fixtures" / "sarif"
         cases = (
-            ("gitleaks.sarif", "gitleaks", "test-rule", "v8.0.0", None, "auth.py"),
+            ("gitleaks.sarif", "gitleaks", "aws-access-key", "v8.0.0", None, "auth.py"),
             (
                 "trivy.sarif",
                 "Trivy",
