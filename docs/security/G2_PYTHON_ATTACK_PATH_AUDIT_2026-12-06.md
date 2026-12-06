@@ -1,3 +1,5 @@
+> **Current-state correction — 2026-12-06 (supersedes stale statements below):** PR #87 adds the bounded project-level analyzer and emits a static Postgraas source-to-SQL candidate across six pinned files. PR #88 hardens parser/backend source bindings with six regression tests. Therefore, statements below saying that Postgraas remains undetected/out-of-scope or that no cross-module path is implemented describe the earlier PR #86 baseline, not the current #87/#88 stack. Runtime reachability and exploitability remain `not_assessed`; independent human adjudication, loop/exception semantics, ORM coverage, full eight-sample re-evaluation, and production integration gates remain open. See Issue #70 and the 2026-12-06 roadmap reconciliation.
+
 # G2 Python Attack-Path & Module-Index Audit
 
 **Date:** 2026-12-06  
