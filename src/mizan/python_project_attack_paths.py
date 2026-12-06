@@ -348,7 +348,7 @@ def analyze_python_project_attack_paths(
     receiver_types: dict[str, tuple[ModuleSymbol, ...]] = {}
     app_factory_types: dict[tuple[str, str], ModuleSymbol] = {}
     for path, tree in trees.items():
-        for statement in tree.body:
+        for statement in ast.walk(tree):
             if not isinstance(statement, ast.Assign):
                 continue
             for target in statement.targets:
