@@ -235,5 +235,63 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates, ())
 
 
+    def test_except_target_binding_is_cleared_after_handler(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler():\\n"
+                "    error = input()\\n"
+                "    try:\\n"
+                "        raise RuntimeError()\\n"
+                "    except Exception as error:\\n"
+                "        pass\\n"
+                "    subprocess.run(error)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        # Python deletes the except target after the handler; the earlier
+        # tainted value must not leak through that rebinding/deletion.
+        self.assertEqual(result.candidates, ())
+
+    def test_try_except_paths_join_tainted_and_untainted_values(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler(flag):\\n"
+                "    command = 'safe'\\n"
+                "    try:\\n"
+                "        command = input()\\n"
+                "    except ValueError:\\n"
+                "        command = 'safe'\\n"
+                "    subprocess.run(command)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_finally_reassignment_clears_tainted_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler():\\n"
+                "    command = input()\\n"
+                "    try:\\n"
+                "        pass\\n"
+                "    finally:\\n"
+                "        command = 'fixed'\\n"
+                "    subprocess.run(command)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+
 if __name__ == "__main__":
     unittest.main()
