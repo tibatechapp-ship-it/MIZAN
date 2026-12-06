@@ -681,11 +681,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_for_target_inherits_taint_from_request_iterable(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler():\\n"
-                "    commands = request.json['commands']\\n"
-                "    for command in commands:\\n"
-                "        subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler():\n"
+                "    commands = request.json['commands']\n"
+                "    for command in commands:\n"
+                "        subprocess.run(command)\n"
             ),
         }
         result = analyze_python_project_attack_paths(sources)
@@ -696,11 +696,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_destructured_for_targets_inherit_iterable_taint_conservatively(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler():\\n"
-                "    pairs = request.json['commands']\\n"
-                "    for command, metadata in pairs:\\n"
-                "        subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler():\n"
+                "    pairs = request.json['commands']\n"
+                "    for command, metadata in pairs:\n"
+                "        subprocess.run(command)\n"
             ),
         }
         result = analyze_python_project_attack_paths(sources)
@@ -710,14 +710,14 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_except_handler_retains_taint_from_intermediate_try_state(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "def handler():\\n"
-                "    try:\\n"
-                "        command = input()\\n"
-                "        may_raise()\\n"
-                "        command = 'safe'\\n"
-                "    except Exception:\\n"
-                "        subprocess.run(command)\\n"
+                "import subprocess\n"
+                "def handler():\n"
+                "    try:\n"
+                "        command = input()\n"
+                "        may_raise()\n"
+                "        command = 'safe'\n"
+                "    except Exception:\n"
+                "        subprocess.run(command)\n"
             ),
         }
         result = analyze_python_project_attack_paths(sources)
@@ -727,10 +727,10 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_async_entry_point_is_reported_as_partial_not_silently_skipped(self):
         sources = {
             "app.py": (
-                "import subprocess\\n"
-                "async def handler():\\n"
-                "    command = request.args.get('cmd')\\n"
-                "    subprocess.run(command)\\n"
+                "import subprocess\n"
+                "async def handler():\n"
+                "    command = request.args.get('cmd')\n"
+                "    subprocess.run(command)\n"
             ),
         }
         result = analyze_python_project_attack_paths(sources)
