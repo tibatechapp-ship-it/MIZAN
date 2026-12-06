@@ -762,7 +762,20 @@ def analyze_python_project_attack_paths(
 
                     before_environment = dict(environment)
                     before_parsers = set(parser_names)
-                    for name in _target_names(statement.target) if isinstance(statement, ast.For) else ():
+                    loop_targets = (
+                        set(_target_names(statement.target))
+                        if isinstance(statement, ast.For) else set()
+                    )
+                    invalidated_parser_targets = loop_targets & before_parsers
+                    if invalidated_parser_targets:
+                        diagnostics.append({
+                            "code": "project_loop_binding_not_analyzed",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "names": sorted(invalidated_parser_targets),
+                            "message": "A loop target may rebind a recognized request-parser variable; parser identity is invalidated.",
+                        })
+                    for name in loop_targets:
                         environment.pop(name, None)
                         parser_names.discard(name)
 
