@@ -750,7 +750,9 @@ def analyze_python_project_attack_paths(
                     if statement.finalbody:
                         if not process_statements(statement.finalbody):
                             return False
-                    if not branch_environments and not statement.finalbody:
+                    if not branch_environments:
+                        # A normal finally suite does not cancel a pending
+                        # return/raise/break/continue from the try or handler.
                         return False
                     continue
                 if isinstance(statement, (ast.For, ast.While)):
