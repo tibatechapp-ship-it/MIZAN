@@ -354,7 +354,7 @@ def analyze_python_project_attack_paths(
             nodes[(path, owner, name, line)] = node
 
     receiver_types: dict[str, tuple[ModuleSymbol, ...]] = {}
-    app_factory_types: dict[tuple[str, str], ModuleSymbol] = {}
+    app_factory_type_sets: set[tuple[tuple[str, str], ...]] = set()
     for path, tree in trees.items():
         for statement in ast.walk(tree):
             if not isinstance(statement, ast.Assign):
@@ -376,19 +376,36 @@ def analyze_python_project_attack_paths(
                 classes = infer_factory_return_types(
                     factory.path, factory_source, factory.name, index
                 )
-                for item in classes:
-                    app_factory_types[(item.module, item.name)] = item
-    if app_factory_types:
-        app_types = tuple(app_factory_types[key] for key in sorted(app_factory_types))
+                if classes:
+                    app_factory_type_sets.add(tuple(
+                        sorted((item.module, item.name) for item in classes)
+                    ))
+    if len(app_factory_type_sets) == 1:
+        app_type_keys = next(iter(app_factory_type_sets))
+        app_types = tuple(
+            index.modules[module].classes[name]
+            for module, name in app_type_keys
+        )
         for path, tree in trees.items():
-            imported_current_app = any(
-                isinstance(node, ast.ImportFrom)
-                and node.module == "flask"
-                and any(alias.name == "current_app" for alias in node.names)
+            current_app_aliases = {
+                alias.asname or alias.name
                 for node in tree.body
-            )
-            if imported_current_app:
-                receiver_types["current_app.postgraas_backend"] = app_types
+                if isinstance(node, ast.ImportFrom) and node.module == "flask"
+                for alias in node.names
+                if alias.name == "current_app"
+            }
+            for alias in current_app_aliases:
+                receiver_types[f"{alias}.postgraas_backend"] = app_types
+    elif len(app_factory_type_sets) > 1:
+        diagnostics.append({
+            "code": "project_backend_factory_ambiguous",
+            "path": "<project>",
+            "line": 1,
+            "message": (
+                "Multiple distinct explicit backend factory result sets exist; "
+                "current_app backend dispatch is not resolved."
+            ),
+        })
 
     candidates: list[AttackPathCandidate] = []
     candidate_keys: set[tuple] = set()
@@ -523,9 +540,14 @@ def analyze_python_project_attack_paths(
                     ))
                 return
 
+            active_receiver_types = {
+                receiver_name: receiver_symbols
+                for receiver_name, receiver_symbols in receiver_types.items()
+                if receiver_name.split(".", 1)[0] not in bound_names
+            }
             targets = index.resolve_call_targets(
                 symbol.path, call, bound_names=bound_names,
-                receiver_types=receiver_types,
+                receiver_types=active_receiver_types,
             )
             if targets:
                 for target_symbol in targets:
