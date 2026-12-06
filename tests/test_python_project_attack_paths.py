@@ -76,11 +76,11 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_annotated_request_parser_assignment_is_a_source(self):
         sources = {
             "app.py": (
-                "from flask_restful import reqparse\\n"
-                "def handler():\\n"
-                "    parser: reqparse.RequestParser = reqparse.RequestParser()\\n"
-                "    args = parser.parse_args()\\n"
-                "    cursor.execute(args['query'])\\n"
+                "from flask_restful import reqparse\n"
+                "def handler():\n"
+                "    parser: reqparse.RequestParser = reqparse.RequestParser()\n"
+                "    args = parser.parse_args()\n"
+                "    cursor.execute(args['query'])\n"
             ),
         }
 
@@ -93,13 +93,13 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_parser_rebinding_in_unsupported_loop_invalidates_source(self):
         sources = {
             "app.py": (
-                "from flask_restful import reqparse\\n"
-                "def handler():\\n"
-                "    parser = reqparse.RequestParser()\\n"
-                "    for parser in parser_factory():\\n"
-                "        pass\\n"
-                "    args = parser.parse_args()\\n"
-                "    cursor.execute(args['query'])\\n"
+                "from flask_restful import reqparse\n"
+                "def handler():\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    for parser in parser_factory():\n"
+                "        pass\n"
+                "    args = parser.parse_args()\n"
+                "    cursor.execute(args['query'])\n"
             ),
         }
 
@@ -114,18 +114,84 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_parser_destructuring_rebinding_invalidates_source(self):
         sources = {
             "app.py": (
-                "from flask_restful import reqparse\\n"
-                "def handler():\\n"
-                "    parser = reqparse.RequestParser()\\n"
-                "    parser, other = make_pair()\\n"
-                "    args = parser.parse_args()\\n"
-                "    cursor.execute(args['query'])\\n"
+                "from flask_restful import reqparse\n"
+                "def handler():\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    parser, other = make_pair()\n"
+                "    args = parser.parse_args()\n"
+                "    cursor.execute(args['query'])\n"
             ),
         }
 
         result = analyze_python_project_attack_paths(sources)
 
         self.assertEqual(result.candidates, ())
+
+    def test_aliased_current_app_uses_explicit_backend_factory(self):
+        sources = {
+            "app.py": (
+                "from flask import current_app as ca\\n"
+                "from flask_restful import reqparse\\n"
+                "from pkg.backend import get_backend\\n"
+                "app.postgraas_backend = get_backend()\\n"
+                "def handler():\\n"
+                "    parser = reqparse.RequestParser()\\n"
+                "    args = parser.parse_args()\\n"
+                "    ca.postgraas_backend.run(args['query'])\\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/backend.py": (
+                "class Backend:\\n"
+                "    def run(self, query):\\n"
+                "        cursor.execute(query)\\n"
+                "def get_backend():\\n"
+                "    return Backend()\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "sql_execution")
+
+    def test_distinct_backend_factory_sets_are_not_globally_unioned(self):
+        sources = {
+            "app.py": (
+                "from flask import current_app\\n"
+                "from flask_restful import reqparse\\n"
+                "from pkg.one import get_one\\n"
+                "from pkg.two import get_two\\n"
+                "app_one.postgraas_backend = get_one()\\n"
+                "app_two.postgraas_backend = get_two()\\n"
+                "def handler():\\n"
+                "    parser = reqparse.RequestParser()\\n"
+                "    args = parser.parse_args()\\n"
+                "    current_app.postgraas_backend.run(args['query'])\\n"
+            ),
+            "pkg/__init__.py": "",
+            "pkg/one.py": (
+                "class BackendOne:\\n"
+                "    def run(self, query):\\n"
+                "        cursor.execute(query)\\n"
+                "def get_one():\\n"
+                "    return BackendOne()\\n"
+            ),
+            "pkg/two.py": (
+                "class BackendTwo:\\n"
+                "    def run(self, query):\\n"
+                "        cursor.execute(query)\\n"
+                "def get_two():\\n"
+                "    return BackendTwo()\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertIn(
+            "project_backend_factory_ambiguous",
+            {item["code"] for item in result.diagnostics},
+        )
 
     def test_shadowed_flask_restful_reqparse_alias_is_not_a_source(self):
         sources = {
