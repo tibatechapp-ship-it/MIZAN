@@ -130,22 +130,22 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_aliased_current_app_uses_explicit_backend_factory(self):
         sources = {
             "app.py": (
-                "from flask import current_app as ca\\n"
-                "from flask_restful import reqparse\\n"
-                "from pkg.backend import get_backend\\n"
-                "app.postgraas_backend = get_backend()\\n"
-                "def handler():\\n"
-                "    parser = reqparse.RequestParser()\\n"
-                "    args = parser.parse_args()\\n"
-                "    ca.postgraas_backend.run(args['query'])\\n"
+                "from flask import current_app as ca\n"
+                "from flask_restful import reqparse\n"
+                "from pkg.backend import get_backend\n"
+                "app.postgraas_backend = get_backend()\n"
+                "def handler():\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    args = parser.parse_args()\n"
+                "    ca.postgraas_backend.run(args['query'])\n"
             ),
             "pkg/__init__.py": "",
             "pkg/backend.py": (
-                "class Backend:\\n"
-                "    def run(self, query):\\n"
-                "        cursor.execute(query)\\n"
-                "def get_backend():\\n"
-                "    return Backend()\\n"
+                "class Backend:\n"
+                "    def run(self, query):\n"
+                "        cursor.execute(query)\n"
+                "def get_backend():\n"
+                "    return Backend()\n"
             ),
         }
 
@@ -157,31 +157,31 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_distinct_backend_factory_sets_are_not_globally_unioned(self):
         sources = {
             "app.py": (
-                "from flask import current_app\\n"
-                "from flask_restful import reqparse\\n"
-                "from pkg.one import get_one\\n"
-                "from pkg.two import get_two\\n"
-                "app_one.postgraas_backend = get_one()\\n"
-                "app_two.postgraas_backend = get_two()\\n"
-                "def handler():\\n"
-                "    parser = reqparse.RequestParser()\\n"
-                "    args = parser.parse_args()\\n"
-                "    current_app.postgraas_backend.run(args['query'])\\n"
+                "from flask import current_app\n"
+                "from flask_restful import reqparse\n"
+                "from pkg.one import get_one\n"
+                "from pkg.two import get_two\n"
+                "app_one.postgraas_backend = get_one()\n"
+                "app_two.postgraas_backend = get_two()\n"
+                "def handler():\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    args = parser.parse_args()\n"
+                "    current_app.postgraas_backend.run(args['query'])\n"
             ),
             "pkg/__init__.py": "",
             "pkg/one.py": (
-                "class BackendOne:\\n"
-                "    def run(self, query):\\n"
-                "        cursor.execute(query)\\n"
-                "def get_one():\\n"
-                "    return BackendOne()\\n"
+                "class BackendOne:\n"
+                "    def run(self, query):\n"
+                "        cursor.execute(query)\n"
+                "def get_one():\n"
+                "    return BackendOne()\n"
             ),
             "pkg/two.py": (
-                "class BackendTwo:\\n"
-                "    def run(self, query):\\n"
-                "        cursor.execute(query)\\n"
-                "def get_two():\\n"
-                "    return BackendTwo()\\n"
+                "class BackendTwo:\n"
+                "    def run(self, query):\n"
+                "        cursor.execute(query)\n"
+                "def get_two():\n"
+                "    return BackendTwo()\n"
             ),
         }
 
