@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import stat
+import sys
 from pathlib import Path
 
 SCHEMA = "mizan.ai-assets.v1"
@@ -208,10 +209,18 @@ def run_cli(path=".", out=None, bom_out=None, manifest=None, trusted_key=None) -
                           "error": str(exc)}, ensure_ascii=False))
         return 2
     rendered = json.dumps(report, indent=2, ensure_ascii=False) + "\n"
-    if out:
-        Path(out).write_text(rendered, encoding="utf-8")
-    else:
-        print(rendered, end="")
+    try:
+        if out:
+            Path(out).write_text(rendered, encoding="utf-8")
+        else:
+            print(rendered, end="")
+    except OSError as exc:
+        print(json.dumps({
+            "schema": SCHEMA,
+            "scan_state": "incomplete",
+            "error": f"unable to write inventory output: {exc}",
+        }, ensure_ascii=False), file=sys.stderr)
+        return 2
     return 0 if report["scan_state"] == "complete" else 2
 
 
