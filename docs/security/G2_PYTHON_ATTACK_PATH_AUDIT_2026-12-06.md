@@ -57,7 +57,7 @@ Real-world observations:
 - 8 pinned/licensed excerpts across 8 independent repositories.
 - 0 expectation failures in the observations that had explicit expectations.
 - These observations are not included in synthetic precision/recall.
-- One confirmed historical SQL-injection CVE, Postgraas Server CVE-2018-25088, remains undetected and explicitly out of scope because its source-to-sink path crosses helper calls and modules.
+- At the earlier single-file analyzer stage, Postgraas Server CVE-2018-25088 was out of scope because its path crossed helper calls and modules. That is historical and is superseded by the bounded project-flow extension in Section 6, which emits a static source-to-sink candidate from the six-file pinned project fixture.
 - ORM-based examples remain out of scope; parameterized SQL examples are retained as negative observations.
 - The report explicitly states that unsupported/out-of-scope cases are excluded from metrics and that static candidates are not runtime or exploitability proofs.
 
@@ -118,7 +118,7 @@ dynamic imports, dynamic dispatch outside the explicit factory union, arbitrary
 control-flow joins, or sanitizers.
 
 
-### Exact-head project-flow validation
+### Earlier exact-head project-flow validation — PR #87 pre-final head
 
 Validated on the pre-fix PR #87 head
 `0f481bd1a4721e3cf8499ef0eb44f8ee3694edd7`:
@@ -135,3 +135,17 @@ Validated on the pre-fix PR #87 head
 - MIZAN Security Scan and MIZAN Automated Scan passed on the same head.
 
 No target code was executed. Runtime reachability and exploitability remain `not_assessed`.
+
+
+## 7. Final cumulative validation snapshot — PR #89
+
+The final cumulative PR #89 head `33ec4be320922c38efca4926162a89c3a5ae426c` completed MIZAN CI run `47693780973`. Its Independent Python attack-path corpus job passed and uploaded artifact `16005918789`; the artifact reports `engine_revision` equal to the PR #89 head.
+
+Results:
+- Synthetic boundary corpus: 10 supported cases, TP=7, TN=3, FP=0, FN=0; one unsupported, two out of scope, zero failures. These figures apply only to the small authored synthetic subset, not field precision/recall.
+- Real-world corpus: eight pinned/licensed observations across eight repositories; zero declared expectation failures. The Postgraas CVE-2018-25088 sample produced ten static source-to-sink candidate records.
+- Postgraas runtime reachability and exploitability remain `not_assessed`; independent human adjudication of trace provenance and candidate multiplicity is still pending. No exploit was executed.
+- Python 3.14 test job: 1,430 tests, 6 skipped, `OK`; Python 3.11–3.15 matrix passed. Independent corpus and wheel/installed-CLI smoke passed.
+- MIZAN Security Scan and MIZAN Automated Scan passed on both push and pull-request events. CycloneDX 1.6 schema validation was skipped by workflow condition and is not counted as a pass.
+
+This snapshot supersedes the older pre-final PR #87 evidence above for current cumulative status. The analyzer remains an isolated static-analysis API; the evidence does not establish runtime reachability, exploitability, or broad Python framework coverage.

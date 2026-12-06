@@ -1,6 +1,6 @@
 # Real-world corpus
 
-Status: **eight pinned, licensed samples from eight independent repositories: two positive vulnerable examples (one training sample and one confirmed CVE sample), three safe parameterized-query examples, and three explicit scope-boundary observations. The exact-head corpus report at engine revision `3697192d43deae459d3b87ca66cfbb92f15173f2` found no real-world expectation failures. This observational set is not included in synthetic precision/recall.**
+Status: **eight pinned, licensed samples from eight independent repositories: two positive vulnerable examples (one training sample and one confirmed CVE sample), three safe parameterized-query examples, and three explicit scope-boundary observations. The exact-head corpus report at engine revision `33ec4be320922c38efca4926162a89c3a5ae426c` (PR #89 CI run `47693780973`, artifact `16005918789`) found no real-world expectation failures. This observational set is not included in synthetic precision/recall.**
 
 ## Sample 1: DSVPWA SQL injection excerpt — scope gap
 
