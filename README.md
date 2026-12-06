@@ -335,3 +335,7 @@ engine does scan keeps the fail-loud exit contract unchanged.
 [MIT](LICENSE) — free and open source, forever. See
 [`docs/FREE_AND_OPEN_SOURCE_POLICY.md`](docs/FREE_AND_OPEN_SOURCE_POLICY.md)
 for the full policy.
+
+## External security knowledge corpora
+
+MIZAN provides a bounded, read-only audit utility for evaluating external JSON/JSONL cybersecurity collections. It indexes file provenance and possible YARA, Sigma, Semgrep, Snort/Suricata, and KQL artifacts without executing or copying raw corpus content. Results are review candidates only; see docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md.
