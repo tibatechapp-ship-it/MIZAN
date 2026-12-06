@@ -15,8 +15,9 @@
       },
       "results": [
         {
-          "message": {"text": "test-rule has detected a secret-like match in auth.py."},
-          "ruleId": "test-rule",
+          "message": {"text": "aws-access-key has detected a secret-like match in auth.py."},
+          "ruleId": "aws-access-key",
+          "ruleIndex": 0,
           "locations": [
             {
               "physicalLocation": {
