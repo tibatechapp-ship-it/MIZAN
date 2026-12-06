@@ -119,12 +119,12 @@
     {
       "id": "postgraas-server-cve-2018-25088",
       "file": "cases/postgraas_server_cve_2018_25088.py",
-      "label": "out_of_scope",
+      "label": "positive",
       "category": "flask_restful_reqparse_to_interprocedural_formatted_sql",
-      "assessment": "not_scored_confirmed_positive_cve_interprocedural_flow_not_modelled",
+      "assessment": "static_candidate_expected_on_confirmed_positive_cve_path_independent_review_pending",
       "ground_truth": "confirmed_positive_cve",
       "cve_id": "CVE-2018-25088",
-      "rationale": "This is a confirmed historical SQL-injection vulnerability in Blue Yonder postgraas_server (CVE-2018-25088). The current analyzer recognizes Flask-RESTful RequestParser.parse_args() as a request source, but this pinned path carries values through a credential mapping, a backend method, and a helper in another module before reaching formatted SQL in psycopg2 cursor.execute(). The current attack-path slice is single-file and single-lexical-scope; it does not resolve these interprocedural/cross-module call edges. The report therefore has no candidate and remains out_of_scope and unscored. This is a missed confirmed-positive example, not a safe negative and not a MIZAN detection. No runtime exploit was executed.",
+      "rationale": "Confirmed historical SQL-injection vulnerability in Blue Yonder postgraas_server (CVE-2018-25088). The project fixture preserves six pinned upstream Python files and the relevant path: Flask-RESTful RequestParser.parse_args() -> db_credentials mapping -> Flask current_app backend selected through the explicit get_backend factory -> PGClusterBackend.create() -> postgres_cluster_driver.create_postgres_db() -> check_db_or_user_exists() -> formatted SQL passed to psycopg2 cursor.execute(). The bounded project analyzer is expected to emit a static source-to-sink candidate for this confirmed-positive path. This is not runtime reachability or exploitability proof, and independent human adjudication remains pending. No runtime exploit was executed.",
       "upstream": {
         "project": "Blue Yonder postgraas_server",
         "repository_url": "https://github.com/blue-yonder/postgraas_server",
@@ -149,7 +149,73 @@
         ],
         "fix_commit_sha": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
         "fixed_release": "2.0.0"
-      }
+      },
+      "expected_candidate": true,
+      "project_root": "project_fixtures/postgraas_vulnerable",
+      "project_files": [
+        "postgraas_server/management_resources.py",
+        "postgraas_server/create_app.py",
+        "postgraas_server/backends/__init__.py",
+        "postgraas_server/backends/docker/__init__.py",
+        "postgraas_server/backends/postgres_cluster/__init__.py",
+        "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py"
+      ],
+      "project_source_provenance": [
+        {
+          "fixture_path": "postgraas_server/management_resources.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/management_resources.py",
+          "upstream_file_git_blob_sha": "e949bb4928b4bed848c278ff6c355708fef5c3c6",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        },
+        {
+          "fixture_path": "postgraas_server/create_app.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/create_app.py",
+          "upstream_file_git_blob_sha": "3623e2e52a5ade3a9b4df679a82764f275ebe945",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        },
+        {
+          "fixture_path": "postgraas_server/backends/__init__.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/backends/__init__.py",
+          "upstream_file_git_blob_sha": "a285c03e3fee08ef4a0bacc39012b4c61c18a6d8",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        },
+        {
+          "fixture_path": "postgraas_server/backends/docker/__init__.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/backends/docker/__init__.py",
+          "upstream_file_git_blob_sha": "3428af3b65cf1ebda8a116449eb10abf93e241dd",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        },
+        {
+          "fixture_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+          "upstream_file_git_blob_sha": "253dc7d3d93af73268c46292a155e2a19b27b512",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        },
+        {
+          "fixture_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+          "upstream_repository": "https://github.com/blue-yonder/postgraas_server",
+          "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+          "upstream_file_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+          "upstream_file_git_blob_sha": "b6a1d6b83c99d2a0f92aeff9cede38ad20830300",
+          "license_spdx": "Apache-2.0",
+          "license_file_path": "LICENSE.txt"
+        }
+      ]
     },
     {
       "id": "parsl-fixed-parameterized-workflow-sql",
