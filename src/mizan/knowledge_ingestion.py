@@ -81,7 +81,7 @@ def _iter_json_records(path: Path, max_record_bytes: int,
                     break
                 line_number += 1
                 if len(line) > max_record_bytes:
-                    while line and not line.endswith(b"\\n"):
+                    while line and not line.endswith(b"\n"):
                         line = stream.readline(64 * 1024)
                     raise KnowledgeIngestionError(
                         f"record {line_number} exceeds max_record_bytes"
