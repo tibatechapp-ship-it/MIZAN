@@ -52,7 +52,13 @@ def _sha256_file(path: Path) -> tuple[str, int, int, int]:
                 break
             digest.update(chunk)
         after = os.fstat(fd)
-        if (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+        if (
+            before.st_dev, before.st_ino, before.st_size,
+            before.st_mtime_ns, before.st_ctime_ns,
+        ) != (
+            after.st_dev, after.st_ino, after.st_size,
+            after.st_mtime_ns, after.st_ctime_ns,
+        ):
             raise OSError("file changed while hashing")
         return digest.hexdigest(), after.st_size, after.st_mtime_ns, after.st_ino
     finally:
@@ -66,16 +72,31 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
     root = Path(directory).expanduser().resolve()
     if not root.is_dir():
         raise ValueError(f"invalid repository directory: {root}")
-    if min(max_files, max_file_bytes, max_total_bytes) < 1:
-        raise ValueError("all inventory limits must be positive")
+    for name, limit in (
+        ("max_files", max_files),
+        ("max_file_bytes", max_file_bytes),
+        ("max_total_bytes", max_total_bytes),
+    ):
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError(f"{name} must be a positive integer")
 
     assets = []
     files_seen = 0
     bytes_hashed = 0
     partial_reasons = set()
+    read_errors = []
     stop = False
 
-    for current, dirs, filenames in os.walk(root, followlinks=False):
+    def _on_walk_error(exc):
+        partial_reasons.add("directory_read_error")
+        read_errors.append({
+            "path": str(getattr(exc, "filename", "") or ""),
+            "error_type": type(exc).__name__,
+        })
+
+    for current, dirs, filenames in os.walk(
+        root, followlinks=False, onerror=_on_walk_error
+    ):
         dirs[:] = sorted(
             name for name in dirs
             if name not in SKIP_DIRS and not (Path(current) / name).is_symlink()
@@ -151,6 +172,9 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
         "bytes_hashed": bytes_hashed,
         "files_seen": files_seen,
         "partial_reasons": sorted(partial_reasons),
+        "read_errors": sorted(
+            read_errors, key=lambda item: (item["path"], item["error_type"])
+        ),
         "assets": assets,
         "limitations": [
             "A recognized extension is a candidate asset, not proof of model semantics.",
