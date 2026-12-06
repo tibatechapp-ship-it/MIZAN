@@ -592,6 +592,19 @@ def analyze_python_project_attack_paths(
             for child in ast.iter_child_nodes(expression):
                 process_expression(child)
 
+        def block_may_complete_normally(statements: list[ast.stmt]) -> bool:
+            if not statements:
+                return True
+            last = statements[-1]
+            if isinstance(last, (ast.Raise, ast.Return, ast.Break, ast.Continue)):
+                return False
+            if isinstance(last, ast.If) and last.orelse:
+                return (
+                    block_may_complete_normally(last.body)
+                    or block_may_complete_normally(last.orelse)
+                )
+            return True
+
         def process_statements(statements: list[ast.stmt]) -> None:
             for statement in statements:
                 if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -637,20 +650,37 @@ def analyze_python_project_attack_paths(
                     branch_parsers = []
 
                     process_statements(statement.body)
+                    exception_environment = dict(environment)
+                    exception_parsers = set(parser_names)
+                    normal_possible = block_may_complete_normally(statement.body)
                     normal_environment = dict(environment)
                     normal_parsers = set(parser_names)
-                    if statement.orelse:
+                    if normal_possible and statement.orelse:
                         process_statements(statement.orelse)
                         normal_environment = dict(environment)
                         normal_parsers = set(parser_names)
-                    branch_environments.append(normal_environment)
-                    branch_parsers.append(normal_parsers)
+                    if normal_possible:
+                        branch_environments.append(normal_environment)
+                        branch_parsers.append(normal_parsers)
 
+                    # An exception can occur after any completed statement in
+                    # the try suite. Joining the pre-try and post-suite states
+                    # is deliberately conservative: it avoids dropping taint
+                    # assigned before a later statement raises.
+                    handler_entry = {}
+                    for name in set(before_environment) | set(exception_environment):
+                        origins = tuple(dict.fromkeys(
+                            before_environment.get(name, ())
+                            + exception_environment.get(name, ())
+                        ))
+                        if origins:
+                            handler_entry[name] = origins
+                    handler_parser_entry = before_parsers & exception_parsers
                     for handler in statement.handlers:
                         environment.clear()
-                        environment.update(before_environment)
+                        environment.update(handler_entry)
                         parser_names.clear()
-                        parser_names.update(before_parsers)
+                        parser_names.update(handler_parser_entry)
                         process_statements(handler.body)
                         # Python clears the exception target at the end of an
                         # except clause (PEP 3110). Keeping a prior tainted
