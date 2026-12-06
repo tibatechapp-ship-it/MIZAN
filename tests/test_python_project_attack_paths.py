@@ -157,22 +157,22 @@ class PythonProjectAttackPathTests(unittest.TestCase):
     def test_local_current_app_alias_rebinding_disables_backend_resolution(self):
         sources = {
             "app.py": (
-                "from flask import current_app as ca\\n"
-                "from flask_restful import reqparse\\n"
-                "from pkg.backend import get_backend\\n"
-                "app.postgraas_backend = get_backend()\\n"
-                "def handler(ca):\\n"
-                "    parser = reqparse.RequestParser()\\n"
-                "    args = parser.parse_args()\\n"
-                "    ca.postgraas_backend.run(args['query'])\\n"
+                "from flask import current_app as ca\n"
+                "from flask_restful import reqparse\n"
+                "from pkg.backend import get_backend\n"
+                "app.postgraas_backend = get_backend()\n"
+                "def handler(ca):\n"
+                "    parser = reqparse.RequestParser()\n"
+                "    args = parser.parse_args()\n"
+                "    ca.postgraas_backend.run(args['query'])\n"
             ),
             "pkg/__init__.py": "",
             "pkg/backend.py": (
-                "class Backend:\\n"
-                "    def run(self, query):\\n"
-                "        cursor.execute(query)\\n"
-                "def get_backend():\\n"
-                "    return Backend()\\n"
+                "class Backend:\n"
+                "    def run(self, query):\n"
+                "        cursor.execute(query)\n"
+                "def get_backend():\n"
+                "    return Backend()\n"
             ),
         }
 
