@@ -63,9 +63,11 @@ python3 -m unittest tests.benchmark.test_measurement_gate -v
 مفقود أو تالف) = `status: incomplete` بسبب واضح يحمل المسار والسبب —
 **لا يُعرض أبدًا كفحص نظيف** (العيب رقم 1 الذي أغلقته الموجة 0 يبقى
 مغلقًا هنا). SARIF الأداة يمر عبر عقد الاستيراد الموجة 0:
-`mizan.finding.v1` مع حفظ المصدر حرفيًا (`source.tool` = اسم الأداة من
-التقرير، `tool_level` كما أرسلته الأداة **بلا تطبيع**، الشدة
-`unknown` ما لم تُعلن الأداة خواصها صراحةً). إصدار أداة مخالف للمرجع
+`mizan.finding.v1` مع حفظ المصدر (`source.tool` = اسم الأداة من
+التقرير، و`source.version` من `tool.driver.semanticVersion` أو
+`tool.driver.version` عند وجوده؛ لا تُخترع نسخة عند غيابها)، و`tool_level`
+كما أرسلته الأداة **بلا تطبيع**، والشدة `unknown` ما لم تُعلن الأداة
+`properties.severity` صراحةً. إصدار أداة مخالف للمرجع
 يُسجَّل (`version_match: false`) ولا يُطوى.
 
 ### التشغيل المرجعي المقاس (2026-11-14)
