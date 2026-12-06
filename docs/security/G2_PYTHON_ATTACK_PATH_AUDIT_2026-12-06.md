@@ -116,3 +116,22 @@ independent review. The project-flow report is kept separate from synthetic
 precision/recall. The analyzer does not claim coverage for ORM queries,
 dynamic imports, dynamic dispatch outside the explicit factory union, arbitrary
 control-flow joins, or sanitizers.
+
+
+### Exact-head project-flow validation
+
+Validated on PR #87 head
+`0cd59c0acd9a9aa0a00ef4ac683d52d9be303cfa`:
+
+- The pinned Postgraas CVE-2018-25088 project observation emitted a static SQL source-to-sink candidate.
+- The evidence trace includes both
+  `db_credentials -> connection_info -> PGClusterBackend.create ->
+  connection_dict -> create_postgres_db -> check_db_or_user_exists ->
+  cursor.execute` and the earlier `exists -> check_db_or_user_exists` route.
+- The project result status is `complete` for the modeled path with no project diagnostics on this exact corpus run. This does not imply all control flow in the full upstream project is modeled.
+- The real-world expectation passed. It remains a single pinned confirmed-positive observation, not a field accuracy metric or independent human sign-off.
+- The synthetic boundary corpus remains unchanged: 10 supported cases (TP=7, TN=3, FP=0, FN=0), 1 unsupported, 2 out of scope, and 0 failed cases.
+- Exact-head PR CI passed on Python 3.11–3.15, wheel/installed-CLI smoke, and the independent corpus job. The test log reports 1,397 tests.
+- MIZAN Security Scan and MIZAN Automated Scan passed on the same head.
+
+No target code was executed. Runtime reachability and exploitability remain `not_assessed`.
