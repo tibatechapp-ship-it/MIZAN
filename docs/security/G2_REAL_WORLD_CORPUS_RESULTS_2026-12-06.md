@@ -3,10 +3,10 @@
 ## Evidence identity
 
 - Repository: `tibatechapp-ship-it/MIZAN`
-- Analyzer revision used for this report: `33ec4be320922c38efca4926162a89c3a5ae426c` (PR #89 exact head)
-- Workflow run: `47693780973` (PR #89 exact-head MIZAN CI; Independent Python attack-path corpus job)
-- Artifact: `python-attack-path-corpus-report`, artifact ID `16005918789`
-- Artifact SHA-256: `3d4b70ed41830d113bc7f5574ba58a4295a3b60240e90d739a55cd683a45a69a`
+- Analyzer revision used for this report: `bb4468df385c533d595a4d387e0f31baef4e9c0c` (PR #89 exact code head; subsequent update is documentation-only)
+- Workflow run: `47694147108` (PR #89 exact-head MIZAN CI; Independent Python attack-path corpus job)
+- Artifact: `python-attack-path-corpus-report`, artifact ID `16005314373`
+- Artifact SHA-256: `dd9ce42af034e5a3859aad27b0e710552b00bb969a4d948d1153cc39bc7197d4`
 - Report schema: `mizan.attack-path-corpus-report.v1`
 - Corpus manifest: eight pinned/licensed observations from eight repositories.
 - Fixtures are parsed as text and never executed.

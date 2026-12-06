@@ -139,7 +139,7 @@ No target code was executed. Runtime reachability and exploitability remain `not
 
 ## 7. Final cumulative validation snapshot — PR #89
 
-The final cumulative PR #89 head `33ec4be320922c38efca4926162a89c3a5ae426c` completed MIZAN CI run `47693780973`. Its Independent Python attack-path corpus job passed and uploaded artifact `16005918789`; the artifact reports `engine_revision` equal to the PR #89 head.
+The latest exact-head cumulative PR #89 code snapshot `bb4468df385c533d595a4d387e0f31baef4e9c0c` completed MIZAN CI run `47694147108`. Its Independent Python attack-path corpus job passed and uploaded artifact `16005314373`; the artifact reports `engine_revision` equal to that exact PR #89 code snapshot. The later documentation synchronization does not change analyzer source, tests, or corpus inputs.
 
 Results:
 - Synthetic boundary corpus: 10 supported cases, TP=7, TN=3, FP=0, FN=0; one unsupported, two out of scope, zero failures. These figures apply only to the small authored synthetic subset, not field precision/recall.

@@ -73,7 +73,7 @@ Seven regression fixtures now cover: dynamic SQL text through Django `raw`, tain
 
 ### Final cumulative validation snapshot — PR #89
 
-The final cumulative MIZAN CI run on PR #89 head `33ec4be320922c38efca4926162a89c3a5ae426c` completed the independent Python attack-path corpus job and uploaded artifact `16005918789` (run `47693780973`). The artifact's `engine_revision` matches that exact PR head. Python 3.14 reported **1,430 tests, 6 skipped, OK**; the Python 3.11–3.15 matrix, independent corpus job, and wheel/installed-CLI smoke passed. The CycloneDX 1.6 schema-validation job was skipped, not passed.
+The latest exact-head MIZAN CI run on PR #89 code head `bb4468df385c533d595a4d387e0f31baef4e9c0c` completed the independent Python attack-path corpus job and uploaded artifact `16005314373` (run `47694147108`). The artifact's `engine_revision` matches that exact code head. The following synchronization commit changes documentation only; analyzer source, test code, and corpus fixtures are unchanged. Python 3.14 reported **1,430 tests, 6 skipped, OK**; the Python 3.11–3.15 matrix, independent corpus job, and wheel/installed-CLI smoke passed. The CycloneDX 1.6 schema-validation job was skipped, not passed.
 
 The earlier 1,415- and 1,422-test counts above are historical intermediate heads. The current exact-head corpus report records 10 supported synthetic cases (TP=7, TN=3, FP=0, FN=0), one unsupported case, two out-of-scope cases, zero failures, and eight pinned real-world observations with zero declared expectation failures. Postgraas CVE-2018-25088 emits ten static source-to-sink candidate records; runtime reachability and exploitability remain `not_assessed`, and independent human adjudication remains pending.
 
