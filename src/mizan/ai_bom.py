@@ -17,6 +17,8 @@ from urllib.parse import urlparse
 SCHEMA = "mizan.ai-model-manifest.v1"
 _CDX_SCHEMA = "https://cyclonedx.org/schema/bom-1.6.schema.json"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+_MAX_MANIFEST_BYTES = 1024 * 1024
+_MAX_TRUSTED_KEY_BYTES = 16 * 1024
 
 
 def _clean_text(value, field: str, *, max_length: int = 2048) -> str:
@@ -38,8 +40,12 @@ def _reject_duplicate_json_keys(pairs):
 
 def _load_manifest(path: str | Path) -> dict:
     try:
+        with Path(path).open("rb") as handle:
+            raw = handle.read(_MAX_MANIFEST_BYTES + 1)
+        if len(raw) > _MAX_MANIFEST_BYTES:
+            raise ValueError("AI model manifest exceeds the 1 MiB size limit")
         data = json.loads(
-            Path(path).read_text(encoding="utf-8"),
+            raw.decode("utf-8"),
             object_pairs_hook=_reject_duplicate_json_keys,
         )
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -64,7 +70,10 @@ def _verify_manifest_signature(manifest: dict, trusted_key_path: str | Path | No
         raise ValueError("manifest signature.value must be base64 text")
     try:
         signature_bytes = base64.b64decode(encoded, validate=True)
-        key_bytes = Path(trusted_key_path).read_bytes()
+        with Path(trusted_key_path).open("rb") as key_file:
+            key_bytes = key_file.read(_MAX_TRUSTED_KEY_BYTES + 1)
+        if len(key_bytes) > _MAX_TRUSTED_KEY_BYTES:
+            raise ValueError("trusted public key exceeds the 16 KiB size limit")
     except (ValueError, OSError) as exc:
         raise ValueError(f"invalid signature or trusted key input: {type(exc).__name__}") from exc
     try:
@@ -104,11 +113,15 @@ def _verify_manifest_signature(manifest: dict, trusted_key_path: str | Path | No
 def build_ai_bom(inventory: dict, manifest_path: str | Path | None = None,
                  trusted_key_path: str | Path | None = None) -> dict:
     """Build CycloneDX 1.6; optional Ed25519 verifies manifest claims, not origin truth."""
+    if not isinstance(inventory, dict):
+        raise ValueError("inventory must be an object")
     assets = inventory.get("assets")
     if not isinstance(assets, list):
         raise ValueError("inventory assets must be a list")
     hashed = {}
     for item in assets:
+        if not isinstance(item, dict):
+            raise ValueError("inventory assets must contain objects")
         if item.get("status") == "hashed":
             path = item.get("path")
             digest = item.get("sha256")
