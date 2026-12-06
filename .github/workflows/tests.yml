@@ -41,7 +41,7 @@ jobs:
 
   ai-bom-schema-validation:
     name: CycloneDX 1.6 AI BOM schema validation
-    if: github.event_name == 'pull_request' && github.head_ref == 'feat/g4-ai-model-asset-inventory'
+    if: github.event_name == 'pull_request' && (github.head_ref == 'feat/g4-ai-model-asset-inventory' || github.head_ref == 'feat/g2-python-attack-path-expansion')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout MIZAN
