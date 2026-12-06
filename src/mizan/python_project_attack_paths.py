@@ -540,29 +540,79 @@ def analyze_python_project_attack_paths(
                     continue
                 if isinstance(statement, ast.If):
                     process_expression(statement.test)
-                    before = dict(environment)
+                    before_environment = dict(environment)
+                    before_parsers = set(parser_names)
+
                     process_statements(statement.body)
-                    body_writes = _written_names(statement.body)
+                    body_environment = dict(environment)
+                    body_parsers = set(parser_names)
+
                     environment.clear()
-                    environment.update({k: v for k, v in before.items() if k not in body_writes})
+                    environment.update(before_environment)
+                    parser_names.clear()
+                    parser_names.update(before_parsers)
                     if statement.orelse:
                         process_statements(statement.orelse)
-                        else_writes = _written_names(statement.orelse)
-                        for name in else_writes:
-                            environment.pop(name, None)
+                        else_environment = dict(environment)
+                        else_parsers = set(parser_names)
+                    else:
+                        else_environment = dict(before_environment)
+                        else_parsers = set(before_parsers)
+
+                    joined: dict[str, tuple[_Origin, ...]] = {}
+                    names = set(body_environment) | set(else_environment)
+                    for name in names:
+                        origins = tuple(dict.fromkeys(
+                            body_environment.get(name, ()) + else_environment.get(name, ())
+                        ))
+                        if origins:
+                            joined[name] = origins
+                    environment.clear()
+                    environment.update(joined)
+                    parser_names.clear()
+                    parser_names.update(body_parsers & else_parsers)
                     continue
                 if isinstance(statement, ast.Try):
-                    before = dict(environment)
+                    before_environment = dict(environment)
+                    before_parsers = set(parser_names)
+                    branch_environments = []
+                    branch_parsers = []
+
                     process_statements(statement.body)
-                    body_writes = _written_names(statement.body)
+                    normal_environment = dict(environment)
+                    normal_parsers = set(parser_names)
+                    if statement.orelse:
+                        process_statements(statement.orelse)
+                        normal_environment = dict(environment)
+                        normal_parsers = set(parser_names)
+                    branch_environments.append(normal_environment)
+                    branch_parsers.append(normal_parsers)
+
                     for handler in statement.handlers:
+                        environment.clear()
+                        environment.update(before_environment)
+                        parser_names.clear()
+                        parser_names.update(before_parsers)
                         process_statements(handler.body)
-                        body_writes |= _written_names(handler.body)
+                        branch_environments.append(dict(environment))
+                        branch_parsers.append(set(parser_names))
+
+                    joined: dict[str, tuple[_Origin, ...]] = {}
+                    names = set().union(*(set(item) for item in branch_environments))
+                    for name in names:
+                        origins = tuple(dict.fromkeys(
+                            origin
+                            for branch_environment in branch_environments
+                            for origin in branch_environment.get(name, ())
+                        ))
+                        if origins:
+                            joined[name] = origins
+                    environment.clear()
+                    environment.update(joined)
+                    parser_names.clear()
+                    parser_names.update(set.intersection(*branch_parsers) if branch_parsers else before_parsers)
                     if statement.finalbody:
                         process_statements(statement.finalbody)
-                        body_writes |= _written_names(statement.finalbody)
-                    for name in body_writes:
-                        environment.pop(name, None)
                     continue
                 if isinstance(statement, (ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Match)):
                     diagnostics.append({
