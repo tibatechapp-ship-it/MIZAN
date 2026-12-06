@@ -202,16 +202,16 @@ class CustomRulesScanTests(unittest.TestCase):
             root = Path(temp)
             (root / "src").mkdir()
             (root / "src" / "module.mjs").write_text(
-                "eval(untrusted);\\n", encoding="utf-8"
+                "eval(untrusted);\n", encoding="utf-8"
             )
             (root / "src" / "module.cjs").write_text(
-                "eval(untrusted);\\n", encoding="utf-8"
+                "eval(untrusted);\n", encoding="utf-8"
             )
             rule = dict(
                 VALID_RULE,
                 id="custom-no-eval",
                 languages=["generic"],
-                pattern=r"\\beval\\s*\\(",
+                pattern=r"\beval\s*\(",
             )
             _write_rules(root, {"version": 1, "rules": [rule]})
             result = analyze_repository(root)
