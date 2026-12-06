@@ -247,7 +247,12 @@ def _written_names(statements: list[ast.stmt]) -> set[str]:
 
 def _sink(call: ast.Call) -> tuple[str, ast.AST] | None:
     func = call.func
-    if isinstance(func, ast.Attribute) and func.attr in {"execute", "executemany"} and call.args:
+    if isinstance(func, ast.Attribute) and func.attr in {
+        "execute", "executemany", "exec_driver_sql", "raw",
+    } and call.args:
+        # Django QuerySet/Manager.raw and SQLAlchemy Connection.exec_driver_sql
+        # take SQL text as their first argument. Bound values in later
+        # parameters must not taint the SQL-text expression.
         return "sql_execution", call.args[0]
     if isinstance(func, ast.Attribute) and func.attr in {
         "run", "call", "Popen", "check_call", "check_output",
