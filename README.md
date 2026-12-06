@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1312 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1317 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -227,6 +227,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`SECURITY.md`](SECURITY.md) | disclosure policy |
 | [`CHANGELOG.md`](CHANGELOG.md) | every release, measured and documented |
 | [`docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md`](docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md) | JS/TS parser corpus adjudication and production acceptance gates |
+| [`docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md`](docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md) | external scanner interoperability, SARIF provenance and adapter boundaries |
 
 ## Project status
 
