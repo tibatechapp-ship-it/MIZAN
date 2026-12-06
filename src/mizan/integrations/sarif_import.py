@@ -51,6 +51,53 @@ def _fallback_fingerprint(
     return "sha256:" + hashlib.sha256(identity.encode("utf-8")).hexdigest()
 
 
+def _resolve_rule_id(
+    result: dict[str, Any],
+    driver: dict[str, Any],
+    run_index: int,
+    result_index: int,
+    path: Path,
+) -> str:
+    """Resolve a SARIF rule identity without discarding valid references."""
+    direct_id = result.get("ruleId")
+    if isinstance(direct_id, str) and direct_id:
+        return direct_id
+
+    inline_rule = result.get("rule")
+    if isinstance(inline_rule, dict):
+        inline_id = inline_rule.get("id")
+        if isinstance(inline_id, str) and inline_id:
+            return inline_id
+
+    rule_index = result.get("ruleIndex")
+    if rule_index is not None:
+        if (
+            isinstance(rule_index, bool)
+            or not isinstance(rule_index, int)
+            or rule_index < 0
+        ):
+            raise SarifImportError(
+                f"SARIF run {run_index} result {result_index} has an invalid "
+                f"ruleIndex: {path}"
+            )
+        rules = driver.get("rules", [])
+        if not isinstance(rules, list) or rule_index >= len(rules):
+            raise SarifImportError(
+                f"SARIF run {run_index} result {result_index} ruleIndex "
+                f"{rule_index} is outside tool.driver.rules: {path}"
+            )
+        descriptor = rules[rule_index]
+        descriptor_id = descriptor.get("id") if isinstance(descriptor, dict) else None
+        if not isinstance(descriptor_id, str) or not descriptor_id:
+            raise SarifImportError(
+                f"SARIF run {run_index} result {result_index} references a "
+                f"rule without a valid id: {path}"
+            )
+        return descriptor_id
+
+    return "unknown"
+
+
 def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
     """Return (normalized findings, tool names) for one SARIF report."""
     if not path.is_file():
@@ -58,7 +105,7 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
 
     try:
         document = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SarifImportError(
             f"Cannot read SARIF report {path}: {exc}"
         ) from exc
@@ -93,6 +140,16 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                 f"SARIF run {index} is missing tool.driver.name: {path}"
             )
         tool_names.append(tool_name)
+        raw_tool_version = (
+            driver.get("semanticVersion") or driver.get("version")
+        )
+        tool_version = None
+        if (
+            isinstance(raw_tool_version, (str, int, float))
+            and not isinstance(raw_tool_version, bool)
+            and str(raw_tool_version).strip()
+        ):
+            tool_version = str(raw_tool_version).strip()
 
         results = run.get("results", [])
         if not isinstance(results, list):
@@ -109,7 +166,9 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     f"object: {path}"
                 )
 
-            rule_id = str(result.get("ruleId") or "unknown")
+            rule_id = _resolve_rule_id(
+                result, driver, index, position, path
+            )
 
             message = ""
             message_obj = result.get("message")
@@ -184,6 +243,10 @@ def _parse_sarif(path: Path) -> tuple[list[dict[str, Any]], list[str]]:
                     "source": {
                         "tool": tool_name,
                         "rule_id": rule_id,
+                        **(
+                            {"version": tool_version}
+                            if tool_version is not None else {}
+                        ),
                     },
                     "location": {"file": file_path, "line": line},
                     "message": message,

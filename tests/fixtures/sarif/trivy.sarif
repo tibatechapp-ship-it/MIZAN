@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/oasis-tcs/sarif-spec/main/sarif-2.1/schema/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "Trivy",
+          "fullName": "Trivy Vulnerability Scanner",
+          "version": "dev",
+          "rules": [
+            {
+              "id": "CVE-2019-1549",
+              "name": "OsPackageVulnerability",
+              "shortDescription": {"text": "openssl: information disclosure in fork()"},
+              "defaultConfiguration": {"level": "warning"},
+              "properties": {
+                "cvssv3_baseScore": 5.3,
+                "security-severity": "5.3",
+                "tags": ["vulnerability", "security", "MEDIUM"]
+              }
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "CVE-2019-1549",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "Package: libcrypto1.1\nInstalled Version: 1.1.1c-r0\nVulnerability CVE-2019-1549\nSeverity: MEDIUM"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "testdata/fixtures/images/alpine-310.tar.gz",
+                  "uriBaseId": "ROOTPATH"
+                },
+                "region": {"startLine": 1, "startColumn": 1, "endLine": 1, "endColumn": 1}
+              },
+              "message": {"text": "testdata/fixtures/images/alpine-310.tar.gz: libcrypto1.1@1.1.1c-r0"}
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

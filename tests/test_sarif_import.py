@@ -74,6 +74,7 @@ class SarifImportProvenanceTests(unittest.TestCase):
         self.assertEqual(
             finding["source"]["rule_id"], "python.lang.security"
         )
+        self.assertNotIn("version", finding["source"])
         self.assertEqual(finding["location"]["file"], "app.py")
         self.assertEqual(finding["location"]["line"], 12)
         self.assertEqual(finding["message"], "example finding")
@@ -289,6 +290,31 @@ class SarifStrictValidationTests(unittest.TestCase):
         self._assert_rejected(self._write(doc), "is not an")
 
 
+    def test_rule_id_is_resolved_from_inline_rule_when_rule_id_is_absent(self):
+        doc = valid_report(result={"rule": {"id": "inline-rule"}})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        path = self._write(doc)
+        self.assertEqual(normalize_sarif(path)[0]["source"]["rule_id"], "inline-rule")
+
+    def test_rule_id_is_resolved_from_rule_index_when_direct_ids_are_absent(self):
+        doc = valid_report(result={"ruleIndex": 0})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        doc["runs"][0]["tool"]["driver"]["rules"] = [{"id": "indexed-rule"}]
+        path = self._write(doc)
+        self.assertEqual(normalize_sarif(path)[0]["source"]["rule_id"], "indexed-rule")
+
+    def test_out_of_range_rule_index_is_rejected(self):
+        doc = valid_report(result={"ruleIndex": 4})
+        doc["runs"][0]["results"][0].pop("ruleId")
+        path = self._write(doc)
+        self._assert_rejected(path, "outside tool.driver.rules")
+
+    def test_invalid_utf8_is_reported_as_sarif_import_error(self):
+        path = self.root / "invalid-utf8.sarif"
+        path.write_bytes(b"\xff\xfe{")
+        self._assert_rejected(path, "Cannot read")
+
+
 class SarifImportSummaryTests(unittest.TestCase):
     def test_import_summary_shape_and_scan_complete(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -353,6 +379,38 @@ class SarifImportCliTests(unittest.TestCase):
         written = json.loads(out.read_text(encoding="utf-8"))
         self.assertEqual(written["schema"], "mizan.import.v1")
         self.assertEqual(written["count"], 1)
+
+
+class ExternalSarifCompatibilityTests(unittest.TestCase):
+    """Exercise minimized upstream Gitleaks and Trivy SARIF shapes."""
+
+    def test_gitleaks_and_trivy_provenance_round_trip(self):
+        fixture_root = Path(__file__).parent / "fixtures" / "sarif"
+        cases = (
+            ("gitleaks.sarif", "gitleaks", "aws-access-key", "v8.0.0", None, "auth.py"),
+            (
+                "trivy.sarif",
+                "Trivy",
+                "CVE-2019-1549",
+                "dev",
+                "warning",
+                "testdata/fixtures/images/alpine-310.tar.gz",
+            ),
+        )
+        for filename, tool, rule_id, version, level, file_path in cases:
+            with self.subTest(tool=tool):
+                findings = normalize_sarif(fixture_root / filename)
+                self.assertEqual(len(findings), 1)
+                finding = findings[0]
+                self.assertEqual(finding["source"]["tool"], tool)
+                self.assertEqual(finding["source"]["rule_id"], rule_id)
+                self.assertEqual(finding["source"]["version"], version)
+                self.assertEqual(finding["tool_level"], level)
+                self.assertEqual(finding["severity"], "unknown")
+                self.assertEqual(finding["location"]["file"], file_path)
+                self.assertEqual(finding["triage"], "unreviewed")
+                self.assertTrue(finding["fingerprint"].startswith("sha256:"))
+                self.assertEqual(finding["evidence"]["kind"], "external-sarif")
 
 
 if __name__ == "__main__":

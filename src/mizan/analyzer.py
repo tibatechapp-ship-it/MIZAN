@@ -197,7 +197,7 @@ EXCLUDE_GLOBS = (
 )
 
 SOURCE_EXTENSIONS = {
-    ".py", ".js", ".jsx", ".ts", ".tsx",
+    ".py", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx",
     ".java", ".go", ".rs", ".php", ".rb"
 }
 
