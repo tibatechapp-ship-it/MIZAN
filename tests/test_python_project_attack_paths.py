@@ -453,5 +453,77 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
 
 
+    def test_return_stops_flow_to_later_sink(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    return\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_raise_stops_flow_to_later_sink(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    raise ValueError()\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_if_branch_that_returns_does_not_taint_fallthrough_path(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler(flag):\n"
+                "    command = 'safe'\n"
+                "    if flag:\n"
+                "        command = input()\n"
+                "        return\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+
+    def test_finally_does_not_cancel_pending_return(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "def handler():\n"
+                "    command = 'safe'\n"
+                "    try:\n"
+                "        command = input()\n"
+                "        return\n"
+                "    finally:\n"
+                "        marker = 'cleanup'\n"
+                "    subprocess.run(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertTrue(any(
+            item.get("code") == "project_finally_abrupt_completion_not_fully_modeled"
+            for item in result.diagnostics
+        ))
+
+
+
 if __name__ == "__main__":
     unittest.main()
