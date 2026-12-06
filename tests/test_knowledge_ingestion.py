@@ -118,7 +118,7 @@ class KnowledgeIngestionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             data = root / "records.jsonl"
-            data.write_text('{"id":"fixture"}\\n', encoding="utf-8")
+            data.write_text('{"id":"fixture"}\n', encoding="utf-8")
             source_registry = root / "registry.json"
             source_registry.write_text(json.dumps(registry()), encoding="utf-8")
             output = root / "manifest.json"
