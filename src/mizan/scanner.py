@@ -6,6 +6,7 @@ from pathlib import Path
 from ._version import __version__
 from .analyzer import analyze_repository
 from .plugins import PLUGINS
+from .rule_catalog import SECURITY_PLUGIN_RULE_IDS, SECURITY_RULE_IDS
 from .threat_model_context import build_threat_model_context
 
 
@@ -52,7 +53,17 @@ def scan_repository(directory=".", category="all"):
             "findings": findings,
         })
 
-    findings = combined + custom_findings
+    # Two source-security rules are emitted by dedicated AST passes rather
+    # than the built-in plugin tuple. Keep that ownership distinction visible,
+    # but do not discard their findings from the unified security result.
+    analyzer_rule_ids = set(SECURITY_RULE_IDS) - set(SECURITY_PLUGIN_RULE_IDS)
+    analyzer_findings = [
+        finding for finding in all_findings
+        if category in {"all", "security"}
+        and finding.get("rule") in analyzer_rule_ids
+    ]
+
+    findings = combined + analyzer_findings + custom_findings
     threat_context = build_threat_model_context(root, findings)
     return {
         "engine": "MIZAN Security Scanner",
@@ -62,6 +73,8 @@ def scan_repository(directory=".", category="all"):
         "execution_performed": False,
         "files_scanned": analysis["files_scanned"],
         "plugins": results,
+        "analyzer_findings_count": len(analyzer_findings),
+        "analyzer_findings": analyzer_findings,
         "custom_rules_loaded": analysis.get("custom_rules_loaded", 0),
         "custom_rules_errors": analysis.get("custom_rules_errors", []),
         "custom_findings_count": len(custom_findings),
