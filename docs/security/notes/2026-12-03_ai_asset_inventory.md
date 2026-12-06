@@ -21,8 +21,9 @@ TensorRT artifacts. Generic `.bin` is excluded as ambiguous.
 For each successfully read asset it records repository-relative path, format,
 byte size, SHA-256, and `provenance_status=not-collected`. Hashing is streamed,
 symlinks are not followed, and file-count/per-file/total-byte limits are
-fail-visible. Limit or read failures produce `scan_state=partial`, not a
-clean result.
+fail-visible. Directory traversal errors, limit hits, and read failures produce
+`scan_state=partial` with explicit reasons and read-error paths, not a clean
+result. Limits must be positive integers.
 
 ## CycloneDX 1.6 AI/ML BOM export
 
