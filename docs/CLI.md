@@ -1,6 +1,6 @@
 # CLI surface — measured, not claimed
 
-Snapshot of `mizan --help` at 0.17.0-dev (2026-12-05), 26 subcommands.
+Snapshot of `mizan --help` at 0.17.0-dev (2026-12-06), 26 subcommands.
 Purpose strings are verbatim from each command's own `--help` output (or from
 the README table where a command exposes no one-liner). The Network/Token
 columns come from an import audit of the implementing modules: `urllib`
