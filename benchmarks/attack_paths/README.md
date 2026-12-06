@@ -28,8 +28,9 @@ single-file.
 
 The current v2 suite covers alias propagation, request-to-SQL, dynamic
 evaluation, constant sinks, source-without-sink, reassignment,
-nested-function-local flow, unmodelled wrappers/sanitizer boundaries,
-positive if-branch flow with conservative joins, unsupported exception-flow
+nested-function-local flow, bounded same-file direct-call argument and return
+flow, unmodelled wrappers/sanitizer boundaries, positive if-branch flow with
+conservative joins, unsupported exception-flow
 diagnostics, closure capture, and cross-module limits.
 
 A value passed through `shlex.quote` remains a candidate because sanitizer
