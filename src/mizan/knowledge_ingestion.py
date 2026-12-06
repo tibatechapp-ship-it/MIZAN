@@ -73,14 +73,22 @@ def _iter_json_records(path: Path, max_record_bytes: int,
     if suffix == ".jsonl":
         with path.open("rb") as stream:
             record_number = 0
-            for line_number, line in enumerate(stream, 1):
-                if not line.strip():
-                    continue
-                record_number += 1
+            line_number = 0
+            while True:
+                # Bound allocation before decoding; never materialize an oversized line.
+                line = stream.readline(max_record_bytes + 1)
+                if not line:
+                    break
+                line_number += 1
                 if len(line) > max_record_bytes:
+                    while line and not line.endswith(b"\\n"):
+                        line = stream.readline(64 * 1024)
                     raise KnowledgeIngestionError(
                         f"record {line_number} exceeds max_record_bytes"
                     )
+                if not line.strip():
+                    continue
+                record_number += 1
                 if record_number > max_records:
                     raise KnowledgeIngestionError("max_records limit reached")
                 try:
@@ -111,11 +119,22 @@ def _iter_json_records(path: Path, max_record_bytes: int,
             ) from exc
         parquet_file = parquet.ParquetFile(path)
         count = 0
-        for batch in parquet_file.iter_batches(batch_size=256):
+        # A one-row batch avoids materializing 256 decoded records at once.
+        for batch in parquet_file.iter_batches(batch_size=1):
             for record in batch.to_pylist():
                 count += 1
                 if count > max_records:
                     raise KnowledgeIngestionError("max_records limit reached")
+                try:
+                    record_size = len(_canonical_bytes(record))
+                except (TypeError, ValueError, RecursionError) as exc:
+                    raise KnowledgeIngestionError(
+                        f"Parquet record {count} cannot be canonicalized"
+                    ) from exc
+                if record_size > max_record_bytes:
+                    raise KnowledgeIngestionError(
+                        f"Parquet record {count} exceeds max_record_bytes"
+                    )
                 yield count, record
         return
     raise KnowledgeIngestionError("supported formats are .json, .jsonl, and .parquet")
