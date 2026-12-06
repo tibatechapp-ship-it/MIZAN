@@ -428,7 +428,7 @@ MIZAN وكيل اختراق — قائمة «ما لن نفعله» أعلاه �
 | Remediation Intelligence | خطتا `repair`/`fix` + فرز الخطورة | بيانات KEV/الثقة متاحة الآن (7-A) — التنفيذ تالٍ |
 | Risk Prioritization | `severity_of` + reachability معلوماتي | بيانات KEV/الثقة متاحة الآن (7-A) — التنفيذ تالٍ |
 | Security Graph | لا شيء | PoC بحثي خلف بوابة P1 — لا ادعاء قبل القياس |
-| Attack Path Analysis | محلل Python ساكن محدود داخل الملف + امتداد تجريبي معزول عبر الملفات (PR #86–#88؛ Postgraas static candidate على ستة ملفات) | التوسعة ليست إنتاجية: loops/try-except وORM والمراجعة المستقلة وقياس الأداء وبوابات التكامل ما زالت مفتوحة؛ لا runtime/exploitability claim |
+| Attack Path Analysis | محلل Python ساكن محدود داخل الملف + امتداد تجريبي معزول عبر الملفات (PR #86–#88؛ Postgraas static candidate على ستة ملفات؛ bounded `for`/`while` may-analysis بحد أربع دورات على PR #88) | التوسعة ليست إنتاجية: أشكال الحلقات/الإنهاء والاستثناءات المتقدمة وORM والمراجعة المستقلة وقياس الأداء وبوابات التكامل ما زالت مفتوحة؛ لا runtime/exploitability claim |
 | Threat Correlation / Incident Intelligence / Behavioral Analytics / Policy Decision | لا شيء | مسودات مواصفات خلف الموجة 7 — لا كود قبل البوابة |
 
 ### و) المختبر الأمني المستقل — سيناريوهات، ولا نسبة حماية عامة أبدًا
