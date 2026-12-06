@@ -1,0 +1,111 @@
+{
+  "schema": "mizan.attack-path-corpus.v1",
+  "corpus_tier": "synthetic_boundary_v2",
+  "cases": [
+    {
+      "id": "positive-input-to-process",
+      "file": "cases/positive_input_process.py",
+      "label": "positive",
+      "category": "alias_propagation",
+      "expected_candidate": true,
+      "description": "input() assigned through an alias to subprocess.run"
+    },
+    {
+      "id": "positive-request-to-sql",
+      "file": "cases/positive_request_sql.py",
+      "label": "positive",
+      "category": "request_to_sql",
+      "expected_candidate": true,
+      "description": "recognized request query value passed to execute"
+    },
+    {
+      "id": "positive-input-to-eval",
+      "file": "cases/positive_input_eval.py",
+      "label": "positive",
+      "category": "dynamic_evaluation",
+      "expected_candidate": true,
+      "description": "direct input() passed to eval"
+    },
+    {
+      "id": "negative-constant-process",
+      "file": "cases/negative_constant_process.py",
+      "label": "negative",
+      "category": "constant_sink",
+      "expected_candidate": false,
+      "description": "constant command passed to subprocess.run"
+    },
+    {
+      "id": "negative-source-no-sink",
+      "file": "cases/negative_source_no_sink.py",
+      "label": "negative",
+      "category": "source_without_sink",
+      "expected_candidate": false,
+      "description": "input value is printed and does not reach a modeled sink"
+    },
+    {
+      "id": "negative-safe-reassignment",
+      "file": "cases/negative_safe_reassignment.py",
+      "label": "negative",
+      "category": "reassignment",
+      "expected_candidate": false,
+      "description": "tainted name is overwritten with a constant before the sink"
+    },
+    {
+      "id": "positive-if-branch-flow",
+      "file": "cases/unsupported_branch_flow.py",
+      "label": "positive",
+      "category": "if_else_branch_join",
+      "description": "input() reaches subprocess.run inside a supported if branch; branch-local analysis emits a conservative static candidate",
+      "expected_candidate": true
+    },
+    {
+      "id": "positive-same-file-direct-call-return",
+      "file": "cases/out_of_scope_interprocedural.py",
+      "label": "positive",
+      "category": "same_file_direct_call_return",
+      "description": "get_value() returns input(); run_command() passes the direct call return to subprocess.run. The bounded return-summary model emits a static candidate.",
+      "expected_candidate": true
+    },
+    {
+      "id": "positive-input-through-unmodelled-wrapper",
+      "file": "cases/positive_unmodelled_wrapper.py",
+      "label": "positive",
+      "category": "sanitizer_boundary",
+      "expected_candidate": true,
+      "description": "tainted value passes through shlex.quote; sanitizer semantics are not modelled, so conservative candidate remains"
+    },
+    {
+      "id": "positive-source-and-sink-in-nested-function",
+      "file": "cases/positive_nested_function_local.py",
+      "label": "positive",
+      "category": "nested_scope_local",
+      "expected_candidate": true,
+      "description": "source and sink are both local to the same nested function scope"
+    },
+    {
+      "id": "unsupported-exception-flow",
+      "file": "cases/unsupported_exception_flow.py",
+      "label": "unsupported",
+      "category": "exception_flow",
+      "expected_diagnostic": "control_flow_not_analyzed",
+      "description": "try/except boundary is explicitly unassessed"
+    },
+    {
+      "id": "out-of-scope-closure-capture",
+      "file": "cases/out_of_scope_closure_capture.py",
+      "label": "out_of_scope",
+      "category": "closure_capture",
+      "description": "sink in nested function captures tainted binding from enclosing function; cross-scope flow is not inferred"
+    },
+    {
+      "id": "out-of-scope-cross-module",
+      "file": "cases/out_of_scope_cross_module.py",
+      "related_files": [
+        "cases/cross_module_source.py"
+      ],
+      "label": "out_of_scope",
+      "category": "cross_module",
+      "description": "source is in companion module and sink in importing module; files are hashed but never combined or executed"
+    }
+  ]
+}

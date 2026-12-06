@@ -1,0 +1,19 @@
+{
+  "id": "replace-with-stable-id",
+  "file": "cases/sample.py",
+  "label": "out_of_scope",
+  "category": "source_family_or_flow_limit",
+  "assessment": "not_scored_reason",
+  "rationale": "Why this sample is not eligible for precision/recall yet.",
+  "upstream": {
+    "project": "Project name",
+    "repository_url": "https://github.com/owner/repo",
+    "commit_sha": "immutable commit SHA",
+    "file_path": "path/to/file.py",
+    "line_range": "start-end",
+    "git_blob_sha": "Git blob SHA",
+    "license_spdx": "MIT or Apache-2.0",
+    "license_file_path": "LICENSE",
+    "file_sha256": "SHA-256 of the full upstream source file at the pinned commit"
+  }
+}

@@ -1,0 +1,177 @@
+{
+  "schema": "mizan.attack-path-real-world-corpus.v1",
+  "status": "eight_pinned_licensed_samples_across_eight_independent_repositories",
+  "cases": [
+    {
+      "id": "dsvpwa-sqli-handler-params",
+      "file": "cases/dsvpwa_sql_injection.py",
+      "label": "out_of_scope",
+      "category": "unmodelled_request_wrapper_to_sql",
+      "assessment": "not_scored_source_family_not_modelled",
+      "rationale": "The upstream excerpt obtains request data through handler.params, which is not among the analyzer's currently modelled input()/sys.argv/request.* source forms. The SQL execute sink is recognized, but the source-to-sink relation is therefore not claimed or scored.",
+      "upstream": {
+        "project": "DSVPWA",
+        "repository_url": "https://github.com/sgabe/DSVPWA",
+        "commit_sha": "2e2abd644c39ad0d82a6a02f0e9d944f7bc123a0",
+        "file_path": "dsvpwa/attacks.py",
+        "line_range": "100-104",
+        "git_blob_sha": "18717abfe8c730fbbaf3e7b32931af34c8997e41",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE",
+        "file_sha256": "9fb10e11a6c2affca2d1ed99602cbee464f728d78f373e9e7dea28f6fd38ce13"
+      }
+    },
+    {
+      "id": "flask-auth-parameterized-sql",
+      "file": "cases/flask_parameterized_sql.py",
+      "label": "negative",
+      "category": "parameterized_sql_query",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "The excerpt reads username and password from Flask request.form, but the SQL statement passed as the first execute() argument is a fixed string with a placeholder. The untrusted username is supplied separately in the parameter tuple. This is a safe parameter-binding example, not evidence that arbitrary SQL text is tainted.",
+      "upstream": {
+        "project": "Flask",
+        "repository_url": "https://github.com/pallets/flask",
+        "commit_sha": "49943b5a94413a530761350f04e896f76e8d620e",
+        "file_path": "examples/tutorial/flaskr/auth.py",
+        "line_range": "88-94",
+        "git_blob_sha": "34c03a204f03fdfb339640b788044174e7487eb7",
+        "license_spdx": "BSD-3-Clause",
+        "license_file_path": "LICENSE.txt",
+        "file_sha256": "a5ed5eaa05c6f6ee3e5bdb07b9e657a6e9320a115a68fd74b1cb4ac646680167"
+      }
+    },
+    {
+      "id": "sentry-request-orm-filter",
+      "file": "cases/sentry_request_to_orm.py",
+      "label": "out_of_scope",
+      "category": "request_input_to_unmodelled_orm_query",
+      "assessment": "not_scored_sink_family_not_modelled",
+      "expected_candidate": false,
+      "rationale": "This pinned production endpoint reads several values from request.GET and uses them in validation and Django ORM query construction. The analyzer currently models execute-style SQL and process/dynamic-evaluation sinks, not Django ORM operations. No candidate is expected from this excerpt; this is a scope-boundary observation, not a negative scored security result.",
+      "upstream": {
+        "project": "Sentry",
+        "repository_url": "https://github.com/getsentry/sentry",
+        "commit_sha": "1546283d7bd84ece044a870c7dc9c220b684ae65",
+        "file_path": "src/sentry/releases/endpoints/organization_release_details.py",
+        "line_range": "404-411",
+        "git_blob_sha": "955a88975a4f4658f4976937764572bf535d1919",
+        "license_spdx": "FSL-1.1-Apache-2.0",
+        "license_file_path": "LICENSE.md"
+      }
+    },
+    {
+      "id": "ghas-pack-flask-request-sql-injection",
+      "file": "cases/ghas_pack_sql_injection.py",
+      "label": "positive",
+      "category": "request_to_interpolated_sql",
+      "assessment": "not_scored_real_world_positive_observation",
+      "expected_candidate": true,
+      "rationale": "The deliberately vulnerable Flask example reads request.args, interpolates the value into an f-string SQL query, assigns the result to query, and passes query to cursor.execute. The source, transformation, and sink are all present in the pinned excerpt. This is a positive real-world training-repository observation, not production prevalence evidence.",
+      "upstream": {
+        "project": "GHAS-Pack",
+        "repository_url": "https://github.com/VeVarunSharma/ghas-pack",
+        "commit_sha": "055af2b2a888357a60a4385cfb5213b866f79ba6",
+        "file_path": "examples/vulnerable/python/sql_injection.py",
+        "line_range": "47, 51-52",
+        "git_blob_sha": "2b37224eaac9be50c2285617706a3832888adf07",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE"
+      }
+    },
+    {
+      "id": "freesound-explorer-request-to-orm",
+      "file": "cases/freesound_explorer_request_to_orm.py",
+      "label": "out_of_scope",
+      "category": "request_input_to_unmodelled_orm_query",
+      "assessment": "not_scored_sink_family_not_modelled",
+      "rationale": "The pinned Freesound Explorer Flask backend reads sid from request.args, checks it through an application UUID-validation helper, then queries Session.query.filter_by(...). The analyzer does not model SQLAlchemy ORM query operations. The excerpt is therefore a scope-boundary observation, not a negative security result. The fixture does not assume the UUID helper is a sanitizer or that the overall route is safe.",
+      "upstream": {
+        "project": "Freesound Explorer",
+        "repository_url": "https://github.com/ffont/freesound-explorer",
+        "commit_sha": "14c4111da48751085a36eafeed7a99b73aa901f2",
+        "file_path": "backend/routes/main.py",
+        "line_range": "177-186",
+        "git_blob_sha": "63eaf62f6f1d1e099da0d2de41bc2ef161d498bc",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE.md"
+      }
+    },
+    {
+      "id": "chat-api-parameterized-request-sql",
+      "file": "cases/chat_api_parameterized_request_sql.py",
+      "label": "negative",
+      "category": "parameterized_request_to_sql",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "The pinned Flask chat API excerpt reads a verification token from request.args, but the SQL statement passed to cursor.execute is fixed and contains a placeholder; the request-derived token is supplied separately in the parameter tuple. This is a safe parameter-binding observation for this excerpt, not a claim that the entire application is vulnerability-free or independently verified as deployed in production.",
+      "upstream": {
+        "project": "Simple Chat API",
+        "repository_url": "https://github.com/tusharsadhwani/chat_api",
+        "commit_sha": "e281a3ed32465fc5b78c75525254510badddbf63",
+        "file_path": "app.py",
+        "line_range": "80-89",
+        "git_blob_sha": "7f81bef1044b028c596d126a15049dfb5171557b",
+        "license_spdx": "MIT",
+        "license_file_path": "LICENSE"
+      }
+    },
+    {
+      "id": "postgraas-server-cve-2018-25088",
+      "file": "cases/postgraas_server_cve_2018_25088.py",
+      "label": "out_of_scope",
+      "category": "flask_restful_reqparse_to_interprocedural_formatted_sql",
+      "assessment": "not_scored_confirmed_positive_cve_interprocedural_flow_not_modelled",
+      "ground_truth": "confirmed_positive_cve",
+      "cve_id": "CVE-2018-25088",
+      "rationale": "This is a confirmed historical SQL-injection vulnerability in Blue Yonder postgraas_server (CVE-2018-25088). The current analyzer recognizes Flask-RESTful RequestParser.parse_args() as a request source, but this pinned path carries values through a credential mapping, a backend method, and a helper in another module before reaching formatted SQL in psycopg2 cursor.execute(). The current attack-path slice is single-file and single-lexical-scope; it does not resolve these interprocedural/cross-module call edges. The report therefore has no candidate and remains out_of_scope and unscored. This is a missed confirmed-positive example, not a safe negative and not a MIZAN detection. No runtime exploit was executed.",
+      "upstream": {
+        "project": "Blue Yonder postgraas_server",
+        "repository_url": "https://github.com/blue-yonder/postgraas_server",
+        "commit_sha": "6789dbbd1ad71398176885dc7edf9667f236602f",
+        "source_ref": "v2.0.0b2",
+        "file_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+        "line_range": "19-24",
+        "git_blob_sha": "b6a1d6b83c99d2a0f92aeff9cede38ad20830300",
+        "license_spdx": "Apache-2.0",
+        "license_file_path": "LICENSE.txt",
+        "related_source_files": [
+          {
+            "file_path": "postgraas_server/management_resources.py",
+            "line_range": "126-168",
+            "git_blob_sha": "e949bb4928b4bed848c278ff6c355708fef5c3c6"
+          },
+          {
+            "file_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+            "line_range": "9-12",
+            "git_blob_sha": "253dc7d3d93af73268c46292a155e2a19b27b512"
+          }
+        ],
+        "fix_commit_sha": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
+        "fixed_release": "2.0.0"
+      }
+    },
+    {
+      "id": "parsl-fixed-parameterized-workflow-sql",
+      "file": "cases/parsl_fixed_parameterized_workflow_sql.py",
+      "label": "negative",
+      "category": "parameterized_route_value_to_sql",
+      "assessment": "not_scored_expected_no_candidate_parameterized_query",
+      "expected_candidate": false,
+      "rationale": "In the fixed Parsl visualization code, workflow_id comes from a Flask route path parameter, the SQL text uses a named :run_id placeholder, and pandas.read_sql_query receives the value separately through params={\"run_id\": workflow_id}. The upstream fix replaced vulnerable % formatting with SQLAlchemy text and bound parameters. This is a safe parameter-binding observation in the patched release, not a claim that the pre-fix code was safe.",
+      "upstream": {
+        "project": "Parsl",
+        "repository_url": "https://github.com/Parsl/parsl",
+        "commit_sha": "013a928461e70f38a33258bd525a351ed828e974",
+        "source_ref": "2026.01.05 fix commit",
+        "file_path": "parsl/monitoring/visualization/views.py",
+        "line_range": "135-149",
+        "git_blob_sha": "02e7b04a1b2d096d0c2087015b7c999f682e4e66",
+        "license_spdx": "Apache-2.0",
+        "license_file_path": "LICENSE",
+        "related_vulnerability": "CVE-2026-21892",
+        "previous_vulnerable_commit": "2c37ae3e75137095302dac5f9cd3ca956cb51a47"
+      }
+    }
+  ]
+}
