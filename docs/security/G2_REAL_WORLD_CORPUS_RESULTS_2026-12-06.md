@@ -3,7 +3,7 @@
 ## Evidence identity
 
 - Repository: `tibatechapp-ship-it/MIZAN`
-- Analyzer revision: `3697192d43deae459d3b87ca66cfbb92f15173f2`
+- Analyzer revision used for this report: `3697192d43deae459d3b87ca66cfbb92f15173f2`
 - Workflow run: `47658078680` (Independent Python attack-path corpus job)
 - Artifact: `python-attack-path-corpus-report`, artifact ID `15991043124`
 - Artifact SHA-256: `e7313d5fb313c65cbabc0539321c083cd232dd1533dcede8ca7f51e4d24087a1`
