@@ -347,4 +347,4 @@ and negative tests are complete.
 
 When a source is gated, MIZAN can inspect its public metadata and file
 taxonomy only; this does not count as downloading or auditing its records.
-See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).
+See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).\n\nThe rights-gated intake, source registry, Parquet-capable manifest reader, and cross-source deduplication are documented in [MIZAN Knowledge Ingestion](docs/security/MIZAN_KNOWLEDGE_INGESTION.md).
