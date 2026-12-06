@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from contextlib import redirect_stderr
 from pathlib import Path
 
@@ -103,6 +104,27 @@ class AiAssetInventoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             inventory_ai_assets(self.root / "missing")
 
+
+    def test_limits_must_be_positive_integers(self):
+        with self.assertRaisesRegex(ValueError, "max_files"):
+            inventory_ai_assets(self.root, max_files=True)
+        with self.assertRaisesRegex(ValueError, "max_file_bytes"):
+            inventory_ai_assets(self.root, max_file_bytes=0)
+        with self.assertRaisesRegex(ValueError, "max_total_bytes"):
+            inventory_ai_assets(self.root, max_total_bytes=1.5)
+
+    def test_directory_walk_errors_make_inventory_partial(self):
+        def failing_walk(root, *, followlinks=False, onerror=None):
+            if onerror is not None:
+                onerror(PermissionError("permission denied", filename=str(self.root / "blocked")))
+            yield str(root), [], []
+
+        with patch("mizan.ai_assets.os.walk", side_effect=failing_walk):
+            report = inventory_ai_assets(self.root)
+        self.assertEqual(report["scan_state"], "partial")
+        self.assertIn("directory_read_error", report["partial_reasons"])
+        self.assertEqual(report["read_errors"][0]["error_type"], "PermissionError")
+        self.assertIn("blocked", report["read_errors"][0]["path"])
 
 if __name__ == "__main__":
     unittest.main()
