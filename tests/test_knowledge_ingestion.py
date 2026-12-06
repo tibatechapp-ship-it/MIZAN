@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mizan.knowledge_ingestion import (
+from mizan.cli import main as mizan_main\nfrom mizan.knowledge_ingestion import (
     KnowledgeIngestionError,
     RightsGateError,
     ingest_file,
@@ -112,6 +112,24 @@ class KnowledgeIngestionTests(unittest.TestCase):
             else:
                 with self.assertRaises(Exception):
                     ingest_file(path, "fixture-source", registry(), rights_approved=True)
+
+    def test_mizan_cli_exposes_rights_gated_ingestion(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            data = root / "records.jsonl"
+            data.write_text('{"id":"fixture"}\\n', encoding="utf-8")
+            source_registry = root / "registry.json"
+            source_registry.write_text(json.dumps(registry()), encoding="utf-8")
+            output = root / "manifest.json"
+            result = mizan_main([
+                "knowledge-ingest", str(data),
+                "--source-id", "fixture-source",
+                "--registry", str(source_registry),
+                "--rights-approved", "--output", str(output),
+            ])
+            self.assertIsNone(result)
+            manifest = json.loads(output.read_text(encoding="utf-8"))
+            self.assertEqual(1, manifest["summary"]["unique_records"])
 
 
 if __name__ == "__main__":
