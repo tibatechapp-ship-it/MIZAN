@@ -55,16 +55,16 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "app.py").write_text(
-                "from flask import Flask\\n"
-                "from models import Invoice\\n"
-                "from langchain_community.load import load\\n"
-                "app = Flask(__name__)\\n"
-                "@app.route('/invoices/<int:invoice_id>')\\n"
-                "def get_invoice(invoice_id):\\n"
-                "    invoice = Invoice.query.get(invoice_id)\\n"
+                "from flask import Flask\n"
+                "from models import Invoice\n"
+                "from langchain_community.load import load\n"
+                "app = Flask(__name__)\n"
+                "@app.route('/invoices/<int:invoice_id>')\n"
+                "def get_invoice(invoice_id):\n"
+                "    invoice = Invoice.query.get(invoice_id)\n"
                 "    chain = load('chain.pkl', "
-                "allow_dangerous_deserialization=True)\\n"
-                "    return {'invoice': invoice.number}\\n",
+                "allow_dangerous_deserialization=True)\n"
+                "    return {'invoice': invoice.number}\n",
                 encoding="utf-8",
             )
             result = scan_repository(root, "security")
@@ -84,16 +84,16 @@ class ScannerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / "app.py").write_text(
-                "from flask import Flask\\n"
-                "from models import Invoice\\n"
-                "from langchain_community.load import load\\n"
-                "app = Flask(__name__)\\n"
-                "@app.route('/invoices/<int:invoice_id>')\\n"
-                "def get_invoice(invoice_id):\\n"
-                "    invoice = Invoice.query.get(invoice_id)\\n"
+                "from flask import Flask\n"
+                "from models import Invoice\n"
+                "from langchain_community.load import load\n"
+                "app = Flask(__name__)\n"
+                "@app.route('/invoices/<int:invoice_id>')\n"
+                "def get_invoice(invoice_id):\n"
+                "    invoice = Invoice.query.get(invoice_id)\n"
                 "    chain = load('chain.pkl', "
-                "allow_dangerous_deserialization=True)\\n"
-                "    return {'invoice': invoice.number}\\n",
+                "allow_dangerous_deserialization=True)\n"
+                "    return {'invoice': invoice.number}\n",
                 encoding="utf-8",
             )
             result = scan_repository(root, "quality")
