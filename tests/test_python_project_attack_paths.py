@@ -292,5 +292,68 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates, ())
 
 
+    def test_for_loop_joins_zero_iteration_and_tainted_iteration_paths(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler(items):\\n"
+                "    command = 'safe'\\n"
+                "    for item in items:\\n"
+                "        command = input()\\n"
+                "    subprocess.run(command)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+        self.assertNotIn(
+            "project_control_flow_not_analyzed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_loop_fixed_point_propagates_taint_through_loop_carried_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler(flag):\\n"
+                "    command = 'safe'\\n"
+                "    alias = command\\n"
+                "    while flag:\\n"
+                "        alias = input()\\n"
+                "        command = alias\\n"
+                "    subprocess.run(command)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0].sink_kind, "process_execution")
+
+    def test_loop_with_break_invalidates_written_binding(self):
+        sources = {
+            "app.py": (
+                "import subprocess\\n"
+                "def handler(items):\\n"
+                "    command = input()\\n"
+                "    for item in items:\\n"
+                "        command = 'safe'\\n"
+                "        break\\n"
+                "    subprocess.run(command)\\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(sources)
+
+        self.assertEqual(result.candidates, ())
+        self.assertIn(
+            "project_control_flow_not_analyzed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+
+
 if __name__ == "__main__":
     unittest.main()
