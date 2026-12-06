@@ -311,7 +311,7 @@ class SarifStrictValidationTests(unittest.TestCase):
 
     def test_invalid_utf8_is_reported_as_sarif_import_error(self):
         path = self.root / "invalid-utf8.sarif"
-        path.write_bytes(b"\\xff\\xfe{")
+        path.write_bytes(b"\xff\xfe{")
         self._assert_rejected(path, "Cannot read")
 
 
