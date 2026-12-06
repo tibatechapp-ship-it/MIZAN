@@ -43,4 +43,4 @@ self-test = ["requests==2.34.2"]
 
 # Optional offline Ed25519 verification for operator-trusted AI model manifests.
 # Kept out of the default install to preserve the lightweight scanner footprint.
-ai-provenance = ["cryptography==51.0.0"]
+ai-provenance = ["cryptography==51.0.1"]
