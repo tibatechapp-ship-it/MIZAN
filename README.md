@@ -229,6 +229,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md`](docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md) | JS/TS parser corpus adjudication and production acceptance gates |
 | [`docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md`](docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md) | external scanner interoperability, SARIF provenance and adapter boundaries |
 | [`docs/security/G4_AI_SECURITY_SCOPE_AUDIT_2026-12-06.md`](docs/security/G4_AI_SECURITY_SCOPE_AUDIT_2026-12-06.md) | current AI supply-chain checks and explicit LLM/agent security limits |
+| [`docs/security/G5_GOVERNANCE_COMPLIANCE_SCOPE_AUDIT_2026-12-06.md`](docs/security/G5_GOVERNANCE_COMPLIANCE_SCOPE_AUDIT_2026-12-06.md) | threat-model, repository posture and compliance-control boundaries |
 
 ## Project status
 
