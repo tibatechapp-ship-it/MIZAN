@@ -667,24 +667,22 @@ def analyze_python_project_attack_paths(
                     branch_environments = []
                     branch_parsers = []
 
-                    process_statements(statement.body)
+                    body_completes = process_statements(statement.body)
                     exception_environment = dict(environment)
                     exception_parsers = set(parser_names)
-                    normal_possible = block_may_complete_normally(statement.body)
                     normal_environment = dict(environment)
                     normal_parsers = set(parser_names)
-                    if normal_possible and statement.orelse:
-                        process_statements(statement.orelse)
+                    if body_completes and statement.orelse:
+                        body_completes = process_statements(statement.orelse)
                         normal_environment = dict(environment)
                         normal_parsers = set(parser_names)
-                    if normal_possible:
+                    if body_completes:
                         branch_environments.append(normal_environment)
                         branch_parsers.append(normal_parsers)
 
-                    # An exception can occur after any completed statement in
-                    # the try suite. Joining the pre-try and post-suite states
-                    # is deliberately conservative: it avoids dropping taint
-                    # assigned before a later statement raises.
+                    # Exception handlers may be entered after any statement in
+                    # the try suite. Join pre-try and post-suite states to avoid
+                    # losing taint assigned before a later exception.
                     handler_entry = {}
                     for name in set(before_environment) | set(exception_environment):
                         origins = tuple(dict.fromkeys(
@@ -694,23 +692,27 @@ def analyze_python_project_attack_paths(
                         if origins:
                             handler_entry[name] = origins
                     handler_parser_entry = before_parsers & exception_parsers
+                    handler_abrupt = False
                     for handler in statement.handlers:
                         environment.clear()
                         environment.update(handler_entry)
                         parser_names.clear()
                         parser_names.update(handler_parser_entry)
-                        process_statements(handler.body)
-                        # Python clears the exception target at the end of an
-                        # except clause (PEP 3110). Keeping a prior tainted
-                        # binding with the same name would create a false path.
+                        handler_completes = process_statements(handler.body)
+                        handler_abrupt = handler_abrupt or not handler_completes
                         if handler.name:
                             environment.pop(handler.name, None)
                             parser_names.discard(handler.name)
-                        branch_environments.append(dict(environment))
-                        branch_parsers.append(set(parser_names))
+                        if handler_completes:
+                            branch_environments.append(dict(environment))
+                            branch_parsers.append(set(parser_names))
 
+                    abrupt_path_with_finally = (
+                        (not body_completes or handler_abrupt)
+                        and bool(statement.finalbody)
+                    )
                     joined: dict[str, tuple[_Origin, ...]] = {}
-                    names = set().union(*(set(item) for item in branch_environments))
+                    names = set().union(*(set(item) for item in branch_environments)) if branch_environments else set()
                     for name in names:
                         origins = tuple(dict.fromkeys(
                             origin
@@ -719,12 +721,37 @@ def analyze_python_project_attack_paths(
                         ))
                         if origins:
                             joined[name] = origins
+
+                    # finally also runs for abrupt exits. This bounded model
+                    # cannot preserve each pending completion independently;
+                    # widen its entry state and emit an explicit diagnostic.
+                    if abrupt_path_with_finally:
+                        for name in set(before_environment) | set(exception_environment):
+                            origins = tuple(dict.fromkeys(
+                                before_environment.get(name, ())
+                                + exception_environment.get(name, ())
+                                + joined.get(name, ())
+                            ))
+                            if origins:
+                                joined[name] = origins
+                        diagnostics.append({
+                            "code": "project_finally_abrupt_completion_not_fully_modeled",
+                            "path": symbol.path,
+                            "line": int(getattr(statement, "lineno", 1)),
+                            "construct": "TryFinally",
+                            "message": "A try/handler path exits abruptly; finally is analyzed with a widened state, but pending completion override semantics are not modeled.",
+                        })
+
                     environment.clear()
                     environment.update(joined)
+                    parser_sets = branch_parsers or [before_parsers]
                     parser_names.clear()
-                    parser_names.update(set.intersection(*branch_parsers) if branch_parsers else before_parsers)
+                    parser_names.update(set.intersection(*parser_sets))
                     if statement.finalbody:
-                        process_statements(statement.finalbody)
+                        if not process_statements(statement.finalbody):
+                            return False
+                    if not branch_environments and not statement.finalbody:
+                        return False
                     continue
                 if isinstance(statement, (ast.For, ast.While)):
                     # A bounded may-analysis: include the zero-iteration path
