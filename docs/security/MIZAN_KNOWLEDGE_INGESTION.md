@@ -18,6 +18,17 @@ Conflicting license statements, gated data, and mixed upstream licenses require
 written clarification or per-record rights review. A permissive dataset-card
 label is not proof that embedded third-party content is covered.
 
+The integrated CLI command is:
+
+    mizan knowledge-ingest records.jsonl \\
+      --source-id forensic-toolkit \\
+      --registry data/security_knowledge_sources.json \\
+      --rights-approved --output /tmp/mizan-knowledge-manifest.json
+
+The command does not grant rights. It will still refuse unless the selected
+registry entry has already been reviewed and explicitly marked
+`approved_for_mizan`.
+
 The ingestion API requires both:
 - `rights_approved=True` from an explicit operator decision; and
 - the registry entry's `rights_status` to be exactly `approved_for_mizan`.
@@ -38,7 +49,7 @@ environment when a lawful Parquet source is approved. All formats are read as
 data; no scripts, notebooks, YAML constructors, prompts, or embedded commands
 are executed.
 
-The ingestion API applies maximum file, record-size, and record-count limits.
+The ingestion API applies maximum file, record-size, and record-count limits. The auditor remains a separate JSON/JSONL structural scanner; Parquet parsing is available only in the ingestion layer with optional `pyarrow`.
 The corpus auditor additionally exposes all `AuditLimits` controls through
 its CLI. Use conservative limits first and record any deliberate increase.
 
