@@ -566,5 +566,61 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
 
 
+    def test_project_file_count_limit_is_explicit(self):
+        result = analyze_python_project_attack_paths(
+            {"a.py": "value = 1\n", "b.py": "value = 2\n"},
+            max_files=1,
+        )
+
+        self.assertEqual(result.file_count, 1)
+        self.assertTrue(any(
+            item.get("code") == "project_file_count_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_source_byte_limit_is_explicit(self):
+        result = analyze_python_project_attack_paths(
+            {"app.py": "value = 'larger than budget'\n"},
+            max_total_bytes=4,
+        )
+
+        self.assertEqual(result.file_count, 0)
+        self.assertTrue(any(
+            item.get("code") == "project_source_byte_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_candidate_limit_suppresses_excess_candidates(self):
+        sources = {
+            "app.py": (
+                "import subprocess\n"
+                "import os\n"
+                "def handler():\n"
+                "    command = input()\n"
+                "    subprocess.run(command)\n"
+                "    os.system(command)\n"
+            ),
+        }
+
+        result = analyze_python_project_attack_paths(
+            sources,
+            max_candidates=1,
+        )
+
+        self.assertEqual(len(result.candidates), 1)
+        self.assertTrue(any(
+            item.get("code") == "project_candidate_limit"
+            for item in result.diagnostics
+        ))
+
+    def test_project_resource_limits_must_be_positive(self):
+        with self.assertRaises(ValueError):
+            analyze_python_project_attack_paths(
+                {"app.py": "value = 1\n"},
+                max_files=0,
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()
