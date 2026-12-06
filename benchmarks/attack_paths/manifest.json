@@ -59,11 +59,12 @@
       "expected_candidate": true
     },
     {
-      "id": "out-of-scope-interprocedural",
+      "id": "positive-same-file-direct-call-return",
       "file": "cases/out_of_scope_interprocedural.py",
-      "label": "out_of_scope",
-      "category": "interprocedural",
-      "description": "flow requires function-to-function propagation; not claimed or scored"
+      "label": "positive",
+      "category": "same_file_direct_call_return",
+      "description": "get_value() returns input(); run_command() passes the direct call return to subprocess.run. The bounded return-summary model emits a static candidate.",
+      "expected_candidate": true
     },
     {
       "id": "positive-input-through-unmodelled-wrapper",
