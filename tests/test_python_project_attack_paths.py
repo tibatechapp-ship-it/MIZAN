@@ -26,7 +26,8 @@ class PythonProjectAttackPathTests(unittest.TestCase):
         self.assertTrue(all(item.sink_kind == "sql_execution" for item in result.candidates))
         self.assertTrue(all(item.source.family == "request" for item in result.candidates))
         self.assertTrue(any(
-            "create_postgres_db" in item.via_names
+            item.sink_line in {22, 24}
+            and "create_postgres_db" in item.via_names
             and "check_db_or_user_exists" in item.via_names
             for item in result.candidates
         ))
