@@ -652,6 +652,12 @@ def analyze_python_project_attack_paths(
                         parser_names.clear()
                         parser_names.update(before_parsers)
                         process_statements(handler.body)
+                        # Python clears the exception target at the end of an
+                        # except clause (PEP 3110). Keeping a prior tainted
+                        # binding with the same name would create a false path.
+                        if handler.name:
+                            environment.pop(handler.name, None)
+                            parser_names.discard(handler.name)
                         branch_environments.append(dict(environment))
                         branch_parsers.append(set(parser_names))
 
