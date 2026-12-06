@@ -323,23 +323,53 @@ def analyze_python_project_attack_paths(
     sources: dict[str, str],
     *,
     max_call_depth: int = 6,
+    max_files: int = 256,
+    max_total_bytes: int = 5_000_000,
+    max_candidates: int = 1_000,
 ) -> ProjectAttackPathResult:
     """Analyze bounded source-to-sink flows across explicitly indexed Python files.
 
     Source files are strings supplied by the caller. No filesystem traversal,
-    imports, subprocesses, or execution of analyzed code are performed.
+    imports, subprocesses, or execution of analyzed code are performed. Input
+    size, file count, call depth, and emitted candidate count are bounded.
     """
+    if min(max_call_depth, max_files, max_total_bytes, max_candidates) < 1:
+        raise ValueError("project-flow resource limits must all be positive")
+
     digest = hashlib.sha256()
     for path, content in sorted(sources.items()):
         digest.update(path.encode("utf-8"))
-        digest.update(b"\0")
+        digest.update(b"\\0")
         digest.update(content.encode("utf-8"))
-        digest.update(b"\0")
+        digest.update(b"\\0")
     project_sha = digest.hexdigest()
 
-    trees: dict[str, ast.Module] = {}
-    sources_by_path = {str(path): content for path, content in sources.items()}
     diagnostics: list[dict] = []
+    sources_by_path: dict[str, str] = {}
+    accepted_bytes = 0
+    for path, content in sorted(sources.items()):
+        normalized_path = str(path)
+        content_bytes = len(content.encode("utf-8"))
+        if len(sources_by_path) >= max_files:
+            diagnostics.append({
+                "code": "project_file_count_limit",
+                "path": normalized_path,
+                "limit": max_files,
+                "message": "Project file-count limit reached; this file was not analyzed.",
+            })
+            continue
+        if accepted_bytes + content_bytes > max_total_bytes:
+            diagnostics.append({
+                "code": "project_source_byte_limit",
+                "path": normalized_path,
+                "limit": max_total_bytes,
+                "message": "Project source-byte budget would be exceeded; this file was not analyzed.",
+            })
+            continue
+        sources_by_path[normalized_path] = content
+        accepted_bytes += content_bytes
+
+    trees: dict[str, ast.Module] = {}
     for path, content in sources_by_path.items():
         try:
             trees[path] = ast.parse(content, filename=path, type_comments=True)
@@ -528,6 +558,19 @@ def analyze_python_project_attack_paths(
                     if candidate_key in candidate_keys:
                         continue
                     candidate_keys.add(candidate_key)
+                    if len(candidates) >= max_candidates:
+                        if not any(
+                            item.get("code") == "project_candidate_limit"
+                            for item in diagnostics
+                        ):
+                            diagnostics.append({
+                                "code": "project_candidate_limit",
+                                "path": symbol.path,
+                                "line": int(getattr(call, "lineno", 1)),
+                                "limit": max_candidates,
+                                "message": "Project candidate limit reached; additional candidates were suppressed.",
+                            })
+                        continue
                     candidates.append(AttackPathCandidate(
                         candidate_id=f"pap{len(candidates):06d}",
                         source=origin.evidence,
