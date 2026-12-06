@@ -1,0 +1,234 @@
+"""Rights-gated, deterministic metadata ingestion for MIZAN knowledge sources.
+
+This module stores fingerprints and provenance, never raw third-party records.
+Content ingestion requires an explicit rights approval in the source registry.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any, Iterable, Iterator
+
+REGISTRY_SCHEMA = "mizan.knowledge-source-registry.v1"
+MANIFEST_SCHEMA = "mizan.knowledge-ingestion-manifest.v1"
+
+
+class KnowledgeIngestionError(ValueError):
+    """Raised when source metadata or ingestion limits are invalid."""
+
+
+class RightsGateError(KnowledgeIngestionError):
+    """Raised when content ingestion is not approved for a source."""
+
+
+def _canonical_bytes(record: Any) -> bytes:
+    return json.dumps(
+        record, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def sha256_file(path: Path, chunk_bytes: int = 1024 * 1024) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(chunk_bytes), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_source_registry(path: Path) -> dict[str, Any]:
+    try:
+        registry = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise KnowledgeIngestionError(f"cannot read source registry: {exc}") from exc
+    if not isinstance(registry, dict) or registry.get("schema") != REGISTRY_SCHEMA:
+        raise KnowledgeIngestionError("unsupported knowledge source registry schema")
+    sources = registry.get("sources")
+    if not isinstance(sources, list):
+        raise KnowledgeIngestionError("registry sources must be a list")
+    seen: set[str] = set()
+    for source in sources:
+        if not isinstance(source, dict):
+            raise KnowledgeIngestionError("each source entry must be an object")
+        source_id = source.get("source_id")
+        url = source.get("url")
+        if not isinstance(source_id, str) or not source_id.strip() or source_id in seen:
+            raise KnowledgeIngestionError("source_id values must be non-empty and unique")
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise KnowledgeIngestionError(f"{source_id}: source URL must use HTTPS")
+        if source.get("ingestion_mode") not in {
+            "metadata_only", "metadata_only_until_access_and_rights_review",
+            "metadata_only_until_per_record_license_map",
+            "content_review_after_file_level_license_check",
+        }:
+            raise KnowledgeIngestionError(f"{source_id}: unknown ingestion mode")
+        seen.add(source_id)
+    return registry
+
+
+def _iter_json_records(path: Path, max_record_bytes: int,
+                       max_records: int) -> Iterator[tuple[int, Any]]:
+    suffix = path.suffix.lower()
+    if suffix == ".jsonl":
+        with path.open("rb") as stream:
+            for line_number, line in enumerate(stream, 1):
+                if not line.strip():
+                    continue
+                if len(line) > max_record_bytes:
+                    raise KnowledgeIngestionError(
+                        f"record {line_number} exceeds max_record_bytes"
+                    )
+                if line_number > max_records:
+                    raise KnowledgeIngestionError("max_records limit reached")
+                try:
+                    yield line_number, json.loads(line.decode("utf-8-sig"))
+                except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+                    raise KnowledgeIngestionError(
+                        f"invalid JSONL record at line {line_number}"
+                    ) from exc
+        return
+    if suffix == ".json":
+        if path.stat().st_size > max_record_bytes:
+            raise KnowledgeIngestionError("JSON document exceeds max_record_bytes")
+        try:
+            parsed = json.loads(path.read_text(encoding="utf-8-sig"))
+        except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+            raise KnowledgeIngestionError("invalid JSON document") from exc
+        records = parsed if isinstance(parsed, list) else [parsed]
+        if len(records) > max_records:
+            raise KnowledgeIngestionError("max_records limit reached")
+        yield from enumerate(records, 1)
+        return
+    if suffix == ".parquet":
+        try:
+            import pyarrow.parquet as parquet
+        except ImportError as exc:
+            raise KnowledgeIngestionError(
+                "Parquet support requires the optional 'pyarrow' package"
+            ) from exc
+        parquet_file = parquet.ParquetFile(path)
+        count = 0
+        for batch in parquet_file.iter_batches(batch_size=256):
+            for record in batch.to_pylist():
+                count += 1
+                if count > max_records:
+                    raise KnowledgeIngestionError("max_records limit reached")
+                yield count, record
+        return
+    raise KnowledgeIngestionError("supported formats are .json, .jsonl, and .parquet")
+
+
+def ingest_file(
+    path: Path,
+    source_id: str,
+    registry: dict[str, Any],
+    *,
+    rights_approved: bool = False,
+    max_file_bytes: int = 512 * 1024 * 1024,
+    max_record_bytes: int = 8 * 1024 * 1024,
+    max_records: int = 250_000,
+) -> dict[str, Any]:
+    """Create a content-free fingerprint manifest after an explicit rights gate."""
+    path = path.expanduser()
+    if path.is_symlink() or not path.is_file():
+        raise KnowledgeIngestionError("input must be a regular, non-symlink file")
+    limits = (max_file_bytes, max_record_bytes, max_records)
+    if any(not isinstance(value, int) or isinstance(value, bool) or value <= 0
+           for value in limits):
+        raise KnowledgeIngestionError("all ingestion limits must be positive integers")
+    size = path.stat().st_size
+    if size > max_file_bytes:
+        raise KnowledgeIngestionError("file exceeds max_file_bytes")
+    source = next(
+        (item for item in registry["sources"] if item["source_id"] == source_id),
+        None,
+    )
+    if source is None:
+        raise KnowledgeIngestionError(f"unknown source_id: {source_id}")
+    if not rights_approved or source.get("rights_status") != "approved_for_mizan":
+        raise RightsGateError(
+            "content ingestion blocked: source requires documented rights approval"
+        )
+
+    records: dict[str, dict[str, Any]] = {}
+    duplicates = 0
+    for index, record in _iter_json_records(path, max_record_bytes, max_records):
+        try:
+            fingerprint = hashlib.sha256(_canonical_bytes(record)).hexdigest()
+        except (TypeError, ValueError, RecursionError) as exc:
+            raise KnowledgeIngestionError(
+                f"record {index} cannot be canonicalized"
+            ) from exc
+        if fingerprint in records:
+            duplicates += 1
+            continue
+        records[fingerprint] = {
+            "record_sha256": fingerprint,
+            "source_id": source_id,
+            "source_record_index": index,
+            "source_path": path.name,
+            "license_evidence": source.get("declared_license"),
+            "rights_status": source.get("rights_status"),
+        }
+
+    return {
+        "schema": MANIFEST_SCHEMA,
+        "source": {
+            "source_id": source_id,
+            "name": source["name"],
+            "url": source["url"],
+            "declared_license": source.get("declared_license"),
+            "rights_status": source.get("rights_status"),
+        },
+        "input": {
+            "filename": path.name,
+            "size_bytes": size,
+            "sha256": sha256_file(path),
+            "format": path.suffix.lower().lstrip("."),
+        },
+        "summary": {
+            "records_seen": len(records) + duplicates,
+            "unique_records": len(records),
+            "duplicate_records": duplicates,
+        },
+        "record_index": list(records.values()),
+        "interpretation": {
+            "raw_record_content_stored": False,
+            "source_content_executed": False,
+            "rule_registry_modified": False,
+            "security_validation_performed": False,
+            "promotion_status": "not_promoted_requires_human_review_and_golden_tests",
+        },
+    }
+
+
+def merge_record_indexes(*indexes: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Deduplicate identical records across sources while retaining all provenance."""
+    merged: dict[str, dict[str, Any]] = {}
+    for index in indexes:
+        for item in index:
+            fingerprint = item.get("record_sha256")
+            if not isinstance(fingerprint, str) or len(fingerprint) != 64:
+                raise KnowledgeIngestionError("record index contains an invalid SHA-256")
+            entry = merged.setdefault(fingerprint, {
+                "record_sha256": fingerprint,
+                "observed_in": [],
+            })
+            observation = {
+                key: item.get(key) for key in (
+                    "source_id", "source_path", "source_record_index",
+                    "license_evidence", "rights_status",
+                )
+            }
+            if observation not in entry["observed_in"]:
+                entry["observed_in"].append(observation)
+    result = list(merged.values())
+    for entry in result:
+        entry["observed_in"].sort(
+            key=lambda item: (
+                str(item.get("source_id")), str(item.get("source_path")),
+                int(item.get("source_record_index") or 0),
+            )
+        )
+    return sorted(result, key=lambda item: item["record_sha256"])
