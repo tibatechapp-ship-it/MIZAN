@@ -59,6 +59,18 @@ For each supported API family, add paired positive/negative fixtures:
 - [ ] Performance/resource bounds measured.
 - [ ] No integration into `mizan scan` before explicit human approval and all evidence gates.
 
+## Experimental analyzer support added on PR #88
+
+The current PR #88 branch adds first-argument SQL-text recognition for:
+
+- Django-style `QuerySet.raw(sql, params)` / `Manager.raw(sql, params)` calls, based on the `raw` method name.
+- SQLAlchemy `Connection.exec_driver_sql(sql, parameters)`.
+- Existing generic `.execute(statement, params)` handling continues to inspect only the first argument, so a static SQLAlchemy `text(...)` statement with separately supplied bound parameters is a negative control.
+
+Four regression fixtures were added: dynamic SQL text through Django `raw`, tainted bound values with static Django SQL, dynamic SQL through `exec_driver_sql`, and static SQLAlchemy `text()` with separately bound values.
+
+**Limitations:** this is an experimental method-name heuristic, not verified framework identity or broad ORM support. It does not yet cover Django `RawSQL` / `extra()`, dynamic identifiers, SQLAlchemy textual composition through `bindparams()`, wrappers/aliases, or query-builder semantics. Exact-head MIZAN CI is pending for PR #88 head `3697192d43deae459d3b87ca66cfbb92f15173f2`; Security Scan passed. Do not treat the added fixtures as validated until CI completes.
+
 ## Current exclusions
 
 This inventory does not assert full Django or SQLAlchemy coverage. It does not model database-driver-specific placeholder syntax, custom compilers, arbitrary SQL builders, dynamic identifier allowlists, runtime ORM behavior, stored procedures, or dialect-specific execution semantics. These require separate fixtures and explicit support decisions.
