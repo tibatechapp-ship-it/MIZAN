@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 from mizan.attack_paths import analyze_python_attack_paths  # noqa: E402
+from mizan.python_project_attack_paths import analyze_python_project_attack_paths  # noqa: E402
 
 
 def sha256(data: bytes) -> str:
@@ -85,10 +86,20 @@ def main() -> int:
     for case in real_world_manifest.get("cases", []):
         sample_path = corpus / "real_world" / case["file"]
         sample_bytes = sample_path.read_bytes()
-        result = analyze_python_attack_paths(
-            sample_bytes.decode("utf-8"),
-            path=f"real_world/{case['file']}",
-        )
+        project_hashes = {}
+        if case.get("project_root") and case.get("project_files"):
+            project_root = corpus / case["project_root"]
+            project_sources = {}
+            for relative in case["project_files"]:
+                project_bytes = (project_root / relative).read_bytes()
+                project_sources[relative] = project_bytes.decode("utf-8")
+                project_hashes[relative] = sha256(project_bytes)
+            result = analyze_python_project_attack_paths(project_sources)
+        else:
+            result = analyze_python_attack_paths(
+                sample_bytes.decode("utf-8"),
+                path=f"real_world/{case['file']}",
+            )
         upstream = case["upstream"]
         candidate_found = bool(result.candidates)
         row = {
@@ -102,6 +113,8 @@ def main() -> int:
             "upstream_file_sha256": upstream.get("file_sha256"),
             "license_spdx": upstream["license_spdx"],
             "fixture_sha256": sha256(sample_bytes),
+            "project_file_sha256": project_hashes,
+            "project_source_sha256": getattr(result, "source_sha256", None),
             "label": case["label"],
             "category": case["category"],
             "candidate_found": candidate_found,
