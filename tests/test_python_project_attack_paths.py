@@ -107,7 +107,7 @@ class PythonProjectAttackPathTests(unittest.TestCase):
 
         self.assertEqual(result.candidates, ())
         self.assertIn(
-            "project_control_flow_not_analyzed",
+            "project_loop_binding_not_analyzed",
             {item["code"] for item in result.diagnostics},
         )
 
