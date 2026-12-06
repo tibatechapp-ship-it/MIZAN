@@ -126,5 +126,19 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(report["read_errors"][0]["error_type"], "PermissionError")
         self.assertIn("blocked", report["read_errors"][0]["path"])
 
+    def test_top_level_cli_command_writes_inventory(self):
+        from mizan.cli import main as cli_main
+
+        (self.root / "model.safetensors").write_bytes(b"opaque model bytes")
+        output = self.root / "reports" / "inventory.json"
+        output.parent.mkdir()
+        result = cli_main([
+            "ai-assets", str(self.root), "--output", str(output)
+        ])
+        self.assertEqual(result, 0)
+        report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertEqual(report["schema"], "mizan.ai-assets.v1")
+        self.assertEqual(report["assets"][0]["path"], "model.safetensors")
+
 if __name__ == "__main__":
     unittest.main()
