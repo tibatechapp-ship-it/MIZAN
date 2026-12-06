@@ -216,6 +216,8 @@ display layer for governance visibility, explicitly not a GRC platform.
 
 ## Documentation
 
+- [AI model asset inventory and CycloneDX BOM](docs/security/notes/2026-12-03_ai_asset_inventory.md) — offline, bounded hashing; no model loading or execution.
+
 | Document | Purpose |
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the engine is built |
