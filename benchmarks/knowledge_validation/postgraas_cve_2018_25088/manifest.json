@@ -1,0 +1,72 @@
+{
+  "schema": "mizan.knowledge-validation-corpus.v1",
+  "corpus_id": "postgraas-cve-2018-25088",
+  "status": "provenance-preserved_static-validation-fixture",
+  "source_pr": 87,
+  "source_branch": "feat/g2-bounded-project-python-flow",
+  "source_repository": "https://github.com/blue-yonder/postgraas_server",
+  "source_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+  "source_ref": "v2.0.0b2",
+  "cve_id": "CVE-2018-25088",
+  "cwe_id": "CWE-89",
+  "license": {
+    "spdx": "Apache-2.0",
+    "file": "LICENSES/POSTGRAAS-APACHE-2.0.txt"
+  },
+  "upstream_fix": {
+    "commit": "7cd8d016edc74a78af0d81c948bfafbcc93c937c",
+    "release": "2.0.0"
+  },
+  "assessment": {
+    "ground_truth": "confirmed_historical_cve",
+    "analyzer_expectation": "static_source_to_sink_candidate",
+    "independent_adjudication": "pending",
+    "runtime_reachability": "not_established",
+    "exploitability": "not_tested",
+    "scoring": "excluded_from_synthetic_precision_recall"
+  },
+  "files": [
+    {
+      "path": "project/postgraas_server/management_resources.py",
+      "upstream_path": "postgraas_server/management_resources.py",
+      "git_blob_sha": "e949bb4928b4bed848c278ff6c355708fef5c3c6",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    },
+    {
+      "path": "project/postgraas_server/create_app.py",
+      "upstream_path": "postgraas_server/create_app.py",
+      "git_blob_sha": "3623e2e52a5ade3a9b4df679a82764f275ebe945",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    },
+    {
+      "path": "project/postgraas_server/backends/__init__.py",
+      "upstream_path": "postgraas_server/backends/__init__.py",
+      "git_blob_sha": "a285c03e3fee08ef4a0bacc39012b4c61c18a6d8",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    },
+    {
+      "path": "project/postgraas_server/backends/docker/__init__.py",
+      "upstream_path": "postgraas_server/backends/docker/__init__.py",
+      "git_blob_sha": "3428af3b65cf1ebda8a116449eb10abf93e241dd",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    },
+    {
+      "path": "project/postgraas_server/backends/postgres_cluster/__init__.py",
+      "upstream_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+      "git_blob_sha": "253dc7d3d93af73268c46292a155e2a19b27b512",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    },
+    {
+      "path": "project/postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+      "upstream_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+      "git_blob_sha": "b6a1d6b83c99d2a0f92aeff9cede38ad20830300",
+      "upstream_commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+      "license_spdx": "Apache-2.0"
+    }
+  ]
+}
