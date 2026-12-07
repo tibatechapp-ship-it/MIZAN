@@ -107,18 +107,26 @@ def load_source_registry(path: Path) -> dict[str, Any]:
 
 
 def _iter_json_records(path: Path, max_record_bytes: int,
-                       max_records: int) -> Iterator[tuple[int, Any]]:
+                       max_records: int, max_file_bytes: int) -> Iterator[tuple[int, Any]]:
     suffix = path.suffix.lower()
     if suffix == ".jsonl":
         with path.open("rb") as stream:
             record_number = 0
             line_number = 0
+            total_bytes = 0
             while True:
-                # Bound allocation before decoding; never materialize an oversized line.
-                line = stream.readline(max_record_bytes + 1)
+                # Enforce both per-record and whole-file budgets before decoding.
+                remaining_file_bytes = max_file_bytes - total_bytes
+                if remaining_file_bytes < 0:
+                    raise KnowledgeIngestionError("file exceeds max_file_bytes")
+                read_limit = min(max_record_bytes, remaining_file_bytes) + 1
+                line = stream.readline(read_limit)
                 if not line:
                     break
                 line_number += 1
+                total_bytes += len(line)
+                if total_bytes > max_file_bytes:
+                    raise KnowledgeIngestionError("file exceeds max_file_bytes")
                 if len(line) > max_record_bytes:
                     # Stop immediately. The bounded read has already proved the
                     # record is oversized; draining an attacker-controlled line
@@ -142,8 +150,11 @@ def _iter_json_records(path: Path, max_record_bytes: int,
         # JSON documents are bounded before parsing. This deliberately applies
         # max_record_bytes to the complete JSON document (including an array
         # container), avoiding an unbounded read before per-item validation.
+        read_limit = min(max_record_bytes, max_file_bytes) + 1
         with path.open("rb") as stream:
-            raw = stream.read(max_record_bytes + 1)
+            raw = stream.read(read_limit)
+        if len(raw) > max_file_bytes:
+            raise KnowledgeIngestionError("file exceeds max_file_bytes")
         if len(raw) > max_record_bytes:
             raise KnowledgeIngestionError("JSON document exceeds max_record_bytes")
         try:
@@ -200,7 +211,9 @@ def ingest_file(
 
     records: dict[str, dict[str, Any]] = {}
     duplicates = 0
-    for index, record in _iter_json_records(path, max_record_bytes, max_records):
+    for index, record in _iter_json_records(
+        path, max_record_bytes, max_records, max_file_bytes
+    ):
         try:
             canonical = _canonical_bytes(record)
         except (TypeError, ValueError, RecursionError) as exc:
