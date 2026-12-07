@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1309 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1317 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -335,3 +335,16 @@ engine does scan keeps the fail-loud exit contract unchanged.
 [MIT](LICENSE) — free and open source, forever. See
 [`docs/FREE_AND_OPEN_SOURCE_POLICY.md`](docs/FREE_AND_OPEN_SOURCE_POLICY.md)
 for the full policy.
+
+## MIZAN Security Knowledge Corpus
+
+MIZAN provides a bounded, read-only audit utility for external security
+knowledge inputs. It identifies **MIZAN Rule Candidates** and
+**MIZAN Detection Patterns** from JSON/JSONL without executing source content
+or copying raw records into the report. Candidates remain outside the
+production Rule Catalog until provenance, rights, human review, and positive
+and negative tests are complete.
+
+When a source is gated, MIZAN can inspect its public metadata and file
+taxonomy only; this does not count as downloading or auditing its records.
+See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).
