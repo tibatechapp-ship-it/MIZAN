@@ -60,7 +60,7 @@ def sha256_file(
             if max_bytes is not None and total > max_bytes:
                 raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
             digest.update(chunk)
-        final_size = __import__("os").fstat(before).st_size
+        final_size = os.fstat(before).st_size
         if final_size != initial_size or total != final_size:
             raise KnowledgeIngestionError("file changed while hashing")
     return digest.hexdigest()
