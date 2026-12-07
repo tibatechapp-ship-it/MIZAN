@@ -78,6 +78,15 @@ def _reject_unknown_keys(
         )
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise RuleRegistryError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
 def validate_rule_registry(payload: Any) -> RuleRegistry:
     root = _require_mapping(payload, "registry")
     _reject_unknown_keys(
@@ -291,7 +300,9 @@ def load_rule_registry(
     finally:
         os.close(fd)
     try:
-        payload = json.loads(raw.decode("utf-8"))
+        payload = json.loads(
+            raw.decode("utf-8"), object_pairs_hook=_reject_duplicate_json_keys
+        )
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise RuleRegistryError("rule registry is not valid bounded UTF-8 JSON") from exc
     return validate_rule_registry(payload)
