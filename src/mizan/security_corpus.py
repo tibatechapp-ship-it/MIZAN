@@ -52,6 +52,16 @@ class AuditLimits:
     max_depth: int = 16
     max_candidate_entries: int = 50_000
 
+    def __post_init__(self) -> None:
+        for name in (
+            "max_file_bytes", "max_json_bytes", "max_total_bytes", "max_files",
+            "max_records_per_file", "max_line_bytes", "max_text_bytes",
+            "max_depth", "max_candidate_entries",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+
 
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -421,30 +431,14 @@ def main(argv: list[str] | None = None) -> int:
         "--max-records-per-file", type=int,
         default=AuditLimits().max_records_per_file,
     )
-    parser.add_argument("--max-line-bytes", type=int, default=AuditLimits().max_line_bytes)
-    parser.add_argument("--max-text-bytes", type=int, default=AuditLimits().max_text_bytes)
-    parser.add_argument("--max-depth", type=int, default=AuditLimits().max_depth)
-    parser.add_argument(
-        "--max-candidate-entries", type=int,
-        default=AuditLimits().max_candidate_entries,
-    )
     args = parser.parse_args(argv)
-    values = {
-        "max_file_bytes": args.max_file_bytes,
-        "max_json_bytes": args.max_json_bytes,
-        "max_total_bytes": args.max_total_bytes,
-        "max_files": args.max_files,
-        "max_records_per_file": args.max_records_per_file,
-        "max_line_bytes": args.max_line_bytes,
-        "max_text_bytes": args.max_text_bytes,
-        "max_depth": args.max_depth,
-        "max_candidate_entries": args.max_candidate_entries,
-    }
-    invalid = [name for name, value in values.items()
-               if isinstance(value, bool) or value <= 0]
-    if invalid:
-        parser.error("limits must be positive integers: " + ", ".join(invalid))
-    limits = AuditLimits(**values)
+    limits = AuditLimits(
+        max_file_bytes=args.max_file_bytes,
+        max_json_bytes=args.max_json_bytes,
+        max_total_bytes=args.max_total_bytes,
+        max_files=args.max_files,
+        max_records_per_file=args.max_records_per_file,
+    )
     report = audit_directory(args.root, limits)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
