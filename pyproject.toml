@@ -29,6 +29,9 @@ mizan = "mizan.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+mizan = ["data/*.json"]
+
 [tool.pytest.ini_options]
 # Bait traps (tests/fixtures/bait/*.py) are inert demo files that read from
 # stdin — they must NEVER be collected by pytest or unittest.
