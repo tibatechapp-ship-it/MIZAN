@@ -67,6 +67,49 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "evidence"):
             validate_rule_registry(payload)
 
+    def _promotion_ready_payload(self):
+        payload = copy.deepcopy(self.payload)
+        payload["status"] = "reviewed"
+        rule = payload["rules"][0]
+        rule["cwe"] = {"status": "not_applicable", "values": []}
+        rule["cve"] = {"status": "not_applicable", "values": []}
+        rule["severity"] = {"status": "assessed", "value": "high"}
+        rule["confidence"] = {"status": "assessed", "value": 0.9}
+        rule["evidence"] = {
+            "status": "reviewed",
+            "fields": ["source", "sink"],
+            "limitations": "Static analysis only; runtime reachability not established.",
+        }
+        rule["detection"]["status"] = "reviewed"
+        rule["false_positive_tests"] = {
+            "status": "reviewed",
+            "paths": ["tests/rules/test_rule_negative.py"],
+        }
+        rule["remediation"] = {
+            "status": "reviewed",
+            "guidance": "Apply the reviewed, rule-specific remediation guidance.",
+        }
+        rule["provenance"]["license_status"] = "verified"
+        rule["provenance"]["review_status"] = "reviewed"
+        rule["production_eligible"] = True
+        return payload
+
+    def test_complete_reviewed_record_can_pass_promotion_gate(self):
+        registry = validate_rule_registry(self._promotion_ready_payload())
+        self.assertEqual(registry.production_eligible_ids, (self.registry.rule_ids[0],))
+
+    def test_unverified_license_blocks_production_promotion(self):
+        payload = self._promotion_ready_payload()
+        payload["rules"][0]["provenance"]["license_status"] = "not assessed"
+        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+            validate_rule_registry(payload)
+
+    def test_invalid_confidence_blocks_production_promotion(self):
+        payload = self._promotion_ready_payload()
+        payload["rules"][0]["confidence"]["value"] = 1.5
+        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+            validate_rule_registry(payload)
+
     def test_production_promotion_requires_review_evidence(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"][0]["production_eligible"] = True
