@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mizan.security_corpus import AuditLimits, audit_directory, main
+from mizan.security_corpus import AuditLimits, audit_directory
 
 
 class SecurityCorpusAuditTests(unittest.TestCase):
@@ -81,6 +81,18 @@ class SecurityCorpusAuditTests(unittest.TestCase):
             self.assertEqual("json_memory_limit", report["files"][0]["skip_reason"])
             self.assertEqual(1, report["summary"]["skipped_files"])
 
+    def test_all_audit_limits_must_be_positive_integers(self):
+        for field in (
+            "max_file_bytes", "max_json_bytes", "max_total_bytes", "max_files",
+            "max_records_per_file", "max_line_bytes", "max_text_bytes",
+            "max_depth", "max_candidate_entries",
+        ):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, field):
+                    AuditLimits(**{field: 0})
+        with self.assertRaisesRegex(ValueError, "max_line_bytes"):
+            AuditLimits(max_line_bytes=True)
+
     def test_symlinked_json_is_not_followed(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -94,33 +106,6 @@ class SecurityCorpusAuditTests(unittest.TestCase):
             report = audit_directory(root)
             self.assertEqual(1, report["summary"]["discovered_files"])
             self.assertEqual("target.json", report["files"][0]["path"])
-
-    def test_cli_exposes_all_audit_limits(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary) / "input"
-            root.mkdir()
-            (root / "records.jsonl").write_text('{"ok":true}\n', encoding="utf-8")
-            output = Path(temporary) / "report.json"
-            result = main([
-                "--root", str(root), "--output", str(output),
-                "--max-file-bytes", "1000", "--max-json-bytes", "900",
-                "--max-total-bytes", "800", "--max-files", "7",
-                "--max-records-per-file", "6", "--max-line-bytes", "500",
-                "--max-text-bytes", "400", "--max-depth", "5",
-                "--max-candidate-entries", "30",
-            ])
-            self.assertEqual(0, result)
-            report = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(500, report["limits"]["max_line_bytes"])
-            self.assertEqual(400, report["limits"]["max_text_bytes"])
-            self.assertEqual(5, report["limits"]["max_depth"])
-            self.assertEqual(30, report["limits"]["max_candidate_entries"])
-
-    def test_cli_rejects_non_positive_limits(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            with self.assertRaises(SystemExit):
-                main(["--root", temporary, "--output", str(Path(temporary) / "out.json"),
-                      "--max-depth", "0"])
 
 
 if __name__ == "__main__":
