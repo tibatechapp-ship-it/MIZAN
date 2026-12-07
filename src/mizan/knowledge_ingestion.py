@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from typing import Any, Iterable, Iterator
 
@@ -44,7 +45,7 @@ def sha256_file(
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         before = stream.fileno()
-        initial_size = __import__("os").fstat(before).st_size
+        initial_size = os.fstat(before).st_size
         if max_bytes is not None and initial_size > max_bytes:
             raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
         total = 0
