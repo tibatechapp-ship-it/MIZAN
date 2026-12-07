@@ -134,7 +134,8 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
             _require_text(assessment.get("status"), f"{rule_id}.{field}.status")
             if "values" in assessment and (
                 not isinstance(assessment["values"], list)
-                or any(not isinstance(value, str) for value in assessment["values"])
+                or any(not isinstance(value, str) or not value.strip()
+                       for value in assessment["values"])
             ):
                 raise RuleRegistryError(f"{rule_id}.{field}.values must be an array of strings")
         evidence = _require_mapping(rule["evidence"], f"{rule_id}.evidence")
@@ -144,7 +145,8 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         _require_text(evidence.get("status"), f"{rule_id}.evidence.status")
         _require_text(evidence.get("limitations"), f"{rule_id}.evidence.limitations")
         if not isinstance(evidence.get("fields"), list) or any(
-            not isinstance(value, str) for value in evidence["fields"]
+            not isinstance(value, str) or not value.strip()
+            for value in evidence["fields"]
         ):
             raise RuleRegistryError(f"{rule_id}.evidence.fields must be an array of strings")
         detection = _require_mapping(rule["detection"], f"{rule_id}.detection")
@@ -194,8 +196,20 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         if rule["production_eligible"]:
             severity_value = rule["severity"].get("value")
             confidence_value = rule["confidence"].get("value")
-            cwe_ready = rule["cwe"].get("status") in {"mapped", "not_applicable"}
-            cve_ready = rule["cve"].get("status") in {"mapped", "not_applicable"}
+            def mapping_reviewed(assessment: dict[str, Any]) -> bool:
+                status = assessment.get("status")
+                values = assessment.get("values", [])
+                if status == "not_applicable":
+                    return values == []
+                return (
+                    status == "mapped"
+                    and isinstance(values, list)
+                    and bool(values)
+                    and all(isinstance(value, str) and value.strip() for value in values)
+                )
+
+            cwe_ready = mapping_reviewed(rule["cwe"])
+            cve_ready = mapping_reviewed(rule["cve"])
             severity_ready = (
                 rule["severity"].get("status") == "assessed"
                 and isinstance(severity_value, str)
