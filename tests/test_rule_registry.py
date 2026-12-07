@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from mizan.rule_catalog import SECURITY_RULE_IDS
+from mizan.rule_catalog import RULE_CATALOG, SECURITY_RULE_IDS
 from mizan.rule_registry import (
     DEFAULT_REGISTRY_PATH,
     RuleRegistryError,
@@ -25,6 +25,16 @@ class RuleRegistryTests(unittest.TestCase):
         self.assertEqual(set(self.registry.rule_ids), set(SECURITY_RULE_IDS))
         self.assertEqual(len(self.registry.rule_ids), 34)
         self.assertEqual(len(set(self.registry.rule_ids)), 34)
+
+    def test_registry_traceability_matches_canonical_rule_catalog(self):
+        catalog = {item.rule_id: item for item in RULE_CATALOG}
+        for rule in self.registry.rules:
+            source = catalog[rule["rule_id"]]
+            self.assertEqual(rule["family"], source.family)
+            self.assertEqual(rule["emitter"], source.emitter)
+            self.assertEqual(rule["implementation"], source.implementation)
+            self.assertEqual(tuple(rule["test_paths"]), source.test_paths)
+            self.assertEqual(rule["measurement_scope"], source.measurement_scope)
 
     def test_benchmark_scope_is_loaded_from_registry_data(self):
         self.assertEqual(len(self.registry.benchmark_rule_ids), 25)
