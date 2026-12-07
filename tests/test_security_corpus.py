@@ -97,7 +97,7 @@ class SecurityCorpusAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary) / "input"
             root.mkdir()
-            (root / "records.jsonl").write_text('{"ok":true}\\n', encoding="utf-8")
+            (root / "records.jsonl").write_text('{"ok":true}\n', encoding="utf-8")
             output = Path(temporary) / "report.json"
             result = main([
                 "--root", str(root), "--output", str(output),
