@@ -121,6 +121,16 @@ class KnowledgeIngestionTests(unittest.TestCase):
             with self.assertRaises(KnowledgeIngestionError):
                 ingest_file(link, "fixture-source", registry(), rights_approved=True)
 
+    def test_source_registry_is_bounded_before_json_parsing(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "registry.json"
+            path.write_bytes(b" " * (1024 * 1024 + 1))
+            with patch("mizan.knowledge_ingestion.json.loads",
+                       side_effect=AssertionError("parser must not run")):
+                with self.assertRaisesRegex(KnowledgeIngestionError,
+                                            "source registry exceeds"):
+                    load_source_registry(path)
+
     def test_registry_rejects_duplicate_ids_and_invalid_urls(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "registry.json"
