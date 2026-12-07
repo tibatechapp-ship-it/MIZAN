@@ -16,7 +16,7 @@ from typing import Any
 
 REGISTRY_SCHEMA = "mizan.security-rule-registry.v1"
 DEFAULT_REGISTRY_PATH = (
-    Path(__file__).resolve().parents[2] / "data" / "security_rule_registry.v1.json"
+    Path(__file__).resolve().parent / "data" / "security_rule_registry.v1.json"
 )
 MAX_REGISTRY_BYTES = 2 * 1024 * 1024
 _RULE_ID = re.compile(r"^[a-z0-9][a-z0-9-]+$")
