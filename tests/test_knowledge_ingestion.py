@@ -13,6 +13,7 @@ from mizan.knowledge_ingestion import (
     load_source_registry,
     merge_record_indexes,
     sha256_file,
+    _iter_json_records,
 )
 
 
@@ -140,6 +141,15 @@ class KnowledgeIngestionTests(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(KnowledgeIngestionError):
                 load_source_registry(path)
+
+    def test_parser_enforces_actual_total_file_byte_budget(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "source.jsonl"
+            path.write_bytes(b'{"a":1}\\n{"b":2}\\n')
+            with self.assertRaisesRegex(KnowledgeIngestionError, "max_file_bytes"):
+                list(_iter_json_records(
+                    path, max_record_bytes=64, max_records=10, max_file_bytes=8
+                ))
 
     def test_file_hash_enforces_actual_byte_budget(self):
         with tempfile.TemporaryDirectory() as temporary:
