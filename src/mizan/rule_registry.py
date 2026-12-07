@@ -68,8 +68,21 @@ def _require_text(value: Any, name: str) -> str:
     return value
 
 
+def _reject_unknown_keys(
+    value: dict[str, Any], allowed: set[str], name: str
+) -> None:
+    unknown = sorted(value.keys() - allowed)
+    if unknown:
+        raise RuleRegistryError(
+            f"{name} contains unsupported fields: {', '.join(unknown)}"
+        )
+
+
 def validate_rule_registry(payload: Any) -> RuleRegistry:
     root = _require_mapping(payload, "registry")
+    _reject_unknown_keys(
+        root, {"schema", "registry_version", "status", "rules"}, "registry"
+    )
     if root.get("schema") != REGISTRY_SCHEMA:
         raise RuleRegistryError("unsupported rule registry schema")
     version = _require_text(root.get("registry_version"), "registry_version")
@@ -89,6 +102,7 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
     validated: list[dict[str, Any]] = []
     for index, item in enumerate(raw_rules):
         rule = _require_mapping(item, f"rules[{index}]")
+        _reject_unknown_keys(rule, required, f"rules[{index}]")
         missing = sorted(required - rule.keys())
         if missing:
             raise RuleRegistryError(
@@ -113,9 +127,20 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
                 raise RuleRegistryError(f"{rule_id}.{field} must be an array of paths")
 
         for field in ("cwe", "cve", "severity", "confidence"):
-            _require_mapping(rule[field], f"{rule_id}.{field}")
-            _require_text(rule[field].get("status"), f"{rule_id}.{field}.status")
+            assessment = _require_mapping(rule[field], f"{rule_id}.{field}")
+            _reject_unknown_keys(
+                assessment, {"status", "value", "values"}, f"{rule_id}.{field}"
+            )
+            _require_text(assessment.get("status"), f"{rule_id}.{field}.status")
+            if "values" in assessment and (
+                not isinstance(assessment["values"], list)
+                or any(not isinstance(value, str) for value in assessment["values"])
+            ):
+                raise RuleRegistryError(f"{rule_id}.{field}.values must be an array of strings")
         evidence = _require_mapping(rule["evidence"], f"{rule_id}.evidence")
+        _reject_unknown_keys(
+            evidence, {"status", "fields", "limitations"}, f"{rule_id}.evidence"
+        )
         _require_text(evidence.get("status"), f"{rule_id}.evidence.status")
         _require_text(evidence.get("limitations"), f"{rule_id}.evidence.limitations")
         if not isinstance(evidence.get("fields"), list) or any(
@@ -123,21 +148,42 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         ):
             raise RuleRegistryError(f"{rule_id}.evidence.fields must be an array of strings")
         detection = _require_mapping(rule["detection"], f"{rule_id}.detection")
+        _reject_unknown_keys(
+            detection,
+            {"status", "mode", "implementation", "inference_limits"},
+            f"{rule_id}.detection",
+        )
         for field in ("status", "mode", "implementation", "inference_limits"):
             _require_text(detection.get(field), f"{rule_id}.detection.{field}")
         fp_tests = _require_mapping(
             rule["false_positive_tests"], f"{rule_id}.false_positive_tests"
         )
+        _reject_unknown_keys(
+            fp_tests, {"status", "paths"}, f"{rule_id}.false_positive_tests"
+        )
         _require_text(fp_tests.get("status"), f"{rule_id}.false_positive_tests.status")
-        if not isinstance(fp_tests.get("paths"), list):
-            raise RuleRegistryError(f"{rule_id}.false_positive_tests.paths must be an array")
+        if not isinstance(fp_tests.get("paths"), list) or any(
+            not isinstance(value, str) or not value.strip()
+            for value in fp_tests["paths"]
+        ):
+            raise RuleRegistryError(
+                f"{rule_id}.false_positive_tests.paths must be an array of non-empty paths"
+            )
         remediation = _require_mapping(rule["remediation"], f"{rule_id}.remediation")
+        _reject_unknown_keys(
+            remediation, {"status", "guidance"}, f"{rule_id}.remediation"
+        )
         _require_text(remediation.get("status"), f"{rule_id}.remediation.status")
         if remediation.get("guidance") is not None and not isinstance(
             remediation["guidance"], str
         ):
             raise RuleRegistryError(f"{rule_id}.remediation.guidance must be text or null")
         provenance = _require_mapping(rule["provenance"], f"{rule_id}.provenance")
+        _reject_unknown_keys(
+            provenance,
+            {"kind", "source_path", "license_status", "review_status"},
+            f"{rule_id}.provenance",
+        )
         for field in ("kind", "source_path", "license_status", "review_status"):
             _require_text(provenance.get(field), f"{rule_id}.provenance.{field}")
         if not isinstance(rule["production_eligible"], bool):
