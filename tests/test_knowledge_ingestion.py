@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from mizan.cli import main as mizan_main
@@ -64,19 +65,25 @@ class KnowledgeIngestionTests(unittest.TestCase):
                 ingest_file(path, "fixture-source", registry(), rights_approved=True,
                             max_record_bytes=64)
 
-    def test_parquet_rejects_oversized_decoded_record(self):
-        try:
-            import pyarrow as pa
-            import pyarrow.parquet as parquet
-        except ImportError:
-            self.skipTest("pyarrow is optional")
+    def test_json_document_is_bounded_before_json_parser_runs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "records.json"
+            path.write_bytes(b'{"value":"' + b"x" * 4096 + b'"}')
+            with patch("mizan.knowledge_ingestion.json.loads",
+                       side_effect=AssertionError("parser must not run")):
+                with self.assertRaisesRegex(KnowledgeIngestionError,
+                                            "JSON document exceeds max_record_bytes"):
+                    ingest_file(path, "fixture-source", registry(),
+                                rights_approved=True, max_record_bytes=64)
+
+    def test_parquet_content_ingestion_fails_closed(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "records.parquet"
-            table = pa.table({"value": ["x" * 4096]})
-            parquet.write_table(table, path)
-            with self.assertRaisesRegex(KnowledgeIngestionError, "max_record_bytes"):
-                ingest_file(path, "fixture-source", registry(), rights_approved=True,
-                            max_record_bytes=64)
+            path.write_bytes(b"parquet payload is not decoded by this path")
+            with self.assertRaisesRegex(KnowledgeIngestionError,
+                                        "Parquet content ingestion is disabled"):
+                ingest_file(path, "fixture-source", registry(),
+                            rights_approved=True, max_record_bytes=64)
 
     def test_json_array_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -123,18 +130,13 @@ class KnowledgeIngestionTests(unittest.TestCase):
             with self.assertRaises(KnowledgeIngestionError):
                 load_source_registry(path)
 
-    def test_parquet_requires_optional_dependency_or_reads_when_available(self):
+    def test_json_document_within_limit_is_still_ingested(self):
         with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "records.parquet"
-            path.write_bytes(b"not-a-parquet-file")
-            try:
-                import pyarrow  # noqa: F401
-            except ImportError:
-                with self.assertRaises(KnowledgeIngestionError):
-                    ingest_file(path, "fixture-source", registry(), rights_approved=True)
-            else:
-                with self.assertRaises(Exception):
-                    ingest_file(path, "fixture-source", registry(), rights_approved=True)
+            path = Path(temporary) / "records.json"
+            path.write_text('[{"id":1},{"id":2}]', encoding="utf-8")
+            manifest = ingest_file(path, "fixture-source", registry(),
+                                   rights_approved=True, max_record_bytes=64)
+            self.assertEqual(2, manifest["summary"]["unique_records"])
 
     def test_mizan_cli_exposes_rights_gated_ingestion(self):
         with tempfile.TemporaryDirectory() as temporary:
