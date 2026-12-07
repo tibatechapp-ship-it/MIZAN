@@ -196,6 +196,7 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         if rule["production_eligible"]:
             severity_value = rule["severity"].get("value")
             confidence_value = rule["confidence"].get("value")
+
             def mapping_reviewed(assessment: dict[str, Any]) -> bool:
                 status = assessment.get("status")
                 values = assessment.get("values", [])
