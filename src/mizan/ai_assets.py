@@ -38,19 +38,27 @@ ASSET_FORMATS = {
 _CHUNK_SIZE = 1024 * 1024
 
 
-def _sha256_file(path: Path) -> tuple[str, int, int, int]:
-    """Hash a regular file without following symlinks; return digest and stat data."""
+def _sha256_file(path: Path, *, max_bytes: int) -> tuple[str, int, int, int]:
+    """Hash a regular file without following symlinks or exceeding max_bytes."""
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(path, flags)
     try:
         before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode):
             raise OSError("not a regular file")
+        if before.st_size > max_bytes:
+            raise OSError("file exceeds byte budget at open")
         digest = hashlib.sha256()
+        bytes_read = 0
         while True:
-            chunk = os.read(fd, _CHUNK_SIZE)
+            # Read at most one byte beyond the remaining budget so a concurrent
+            # file growth cannot bypass the pre-scan stat-based size checks.
+            chunk = os.read(fd, min(_CHUNK_SIZE, max_bytes - bytes_read + 1))
             if not chunk:
                 break
+            bytes_read += len(chunk)
+            if bytes_read > max_bytes:
+                raise OSError("file exceeded byte budget while hashing")
             digest.update(chunk)
         after = os.fstat(fd)
         if (
@@ -61,6 +69,8 @@ def _sha256_file(path: Path) -> tuple[str, int, int, int]:
             after.st_mtime_ns, after.st_ctime_ns,
         ):
             raise OSError("file changed while hashing")
+        if after.st_size != bytes_read or after.st_size > max_bytes:
+            raise OSError("file size changed or exceeded byte budget while hashing")
         return digest.hexdigest(), after.st_size, after.st_mtime_ns, after.st_ino
     finally:
         os.close(fd)
@@ -152,7 +162,9 @@ def inventory_ai_assets(directory=".", *, max_files=10000,
                             })
                             partial_reasons.add("total_hash_budget")
                             continue
-                        digest, size, mtime_ns, inode = _sha256_file(path)
+                        digest, size, mtime_ns, inode = _sha256_file(
+                            path, max_bytes=min(max_file_bytes, max_total_bytes - bytes_hashed)
+                        )
                         bytes_hashed += size
                         assets.append({
                             "path": rel,
