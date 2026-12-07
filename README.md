@@ -349,4 +349,4 @@ When a source is gated, MIZAN can inspect its public metadata and file
 taxonomy only; this does not count as downloading or auditing its records.
 See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).
 
-The rights-gated intake, source registry, Parquet-capable manifest reader, and cross-source deduplication are documented in [MIZAN Knowledge Ingestion](docs/security/MIZAN_KNOWLEDGE_INGESTION.md).
+The rights-gated intake, source registry, bounded JSON/JSONL manifest reader, and cross-source deduplication are documented in [MIZAN Knowledge Ingestion](docs/security/MIZAN_KNOWLEDGE_INGESTION.md). Parquet decoding is fail-closed until bounded decompression is available.
