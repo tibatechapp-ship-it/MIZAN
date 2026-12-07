@@ -12,6 +12,7 @@ from typing import Any, Iterable, Iterator
 
 REGISTRY_SCHEMA = "mizan.knowledge-source-registry.v1"
 MANIFEST_SCHEMA = "mizan.knowledge-ingestion-manifest.v1"
+MAX_SOURCE_REGISTRY_BYTES = 1_048_576
 
 
 class KnowledgeIngestionError(ValueError):
@@ -39,9 +40,19 @@ def sha256_file(path: Path, chunk_bytes: int = 1024 * 1024) -> str:
 
 def load_source_registry(path: Path) -> dict[str, Any]:
     try:
-        registry = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise KnowledgeIngestionError(f"cannot read source registry: {exc}") from exc
+        if path.is_symlink() or not path.is_file():
+            raise KnowledgeIngestionError(
+                "source registry must be a regular, non-symlink file"
+            )
+        with path.open("rb") as stream:
+            raw = stream.read(MAX_SOURCE_REGISTRY_BYTES + 1)
+        if len(raw) > MAX_SOURCE_REGISTRY_BYTES:
+            raise KnowledgeIngestionError("source registry exceeds the 1 MiB size limit")
+        registry = json.loads(raw.decode("utf-8"))
+    except KnowledgeIngestionError:
+        raise
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+        raise KnowledgeIngestionError(f"cannot read source registry: {type(exc).__name__}") from exc
     if not isinstance(registry, dict) or registry.get("schema") != REGISTRY_SCHEMA:
         raise KnowledgeIngestionError("unsupported knowledge source registry schema")
     sources = registry.get("sources")
