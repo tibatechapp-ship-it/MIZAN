@@ -153,6 +153,17 @@ class RuleRegistryTests(unittest.TestCase):
             with self.assertRaisesRegex(RuleRegistryError, "max_bytes"):
                 load_rule_registry(path, max_bytes=64)
 
+    def test_duplicate_json_object_keys_are_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "registry.json"
+            path.write_text(
+                '{"schema":"mizan.security-rule-registry.v1",'
+                '"schema":"mizan.security-rule-registry.v1"}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(RuleRegistryError, "duplicate JSON object key"):
+                load_rule_registry(path)
+
     def test_registry_symlink_is_rejected_when_supported(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
