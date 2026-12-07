@@ -30,11 +30,38 @@ def _canonical_bytes(record: Any) -> bytes:
     ).encode("utf-8")
 
 
-def sha256_file(path: Path, chunk_bytes: int = 1024 * 1024) -> str:
+def sha256_file(
+    path: Path, chunk_bytes: int = 1024 * 1024, *, max_bytes: int | None = None
+) -> str:
+    """Hash a file incrementally, optionally enforcing a hard byte budget."""
+    if (not isinstance(chunk_bytes, int) or isinstance(chunk_bytes, bool)
+            or chunk_bytes <= 0):
+        raise KnowledgeIngestionError("chunk_bytes must be a positive integer")
+    if max_bytes is not None and (
+        not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0
+    ):
+        raise KnowledgeIngestionError("max_bytes must be a positive integer")
     digest = hashlib.sha256()
     with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(chunk_bytes), b""):
+        before = stream.fileno()
+        initial_size = __import__("os").fstat(before).st_size
+        if max_bytes is not None and initial_size > max_bytes:
+            raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
+        total = 0
+        while True:
+            budget = chunk_bytes if max_bytes is None else min(
+                chunk_bytes, max_bytes - total + 1
+            )
+            chunk = stream.read(budget)
+            if not chunk:
+                break
+            total += len(chunk)
+            if max_bytes is not None and total > max_bytes:
+                raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
             digest.update(chunk)
+        final_size = __import__("os").fstat(before).st_size
+        if final_size != initial_size or total != final_size:
+            raise KnowledgeIngestionError("file changed while hashing")
     return digest.hexdigest()
 
 
@@ -208,7 +235,7 @@ def ingest_file(
         "input": {
             "filename": path.name,
             "size_bytes": size,
-            "sha256": sha256_file(path),
+            "sha256": sha256_file(path, max_bytes=max_file_bytes),
             "format": path.suffix.lower().lstrip("."),
         },
         "summary": {
