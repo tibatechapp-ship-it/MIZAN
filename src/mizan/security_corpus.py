@@ -52,6 +52,16 @@ class AuditLimits:
     max_depth: int = 16
     max_candidate_entries: int = 50_000
 
+    def __post_init__(self) -> None:
+        for name in (
+            "max_file_bytes", "max_json_bytes", "max_total_bytes", "max_files",
+            "max_records_per_file", "max_line_bytes", "max_text_bytes",
+            "max_depth", "max_candidate_entries",
+        ):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+
 
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
