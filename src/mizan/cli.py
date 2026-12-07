@@ -568,7 +568,7 @@ def main(argv=None):
         help="Create a rights-gated, deduplicated MIZAN knowledge manifest",
     )
     knowledge_cmd.add_argument("input", metavar="FILE",
-                               help="JSON, JSONL, or Parquet source file")
+                               help="bounded JSON or JSONL source file (Parquet is disabled)")
     knowledge_cmd.add_argument("--source-id", required=True)
     knowledge_cmd.add_argument("--registry", required=True,
                                help="versioned MIZAN source registry JSON")
