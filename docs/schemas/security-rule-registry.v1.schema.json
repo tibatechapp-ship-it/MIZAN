@@ -67,6 +67,7 @@
         "cve",
         "severity",
         "confidence",
+        "evidence",
         "detection",
         "false_positive_tests",
         "remediation",
@@ -213,6 +214,29 @@
         },
         "production_eligible": {
           "type": "boolean"
+        },
+        "evidence": {
+          "type": "object",
+          "required": [
+            "status",
+            "fields",
+            "limitations"
+          ],
+          "properties": {
+            "status": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "limitations": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
         }
       }
     }
