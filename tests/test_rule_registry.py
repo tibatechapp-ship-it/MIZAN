@@ -63,6 +63,24 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
             validate_rule_registry(payload)
 
+    def test_unknown_registry_field_is_rejected(self):
+        payload = copy.deepcopy(self.payload)
+        payload["unexpected"] = True
+        with self.assertRaisesRegex(RuleRegistryError, "unsupported fields"):
+            validate_rule_registry(payload)
+
+    def test_unknown_rule_field_is_rejected(self):
+        payload = copy.deepcopy(self.payload)
+        payload["rules"][0]["unreviewed_claim"] = "critical"
+        with self.assertRaisesRegex(RuleRegistryError, "unsupported fields"):
+            validate_rule_registry(payload)
+
+    def test_false_positive_test_paths_must_be_non_empty_strings(self):
+        payload = copy.deepcopy(self.payload)
+        payload["rules"][0]["false_positive_tests"]["paths"] = [""]
+        with self.assertRaisesRegex(RuleRegistryError, "non-empty paths"):
+            validate_rule_registry(payload)
+
     def test_registry_byte_limit_is_enforced_before_json_parse(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "registry.json"
