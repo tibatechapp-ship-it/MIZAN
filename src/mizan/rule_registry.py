@@ -174,7 +174,9 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
             remediation, {"status", "guidance"}, f"{rule_id}.remediation"
         )
         _require_text(remediation.get("status"), f"{rule_id}.remediation.status")
-        if remediation.get("guidance") is not None and not isinstance(
+        if "guidance" not in remediation:
+            raise RuleRegistryError(f"{rule_id}.remediation.guidance is required")
+        if remediation["guidance"] is not None and not isinstance(
             remediation["guidance"], str
         ):
             raise RuleRegistryError(f"{rule_id}.remediation.guidance must be text or null")
@@ -190,15 +192,35 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
             raise RuleRegistryError(f"{rule_id}.production_eligible must be boolean")
 
         if rule["production_eligible"]:
+            severity_value = rule["severity"].get("value")
+            confidence_value = rule["confidence"].get("value")
+            cwe_ready = rule["cwe"].get("status") in {"mapped", "not_applicable"}
+            cve_ready = rule["cve"].get("status") in {"mapped", "not_applicable"}
+            severity_ready = (
+                rule["severity"].get("status") == "assessed"
+                and severity_value in {"critical", "high", "medium", "low", "info"}
+            )
+            confidence_ready = (
+                rule["confidence"].get("status") == "assessed"
+                and isinstance(confidence_value, (int, float))
+                and not isinstance(confidence_value, bool)
+                and 0.0 <= confidence_value <= 1.0
+            )
             ready = (
                 root.get("status") == "reviewed"
-                and rule["severity"].get("status") == "assessed"
-                and rule["confidence"].get("status") == "assessed"
+                and cwe_ready
+                and cve_ready
+                and severity_ready
+                and confidence_ready
                 and evidence.get("status") == "reviewed"
+                and bool(evidence.get("fields"))
                 and detection.get("status") == "reviewed"
                 and fp_tests.get("status") == "reviewed"
+                and bool(fp_tests.get("paths"))
                 and remediation.get("status") == "reviewed"
+                and bool(remediation.get("guidance"))
                 and provenance.get("review_status") == "reviewed"
+                and provenance.get("license_status") in {"verified", "not_applicable"}
             )
             if not ready:
                 raise RuleRegistryError(
