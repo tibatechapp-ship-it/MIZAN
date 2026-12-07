@@ -81,6 +81,18 @@ class SecurityCorpusAuditTests(unittest.TestCase):
             self.assertEqual("json_memory_limit", report["files"][0]["skip_reason"])
             self.assertEqual(1, report["summary"]["skipped_files"])
 
+    def test_all_audit_limits_must_be_positive_integers(self):
+        for field in (
+            "max_file_bytes", "max_json_bytes", "max_total_bytes", "max_files",
+            "max_records_per_file", "max_line_bytes", "max_text_bytes",
+            "max_depth", "max_candidate_entries",
+        ):
+            with self.subTest(field=field):
+                with self.assertRaisesRegex(ValueError, field):
+                    AuditLimits(**{field: 0})
+        with self.assertRaisesRegex(ValueError, "max_line_bytes"):
+            AuditLimits(max_line_bytes=True)
+
     def test_symlinked_json_is_not_followed(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
