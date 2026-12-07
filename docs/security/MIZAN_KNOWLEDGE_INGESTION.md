@@ -54,7 +54,7 @@ until a bounded decoder and adversarial tests exist. All supported inputs are
 read as data; no scripts, notebooks, YAML constructors, prompts, or embedded
 commands are executed.
 
-The ingestion API applies maximum file, record-size, and record-count limits.
+The source registry is also read with a 1 MiB pre-parse ceiling and must be a regular, non-symlink file. The ingestion API applies maximum file, record-size, and record-count limits.
 For JSON, the complete document (including an array container) must fit within
 `max_record_bytes`; this is intentionally stricter than checking array items
 after parsing because parsing first would allocate the full document. For
