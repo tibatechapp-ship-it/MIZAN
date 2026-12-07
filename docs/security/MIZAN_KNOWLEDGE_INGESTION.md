@@ -38,18 +38,28 @@ content, or bypass authentication. Metadata review is not content ingestion.
 
 ## Formats and bounded processing
 
-The manifest reader supports:
-- JSON arrays or single JSON documents;
-- JSONL, one record per non-empty line;
-- Parquet through the optional `pyarrow` dependency.
+The manifest reader currently supports:
+- JSON arrays or single JSON documents, bounded as a complete document by
+  `max_record_bytes` before parsing;
+- JSONL, one record per non-empty line, read with a strict
+  `max_record_bytes + 1` byte ceiling before decoding.
 
-Parquet support is optional so the core engine does not acquire a mandatory
-large binary dependency. Install `pyarrow` in the isolated ingestion
-environment when a lawful Parquet source is approved. All formats are read as
-data; no scripts, notebooks, YAML constructors, prompts, or embedded commands
-are executed.
+Parquet content ingestion is deliberately disabled. PyArrow's row/batch API
+may decompress and materialize a large column chunk before a decoded-record
+size check can run. A file-size limit alone is not a reliable decompressed
+memory limit. Parquet may be converted only in a separate process with
+enforceable memory, CPU, and wall-clock limits; its output can then be passed
+through the bounded JSONL path. Do not enable in-process Parquet decoding
+until a bounded decoder and adversarial tests exist. All supported inputs are
+read as data; no scripts, notebooks, YAML constructors, prompts, or embedded
+commands are executed.
 
-The ingestion API applies maximum file, record-size, and record-count limits. The auditor remains a separate JSON/JSONL structural scanner; Parquet parsing is available only in the ingestion layer with optional `pyarrow`.
+The ingestion API applies maximum file, record-size, and record-count limits.
+For JSON, the complete document (including an array container) must fit within
+`max_record_bytes`; this is intentionally stricter than checking array items
+after parsing because parsing first would allocate the full document. For
+JSONL, oversized lines are rejected immediately and are not drained. The
+corpus auditor remains a separate JSON/JSONL structural scanner.
 The corpus auditor additionally exposes all `AuditLimits` controls through
 its CLI. Use conservative limits first and record any deliberate increase.
 
