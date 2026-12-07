@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1350 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1351 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -352,4 +352,4 @@ When a source is gated, MIZAN can inspect its public metadata and file
 taxonomy only; this does not count as downloading or auditing its records.
 See [MIZAN Security Knowledge Corpus Audit](docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md).
 
-The rights-gated intake, source registry, bounded JSON/JSONL manifest reader, and cross-source deduplication are documented in [MIZAN Knowledge Ingestion](docs/security/MIZAN_KNOWLEDGE_INGESTION.md). Parquet decoding remains disabled until bounded decompression is available. The versioned [Security Rule Registry](data/security_rule_registry.v1.json) now drives the benchmark rule scope; unassessed severity, confidence, CWE/CVE, evidence, and remediation fields explicitly block production promotion.
+The rights-gated intake, source registry, bounded JSON/JSONL manifest reader, and cross-source deduplication are documented in [MIZAN Knowledge Ingestion](docs/security/MIZAN_KNOWLEDGE_INGESTION.md). Parquet decoding remains disabled until bounded decompression is available. The versioned [Security Rule Registry](src/mizan/data/security_rule_registry.v1.json) now drives the benchmark rule scope; unassessed severity, confidence, CWE/CVE, evidence, and remediation fields explicitly block production promotion.
