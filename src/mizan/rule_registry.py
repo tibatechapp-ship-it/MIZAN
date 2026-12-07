@@ -198,6 +198,7 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
             cve_ready = rule["cve"].get("status") in {"mapped", "not_applicable"}
             severity_ready = (
                 rule["severity"].get("status") == "assessed"
+                and isinstance(severity_value, str)
                 and severity_value in {"critical", "high", "medium", "low", "info"}
             )
             confidence_ready = (
