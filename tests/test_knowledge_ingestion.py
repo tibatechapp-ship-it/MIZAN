@@ -12,6 +12,7 @@ from mizan.knowledge_ingestion import (
     ingest_file,
     load_source_registry,
     merge_record_indexes,
+    sha256_file,
 )
 
 
@@ -139,6 +140,14 @@ class KnowledgeIngestionTests(unittest.TestCase):
             path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(KnowledgeIngestionError):
                 load_source_registry(path)
+
+    def test_file_hash_enforces_actual_byte_budget(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "source.jsonl"
+            path.write_bytes(b'{"a":1}\\n' * 4)
+            with self.assertRaisesRegex(KnowledgeIngestionError, "max_file_bytes"):
+                sha256_file(path, max_bytes=8)
+            self.assertEqual(64, len(sha256_file(path, max_bytes=64)))
 
     def test_json_document_within_limit_is_still_ingested(self):
         with tempfile.TemporaryDirectory() as temporary:
