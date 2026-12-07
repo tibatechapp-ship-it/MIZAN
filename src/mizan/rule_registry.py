@@ -82,7 +82,7 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
     required = {
         "rule_id", "version", "family", "emitter", "implementation",
         "test_paths", "measurement_scope", "cwe", "cve", "severity",
-        "confidence", "detection", "false_positive_tests", "remediation",
+        "confidence", "evidence", "detection", "false_positive_tests", "remediation",
         "regression_tests", "provenance", "production_eligible",
     }
     seen: set[str] = set()
@@ -115,6 +115,13 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         for field in ("cwe", "cve", "severity", "confidence"):
             _require_mapping(rule[field], f"{rule_id}.{field}")
             _require_text(rule[field].get("status"), f"{rule_id}.{field}.status")
+        evidence = _require_mapping(rule["evidence"], f"{rule_id}.evidence")
+        _require_text(evidence.get("status"), f"{rule_id}.evidence.status")
+        _require_text(evidence.get("limitations"), f"{rule_id}.evidence.limitations")
+        if not isinstance(evidence.get("fields"), list) or any(
+            not isinstance(value, str) for value in evidence["fields"]
+        ):
+            raise RuleRegistryError(f"{rule_id}.evidence.fields must be an array of strings")
         detection = _require_mapping(rule["detection"], f"{rule_id}.detection")
         for field in ("status", "mode", "implementation", "inference_limits"):
             _require_text(detection.get(field), f"{rule_id}.detection.{field}")
@@ -138,8 +145,10 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
 
         if rule["production_eligible"]:
             ready = (
-                rule["severity"].get("status") == "assessed"
+                root.get("status") == "reviewed"
+                and rule["severity"].get("status") == "assessed"
                 and rule["confidence"].get("status") == "assessed"
+                and evidence.get("status") == "reviewed"
                 and detection.get("status") == "reviewed"
                 and fp_tests.get("status") == "reviewed"
                 and remediation.get("status") == "reviewed"
@@ -185,7 +194,15 @@ def load_rule_registry(
         after = os.fstat(fd)
         if len(raw) > max_bytes or after.st_size > max_bytes:
             raise RuleRegistryError("rule registry exceeds max_bytes")
-        if before.st_size != after.st_size or len(raw) != after.st_size:
+        before_identity = (
+            before.st_dev, before.st_ino, before.st_size,
+            before.st_mtime_ns, before.st_ctime_ns,
+        )
+        after_identity = (
+            after.st_dev, after.st_ino, after.st_size,
+            after.st_mtime_ns, after.st_ctime_ns,
+        )
+        if before_identity != after_identity or len(raw) != after.st_size:
             raise RuleRegistryError("rule registry changed while reading")
     finally:
         os.close(fd)
