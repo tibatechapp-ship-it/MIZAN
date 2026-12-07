@@ -9,7 +9,7 @@ from unittest.mock import patch
 from contextlib import redirect_stderr
 from pathlib import Path
 
-from mizan.ai_assets import inventory_ai_assets, run_cli
+from mizan.ai_assets import _sha256_file, inventory_ai_assets, run_cli
 
 
 class AiAssetInventoryTests(unittest.TestCase):
@@ -48,6 +48,12 @@ class AiAssetInventoryTests(unittest.TestCase):
         self.assertEqual(report["scan_state"], "partial")
         self.assertIn("file_size_limit", report["partial_reasons"])
         self.assertEqual(report["assets"][0]["status"], "skipped_file_size_limit")
+
+    def test_hash_helper_enforces_actual_open_file_byte_budget(self):
+        target = self.root / "oversized.safetensors"
+        target.write_bytes(b"123456")
+        with self.assertRaisesRegex(OSError, "byte budget"):
+            _sha256_file(target, max_bytes=5)
 
     def test_total_hash_budget_is_visible(self):
         (self.root / "a.onnx").write_bytes(b"1234")
