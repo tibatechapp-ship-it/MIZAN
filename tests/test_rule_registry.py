@@ -42,6 +42,7 @@ class RuleRegistryTests(unittest.TestCase):
             self.assertFalse(rule["production_eligible"])
             self.assertEqual(rule["severity"]["status"], "not_assessed")
             self.assertEqual(rule["confidence"]["status"], "not_assessed")
+            self.assertEqual(rule["evidence"]["status"], "not_assessed")
             self.assertEqual(rule["remediation"]["status"], "not_assessed")
 
     def test_duplicate_rule_ids_are_rejected(self):
@@ -52,8 +53,8 @@ class RuleRegistryTests(unittest.TestCase):
 
     def test_missing_contract_field_is_rejected(self):
         payload = copy.deepcopy(self.payload)
-        del payload["rules"][0]["provenance"]
-        with self.assertRaisesRegex(RuleRegistryError, "provenance"):
+        del payload["rules"][0]["evidence"]
+        with self.assertRaisesRegex(RuleRegistryError, "evidence"):
             validate_rule_registry(payload)
 
     def test_production_promotion_requires_review_evidence(self):
