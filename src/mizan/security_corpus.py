@@ -439,17 +439,20 @@ def main(argv: list[str] | None = None) -> int:
         default=AuditLimits().max_candidate_entries,
     )
     args = parser.parse_args(argv)
-    limits = AuditLimits(
-        max_file_bytes=args.max_file_bytes,
-        max_json_bytes=args.max_json_bytes,
-        max_total_bytes=args.max_total_bytes,
-        max_files=args.max_files,
-        max_records_per_file=args.max_records_per_file,
-        max_line_bytes=args.max_line_bytes,
-        max_text_bytes=args.max_text_bytes,
-        max_depth=args.max_depth,
-        max_candidate_entries=args.max_candidate_entries,
-    )
+    try:
+        limits = AuditLimits(
+            max_file_bytes=args.max_file_bytes,
+            max_json_bytes=args.max_json_bytes,
+            max_total_bytes=args.max_total_bytes,
+            max_files=args.max_files,
+            max_records_per_file=args.max_records_per_file,
+            max_line_bytes=args.max_line_bytes,
+            max_text_bytes=args.max_text_bytes,
+            max_depth=args.max_depth,
+            max_candidate_entries=args.max_candidate_entries,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
     report = audit_directory(args.root, limits)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(
