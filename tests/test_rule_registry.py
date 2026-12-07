@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import json
 import tempfile
+from importlib.resources import files
 import unittest
 from pathlib import Path
 
@@ -20,6 +21,11 @@ class RuleRegistryTests(unittest.TestCase):
     def setUp(self):
         self.registry = load_rule_registry()
         self.payload = json.loads(DEFAULT_REGISTRY_PATH.read_text(encoding="utf-8"))
+
+    def test_registry_is_available_as_a_packaged_resource(self):
+        resource = files("mizan").joinpath("data/security_rule_registry.v1.json")
+        self.assertTrue(resource.is_file())
+        self.assertEqual(Path(str(resource)).resolve(), DEFAULT_REGISTRY_PATH.resolve())
 
     def test_registry_ids_match_the_existing_emitter_catalog(self):
         self.assertEqual(set(self.registry.rule_ids), set(SECURITY_RULE_IDS))
