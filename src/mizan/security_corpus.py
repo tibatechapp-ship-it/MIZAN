@@ -431,6 +431,13 @@ def main(argv: list[str] | None = None) -> int:
         "--max-records-per-file", type=int,
         default=AuditLimits().max_records_per_file,
     )
+    parser.add_argument("--max-line-bytes", type=int, default=AuditLimits().max_line_bytes)
+    parser.add_argument("--max-text-bytes", type=int, default=AuditLimits().max_text_bytes)
+    parser.add_argument("--max-depth", type=int, default=AuditLimits().max_depth)
+    parser.add_argument(
+        "--max-candidate-entries", type=int,
+        default=AuditLimits().max_candidate_entries,
+    )
     args = parser.parse_args(argv)
     limits = AuditLimits(
         max_file_bytes=args.max_file_bytes,
@@ -438,6 +445,10 @@ def main(argv: list[str] | None = None) -> int:
         max_total_bytes=args.max_total_bytes,
         max_files=args.max_files,
         max_records_per_file=args.max_records_per_file,
+        max_line_bytes=args.max_line_bytes,
+        max_text_bytes=args.max_text_bytes,
+        max_depth=args.max_depth,
+        max_candidate_entries=args.max_candidate_entries,
     )
     report = audit_directory(args.root, limits)
     args.output.parent.mkdir(parents=True, exist_ok=True)
