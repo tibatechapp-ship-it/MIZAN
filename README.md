@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1329 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1363 tests** (Python 3.11–3.15; measured by `unittest discover -s tests`) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -215,6 +215,8 @@ self-contained HTML report** with gate-fingerprint deduplication — a local
 display layer for governance visibility, explicitly not a GRC platform.
 
 ## Documentation
+
+- [AI model asset inventory and CycloneDX BOM](docs/security/notes/2026-12-03_ai_asset_inventory.md) — offline, bounded hashing; no model loading or execution.
 
 | Document | Purpose |
 |---|---|
