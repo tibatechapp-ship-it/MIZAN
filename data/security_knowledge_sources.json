@@ -1,0 +1,148 @@
+{
+  "schema": "mizan.knowledge-source-registry.v1",
+  "policy": "No source content is eligible for product use until rights, attribution, and per-record provenance are verified.",
+  "sources": [
+    {
+      "source_id": "whitzardagent-cybersecurity-1m",
+      "name": "CyberSecurity-1M",
+      "url": "https://huggingface.co/datasets/WhitzardAgent/CyberSecurity-1M",
+      "owner": "WhitzardAgent",
+      "declared_license": "Apache-2.0 (dataset metadata; conflicting non-commercial research terms reported)",
+      "rights_status": "conflicting_noncommercial_terms",
+      "ingestion_mode": "metadata_only",
+      "commercial_use": "blocked_pending_written_clarification",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 1.19 million records (publisher claim; not audited)",
+      "tracks": [
+        "vulnerability_intelligence",
+        "threat_intelligence",
+        "detection_intelligence",
+        "ai_security",
+        "ics_security"
+      ],
+      "notes": "Conflicting terms take precedence over the permissive label until clarified in writing."
+    },
+    {
+      "source_id": "harness-hub-ultracyber",
+      "name": "UltraCyber",
+      "url": "https://huggingface.co/datasets/harness-hub/UltraCyber",
+      "owner": "harness-hub",
+      "declared_license": null,
+      "rights_status": "unverified",
+      "ingestion_mode": "metadata_only",
+      "commercial_use": "blocked_until_verified",
+      "access_status": "repository_identity_unverified",
+      "declared_size_or_count": null,
+      "tracks": [],
+      "notes": "Do not infer existence, contents, or license from the supplied identifier."
+    },
+    {
+      "source_id": "voidreaper2026-cybersec-master-dataset",
+      "name": "cybersec-master-dataset",
+      "url": "https://huggingface.co/datasets/Voidreaper2026/cybersec-master-dataset",
+      "owner": "Voidreaper2026",
+      "declared_license": "Apache-2.0 (dataset card)",
+      "rights_status": "gated_and_embedded_rights_unverified",
+      "ingestion_mode": "metadata_only_until_access_and_rights_review",
+      "commercial_use": "blocked_until_per_record_review",
+      "access_status": "gated",
+      "declared_size_or_count": "about 2.68 GB (page claim; not downloaded or measured)",
+      "tracks": [
+        "vulnerability_intelligence",
+        "security_reasoning"
+      ],
+      "notes": "Authentication or access gates must be respected; repository license does not establish rights to embedded material."
+    },
+    {
+      "source_id": "saidutta69-cybersec-reasoning-premium",
+      "name": "CyberSec-Reasoning-Premium",
+      "url": "https://huggingface.co/datasets/saidutta69/CyberSec-Reasoning-Premium",
+      "owner": "saidutta69",
+      "declared_license": "Apache-2.0 (dataset card; mixed upstream licenses reported)",
+      "rights_status": "mixed_upstream_licenses",
+      "ingestion_mode": "metadata_only_until_per_record_license_map",
+      "commercial_use": "blocked_for_unresolved_upstream_items",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 3,067 examples (page claim; not audited)",
+      "tracks": [
+        "security_reasoning",
+        "vulnerability_intelligence",
+        "offensive_research"
+      ],
+      "notes": "Reported upstream license examples include WTFPL and CC-BY-4.0; retain per-item source and license."
+    },
+    {
+      "source_id": "darkknight25-forensic-toolkit-dataset",
+      "name": "Forensic_Toolkit_Dataset",
+      "url": "https://huggingface.co/datasets/darkknight25/Forensic_Toolkit_Dataset",
+      "owner": "darkknight25",
+      "declared_license": "MIT (dataset card)",
+      "rights_status": "per_record_attribution_review_required",
+      "ingestion_mode": "content_review_after_file_level_license_check",
+      "commercial_use": "conditional_not_yet_cleared",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 300 tools (page claim; not audited)",
+      "tracks": [
+        "dfir_knowledge",
+        "incident_response"
+      ],
+      "notes": "Verify upstream tool documentation, command accuracy, embedded assets, and attribution before reuse."
+    },
+    {
+      "source_id": "tandevllc-cybersecurity-atom-rss-feeds-2025",
+      "name": "cybersecurity-atom-rss-feeds-2025",
+      "url": "https://huggingface.co/datasets/tandevllc/cybersecurity-atom-rss-feeds-2025",
+      "owner": "tandevllc",
+      "declared_license": "Proprietary (dataset card)",
+      "rights_status": "proprietary_and_publisher_rights_unresolved",
+      "ingestion_mode": "metadata_only",
+      "commercial_use": "blocked_without_license_and_publisher_rights",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 5,686 feed entries (page claim; not audited)",
+      "tracks": [
+        "threat_intelligence",
+        "security_intelligence"
+      ],
+      "notes": "RSS availability is not a redistribution license; preserve publisher attribution and terms."
+    },
+    {
+      "source_id": "reloading0101-threat-intelligence-dataset",
+      "name": "threat-intelligence-dataset",
+      "url": "https://huggingface.co/datasets/reloading0101/threat-intelligence-dataset",
+      "owner": "reloading0101",
+      "declared_license": "CC-BY-NC-SA-4.0",
+      "rights_status": "noncommercial_sharealike",
+      "ingestion_mode": "metadata_only",
+      "commercial_use": "blocked",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 11,918 examples (page claim; not audited)",
+      "tracks": [
+        "threat_intelligence",
+        "attack_patterns",
+        "incident_response"
+      ],
+      "notes": "Non-commercial and share-alike restrictions prevent default commercial product ingestion."
+    },
+    {
+      "source_id": "tandevllc-offsec-redteam-info",
+      "name": "offsec_redteam_info",
+      "url": "https://huggingface.co/datasets/tandevllc/offsec_redteam_info",
+      "owner": "tandevllc",
+      "declared_license": "TanDev Proprietary",
+      "rights_status": "proprietary",
+      "ingestion_mode": "metadata_only",
+      "commercial_use": "blocked_without_written_commercial_license",
+      "access_status": "public_metadata_reviewed",
+      "declared_size_or_count": "about 1.646 billion tokens (publisher claim; not downloaded or measured)",
+      "tracks": [
+        "offensive_research",
+        "web_security",
+        "cloud_security",
+        "mobile_security",
+        "dfir_knowledge",
+        "threat_intelligence"
+      ],
+      "notes": "No content ingestion until a commercial license explicitly covers the intended use."
+    }
+  ]
+}
