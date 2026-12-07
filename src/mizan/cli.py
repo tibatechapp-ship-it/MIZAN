@@ -563,6 +563,22 @@ def main(argv=None):
     )
     verify_cmd.add_argument("--output", default=None)
 
+    knowledge_cmd = commands.add_parser(
+        "knowledge-ingest",
+        help="Create a rights-gated, deduplicated MIZAN knowledge manifest",
+    )
+    knowledge_cmd.add_argument("input", metavar="FILE",
+                               help="bounded JSON or JSONL source file (Parquet is disabled)")
+    knowledge_cmd.add_argument("--source-id", required=True)
+    knowledge_cmd.add_argument("--registry", required=True,
+                               help="versioned MIZAN source registry JSON")
+    knowledge_cmd.add_argument("--rights-approved", action="store_true",
+                               help="explicit operator attestation; registry must also mark source approved")
+    knowledge_cmd.add_argument("--max-file-bytes", type=int, default=512 * 1024 * 1024)
+    knowledge_cmd.add_argument("--max-record-bytes", type=int, default=8 * 1024 * 1024)
+    knowledge_cmd.add_argument("--max-records", type=int, default=250_000)
+    knowledge_cmd.add_argument("--output", default=None)
+
     ledger_cmd = commands.add_parser("ledger")
     ledger_cmd.add_argument("message")
     ledger_cmd.add_argument(
@@ -1119,6 +1135,24 @@ def main(argv=None):
                     result, indent=2, ensure_ascii=False
                 )
             save_or_print(rendered, args.output)
+
+        elif args.command == "knowledge-ingest":
+            from .knowledge_ingestion import (
+                ingest_file, load_source_registry,
+            )
+            manifest = ingest_file(
+                Path(args.input),
+                args.source_id,
+                load_source_registry(Path(args.registry)),
+                rights_approved=args.rights_approved,
+                max_file_bytes=args.max_file_bytes,
+                max_record_bytes=args.max_record_bytes,
+                max_records=args.max_records,
+            )
+            save_or_print(
+                json.dumps(manifest, indent=2, ensure_ascii=False),
+                args.output,
+            )
 
         elif args.command == "ledger":
             entry = add_entry(args.message, args.actor)
