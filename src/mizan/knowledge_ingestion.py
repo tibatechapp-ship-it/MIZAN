@@ -81,8 +81,9 @@ def _iter_json_records(path: Path, max_record_bytes: int,
                     break
                 line_number += 1
                 if len(line) > max_record_bytes:
-                    while line and not line.endswith(b"\n"):
-                        line = stream.readline(64 * 1024)
+                    # Stop immediately. The bounded read has already proved the
+                    # record is oversized; draining an attacker-controlled line
+                    # would add unbounded I/O time without improving safety.
                     raise KnowledgeIngestionError(
                         f"record {line_number} exceeds max_record_bytes"
                     )
@@ -99,10 +100,15 @@ def _iter_json_records(path: Path, max_record_bytes: int,
                     ) from exc
         return
     if suffix == ".json":
-        if path.stat().st_size > max_record_bytes:
+        # JSON documents are bounded before parsing. This deliberately applies
+        # max_record_bytes to the complete JSON document (including an array
+        # container), avoiding an unbounded read before per-item validation.
+        with path.open("rb") as stream:
+            raw = stream.read(max_record_bytes + 1)
+        if len(raw) > max_record_bytes:
             raise KnowledgeIngestionError("JSON document exceeds max_record_bytes")
         try:
-            parsed = json.loads(path.read_text(encoding="utf-8-sig"))
+            parsed = json.loads(raw.decode("utf-8-sig"))
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
             raise KnowledgeIngestionError("invalid JSON document") from exc
         records = parsed if isinstance(parsed, list) else [parsed]
@@ -111,33 +117,14 @@ def _iter_json_records(path: Path, max_record_bytes: int,
         yield from enumerate(records, 1)
         return
     if suffix == ".parquet":
-        try:
-            import pyarrow.parquet as parquet
-        except ImportError as exc:
-            raise KnowledgeIngestionError(
-                "Parquet support requires the optional 'pyarrow' package"
-            ) from exc
-        parquet_file = parquet.ParquetFile(path)
-        count = 0
-        # A one-row batch avoids materializing 256 decoded records at once.
-        for batch in parquet_file.iter_batches(batch_size=1):
-            for record in batch.to_pylist():
-                count += 1
-                if count > max_records:
-                    raise KnowledgeIngestionError("max_records limit reached")
-                try:
-                    record_size = len(_canonical_bytes(record))
-                except (TypeError, ValueError, RecursionError) as exc:
-                    raise KnowledgeIngestionError(
-                        f"Parquet record {count} cannot be canonicalized"
-                    ) from exc
-                if record_size > max_record_bytes:
-                    raise KnowledgeIngestionError(
-                        f"Parquet record {count} exceeds max_record_bytes"
-                    )
-                yield count, record
-        return
-    raise KnowledgeIngestionError("supported formats are .json, .jsonl, and .parquet")
+        # PyArrow's row/batch API may decompress and materialize a large
+        # column chunk before a decoded-record size can be checked. Until the
+        # decoder can run under an enforceable memory budget, fail closed.
+        raise KnowledgeIngestionError(
+            "Parquet content ingestion is disabled until bounded decoding "
+            "is available; convert in an isolated, resource-limited process"
+        )
+    raise KnowledgeIngestionError("supported formats are .json and .jsonl")
 
 
 def ingest_file(
