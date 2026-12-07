@@ -167,6 +167,8 @@ def load_rule_registry(
     ):
         raise RuleRegistryError("max_bytes must be a positive integer")
     source = Path(path)
+    if source.is_symlink():
+        raise RuleRegistryError("rule registry must not be a symlink")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(source, flags)
