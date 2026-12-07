@@ -104,6 +104,18 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
             validate_rule_registry(payload)
 
+    def test_mapped_cwe_requires_a_concrete_identifier(self):
+        payload = self._promotion_ready_payload()
+        payload["rules"][0]["cwe"] = {"status": "mapped", "values": []}
+        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+            validate_rule_registry(payload)
+
+    def test_remediation_guidance_key_is_required(self):
+        payload = copy.deepcopy(self.payload)
+        del payload["rules"][0]["remediation"]["guidance"]
+        with self.assertRaisesRegex(RuleRegistryError, "guidance is required"):
+            validate_rule_registry(payload)
+
     def test_invalid_confidence_blocks_production_promotion(self):
         payload = self._promotion_ready_payload()
         payload["rules"][0]["confidence"]["value"] = 1.5
