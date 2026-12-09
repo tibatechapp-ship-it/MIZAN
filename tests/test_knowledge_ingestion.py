@@ -108,15 +108,15 @@ class KnowledgeIngestionTests(unittest.TestCase):
 
             with patch("mizan.knowledge_ingestion._canonical_bytes",
                        side_effect=replace_path_once):
-                manifest = ingest_file(path, "fixture-source", registry(),
-                                        rights_approved=True)
-            import hashlib
-            self.assertEqual(len(original), manifest["input"]["size_bytes"])
-            self.assertEqual(hashlib.sha256(original).hexdigest(),
-                             manifest["input"]["sha256"])
-            self.assertEqual(1, manifest["summary"]["unique_records"])
-            self.assertNotEqual(hashlib.sha256(replacement).hexdigest(),
-                                manifest["input"]["sha256"])
+                with self.assertRaisesRegex(
+                    KnowledgeIngestionError, "file changed while ingesting"
+                ):
+                    ingest_file(path, "fixture-source", registry(),
+                                rights_approved=True)
+            # Atomic path replacement must fail closed: no manifest may combine
+            # records from the opened inode with metadata from the replacement.
+            self.assertTrue(changed)
+            self.assertEqual(replacement, path.read_bytes())
 
     def test_json_array_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
