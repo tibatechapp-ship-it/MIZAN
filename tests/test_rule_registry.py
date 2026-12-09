@@ -131,7 +131,7 @@ class RuleRegistryTests(unittest.TestCase):
     def test_mapping_status_rejects_unknown_values(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"][0]["cwe"] = {"status": "looks_reviewed", "values": []}
-        with self.assertRaisesRegex(RuleRegistryError, "invalid mapping status"):
+        with self.assertRaisesRegex(RuleRegistryError, "invalid assessment status"):
             validate_rule_registry(payload)
 
     def test_remediation_guidance_key_is_required(self):
