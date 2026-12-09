@@ -90,8 +90,8 @@ class KnowledgeIngestionTests(unittest.TestCase):
     def test_manifest_hash_and_records_use_same_open_file_snapshot(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "records.jsonl"
-            original = b'{"id":"original"}\\n'
-            replacement = b'{"id":"replacement"}\\n'
+            original = b'{"id":"original"}\n'
+            replacement = b'{"id":"replacement"}\n'
             path.write_bytes(original)
             from mizan import knowledge_ingestion as ingestion
             canonicalize = ingestion._canonical_bytes
@@ -176,7 +176,7 @@ class KnowledgeIngestionTests(unittest.TestCase):
     def test_parser_enforces_actual_total_file_byte_budget(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "source.jsonl"
-            path.write_bytes(b'{"a":1}\\n{"b":2}\\n')
+            path.write_bytes(b'{"a":1}\n{"b":2}\n')
             with self.assertRaisesRegex(KnowledgeIngestionError, "max_file_bytes"):
                 list(_iter_json_records(
                     path, max_record_bytes=64, max_records=10, max_file_bytes=8
@@ -185,7 +185,7 @@ class KnowledgeIngestionTests(unittest.TestCase):
     def test_file_hash_enforces_actual_byte_budget(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "source.jsonl"
-            path.write_bytes(b'{"a":1}\\n' * 4)
+            path.write_bytes(b'{"a":1}\n' * 4)
             with self.assertRaisesRegex(KnowledgeIngestionError, "max_file_bytes"):
                 sha256_file(path, max_bytes=8)
             self.assertEqual(64, len(sha256_file(path, max_bytes=64)))
