@@ -6,6 +6,8 @@ Content ingestion requires an explicit rights approval in the source registry.
 from __future__ import annotations
 
 import hashlib
+import stat
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
@@ -107,10 +109,12 @@ def load_source_registry(path: Path) -> dict[str, Any]:
 
 
 def _iter_json_records(path: Path, max_record_bytes: int,
-                       max_records: int, max_file_bytes: int) -> Iterator[tuple[int, Any]]:
+                       max_records: int, max_file_bytes: int,
+                       *, stream: Any = None) -> Iterator[tuple[int, Any]]:
     suffix = path.suffix.lower()
     if suffix == ".jsonl":
-        with path.open("rb") as stream:
+        context = nullcontext(stream) if stream is not None else path.open("rb")
+        with context as stream:
             record_number = 0
             line_number = 0
             total_bytes = 0
@@ -151,7 +155,8 @@ def _iter_json_records(path: Path, max_record_bytes: int,
         # max_record_bytes to the complete JSON document (including an array
         # container), avoiding an unbounded read before per-item validation.
         read_limit = min(max_record_bytes, max_file_bytes) + 1
-        with path.open("rb") as stream:
+        context = nullcontext(stream) if stream is not None else path.open("rb")
+        with context as stream:
             raw = stream.read(read_limit)
         if len(raw) > max_file_bytes:
             raise KnowledgeIngestionError("file exceeds max_file_bytes")
@@ -189,15 +194,10 @@ def ingest_file(
 ) -> dict[str, Any]:
     """Create a content-free fingerprint manifest after an explicit rights gate."""
     path = path.expanduser()
-    if path.is_symlink() or not path.is_file():
-        raise KnowledgeIngestionError("input must be a regular, non-symlink file")
     limits = (max_file_bytes, max_record_bytes, max_records)
     if any(not isinstance(value, int) or isinstance(value, bool) or value <= 0
            for value in limits):
         raise KnowledgeIngestionError("all ingestion limits must be positive integers")
-    size = path.stat().st_size
-    if size > max_file_bytes:
-        raise KnowledgeIngestionError("file exceeds max_file_bytes")
     source = next(
         (item for item in registry["sources"] if item["source_id"] == source_id),
         None,
@@ -211,31 +211,67 @@ def ingest_file(
 
     records: dict[str, dict[str, Any]] = {}
     duplicates = 0
-    for index, record in _iter_json_records(
-        path, max_record_bytes, max_records, max_file_bytes
-    ):
-        try:
-            canonical = _canonical_bytes(record)
-        except (TypeError, ValueError, RecursionError) as exc:
-            raise KnowledgeIngestionError(
-                f"record {index} cannot be canonicalized"
-            ) from exc
-        if len(canonical) > max_record_bytes:
-            raise KnowledgeIngestionError(
-                f"record {index} exceeds max_record_bytes after decoding"
-            )
-        fingerprint = hashlib.sha256(canonical).hexdigest()
-        if fingerprint in records:
-            duplicates += 1
-            continue
-        records[fingerprint] = {
-            "record_sha256": fingerprint,
-            "source_id": source_id,
-            "source_record_index": index,
-            "source_path": path.name,
-            "license_evidence": source.get("declared_license"),
-            "rights_status": source.get("rights_status"),
-        }
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise KnowledgeIngestionError(
+            f"cannot safely open input file: {type(exc).__name__}"
+        ) from exc
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
+            raise KnowledgeIngestionError("input must be a regular file")
+        if before.st_size > max_file_bytes:
+            raise KnowledgeIngestionError("file exceeds max_file_bytes")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            for index, record in _iter_json_records(
+                path, max_record_bytes, max_records, max_file_bytes, stream=stream
+            ):
+                try:
+                    canonical = _canonical_bytes(record)
+                except (TypeError, ValueError, RecursionError) as exc:
+                    raise KnowledgeIngestionError(
+                        f"record {index} cannot be canonicalized"
+                    ) from exc
+                if len(canonical) > max_record_bytes:
+                    raise KnowledgeIngestionError(
+                        f"record {index} exceeds max_record_bytes after decoding"
+                    )
+                fingerprint = hashlib.sha256(canonical).hexdigest()
+                if fingerprint in records:
+                    duplicates += 1
+                    continue
+                records[fingerprint] = {
+                    "record_sha256": fingerprint,
+                    "source_id": source_id,
+                    "source_record_index": index,
+                    "source_path": path.name,
+                    "license_evidence": source.get("declared_license"),
+                    "rights_status": source.get("rights_status"),
+                }
+            stream.seek(0)
+            digest = hashlib.sha256()
+            total = 0
+            while True:
+                chunk = stream.read(min(1024 * 1024, max_file_bytes - total + 1))
+                if not chunk:
+                    break
+                total += len(chunk)
+                if total > max_file_bytes:
+                    raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
+                digest.update(chunk)
+        after = os.fstat(fd)
+        identity_before = (before.st_dev, before.st_ino, before.st_size,
+                           before.st_mtime_ns, before.st_ctime_ns)
+        identity_after = (after.st_dev, after.st_ino, after.st_size,
+                          after.st_mtime_ns, after.st_ctime_ns)
+        if identity_before != identity_after or total != after.st_size:
+            raise KnowledgeIngestionError("file changed while ingesting")
+        size = after.st_size
+        file_sha256 = digest.hexdigest()
+    finally:
+        os.close(fd)
 
     return {
         "schema": MANIFEST_SCHEMA,
@@ -249,7 +285,7 @@ def ingest_file(
         "input": {
             "filename": path.name,
             "size_bytes": size,
-            "sha256": sha256_file(path, max_bytes=max_file_bytes),
+            "sha256": file_sha256,
             "format": path.suffix.lower().lstrip("."),
         },
         "summary": {
