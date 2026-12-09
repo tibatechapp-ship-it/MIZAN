@@ -107,13 +107,13 @@ class RuleRegistryTests(unittest.TestCase):
     def test_unverified_license_blocks_production_promotion(self):
         payload = self._promotion_ready_payload()
         payload["rules"][0]["provenance"]["license_status"] = "not assessed"
-        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+        with self.assertRaisesRegex(RuleRegistryError, "independent.*review attestation"):
             validate_rule_registry(payload)
 
     def test_mapped_cwe_requires_a_concrete_identifier(self):
         payload = self._promotion_ready_payload()
         payload["rules"][0]["cwe"] = {"status": "mapped", "values": []}
-        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+        with self.assertRaisesRegex(RuleRegistryError, "valid identifiers"):
             validate_rule_registry(payload)
 
     def test_malformed_cwe_identifier_blocks_production_promotion(self):
@@ -143,13 +143,13 @@ class RuleRegistryTests(unittest.TestCase):
     def test_invalid_confidence_blocks_production_promotion(self):
         payload = self._promotion_ready_payload()
         payload["rules"][0]["confidence"]["value"] = 1.5
-        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+        with self.assertRaisesRegex(RuleRegistryError, "independent.*review attestation"):
             validate_rule_registry(payload)
 
     def test_production_promotion_requires_review_evidence(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"][0]["production_eligible"] = True
-        with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
+        with self.assertRaisesRegex(RuleRegistryError, "independent.*review attestation"):
             validate_rule_registry(payload)
 
     def test_unknown_registry_field_is_rejected(self):
