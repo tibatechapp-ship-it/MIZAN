@@ -218,55 +218,11 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
                 raise RuleRegistryError(f"{rule_id}.{field}: invalid mapping status")
 
         if rule["production_eligible"]:
-            severity_value = rule["severity"].get("value")
-            confidence_value = rule["confidence"].get("value")
+            raise RuleRegistryError(
+                f"{rule_id}: v1 cannot promote rules without an independent, "
+                "revision-bound review attestation"
+            )
 
-            def mapping_reviewed(assessment: dict[str, Any]) -> bool:
-                status = assessment.get("status")
-                values = assessment.get("values", [])
-                if status == "not_applicable":
-                    return values == []
-                pattern = _CWE_ID if assessment is rule["cwe"] else _CVE_ID
-                return (
-                    status == "mapped"
-                    and isinstance(values, list)
-                    and bool(values)
-                    and all(isinstance(value, str) and pattern.fullmatch(value) for value in values)
-                )
-
-            cwe_ready = mapping_reviewed(rule["cwe"])
-            cve_ready = mapping_reviewed(rule["cve"])
-            severity_ready = (
-                rule["severity"].get("status") == "assessed"
-                and isinstance(severity_value, str)
-                and severity_value in {"critical", "high", "medium", "low", "info"}
-            )
-            confidence_ready = (
-                rule["confidence"].get("status") == "assessed"
-                and isinstance(confidence_value, (int, float))
-                and not isinstance(confidence_value, bool)
-                and 0.0 <= confidence_value <= 1.0
-            )
-            ready = (
-                root.get("status") == "reviewed"
-                and cwe_ready
-                and cve_ready
-                and severity_ready
-                and confidence_ready
-                and evidence.get("status") == "reviewed"
-                and bool(evidence.get("fields"))
-                and detection.get("status") == "reviewed"
-                and fp_tests.get("status") == "reviewed"
-                and bool(fp_tests.get("paths"))
-                and remediation.get("status") == "reviewed"
-                and bool(remediation.get("guidance"))
-                and provenance.get("review_status") == "reviewed"
-                and provenance.get("license_status") in {"verified", "not_applicable"}
-            )
-            if not ready:
-                raise RuleRegistryError(
-                    f"{rule_id}: production eligibility lacks required review evidence"
-                )
         validated.append(rule)
 
     return RuleRegistry(version, tuple(validated))
