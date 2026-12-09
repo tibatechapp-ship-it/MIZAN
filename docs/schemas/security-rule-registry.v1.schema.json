@@ -40,17 +40,36 @@
       "properties": {
         "status": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "enum": [
+            "not_mapped",
+            "mapped",
+            "not_applicable",
+            "not_assessed",
+            "assessed",
+            "implementation_mapped",
+            "reviewed"
+          ]
         },
         "value": {},
         "values": {
           "type": "array",
           "items": {
-            "type": "string"
-          }
+            "type": "string",
+            "minLength": 1,
+            "anyOf": [
+              {
+                "pattern": "^CWE-[0-9]+$"
+              },
+              {
+                "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
+              }
+            ]
+          },
+          "uniqueItems": true
         }
       },
-      "additionalProperties": true
+      "additionalProperties": false
     },
     "rule": {
       "type": "object",
