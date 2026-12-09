@@ -100,9 +100,9 @@ class RuleRegistryTests(unittest.TestCase):
         rule["production_eligible"] = True
         return payload
 
-    def test_complete_reviewed_record_can_pass_promotion_gate(self):
-        registry = validate_rule_registry(self._promotion_ready_payload())
-        self.assertEqual(registry.production_eligible_ids, (self.registry.rule_ids[0],))
+    def test_v1_blocks_promotion_without_independent_review_attestation(self):
+        with self.assertRaisesRegex(RuleRegistryError, "independent.*review attestation"):
+            validate_rule_registry(self._promotion_ready_payload())
 
     def test_unverified_license_blocks_production_promotion(self):
         payload = self._promotion_ready_payload()
