@@ -20,6 +20,8 @@ DEFAULT_REGISTRY_PATH = (
 )
 MAX_REGISTRY_BYTES = 2 * 1024 * 1024
 _RULE_ID = re.compile(r"^[a-z0-9][a-z0-9-]+$")
+_CWE_ID = re.compile(r"^CWE-[0-9]+$")
+_CVE_ID = re.compile(r"^CVE-[0-9]{4}-[0-9]{4,}$")
 
 
 class RuleRegistryError(ValueError):
@@ -202,6 +204,19 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
         if not isinstance(rule["production_eligible"], bool):
             raise RuleRegistryError(f"{rule_id}.production_eligible must be boolean")
 
+        for field, pattern in (("cwe", _CWE_ID), ("cve", _CVE_ID)):
+            assessment = rule[field]
+            status = assessment["status"]
+            values = assessment.get("values", [])
+            if status in {"not_mapped", "not_applicable"}:
+                if values:
+                    raise RuleRegistryError(f"{rule_id}.{field}: {status} requires empty values")
+            elif status == "mapped":
+                if not values or any(not pattern.fullmatch(value) for value in values):
+                    raise RuleRegistryError(f"{rule_id}.{field}: mapped values must be valid identifiers")
+            else:
+                raise RuleRegistryError(f"{rule_id}.{field}: invalid mapping status")
+
         if rule["production_eligible"]:
             severity_value = rule["severity"].get("value")
             confidence_value = rule["confidence"].get("value")
@@ -211,11 +226,12 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
                 values = assessment.get("values", [])
                 if status == "not_applicable":
                     return values == []
+                pattern = _CWE_ID if assessment is rule["cwe"] else _CVE_ID
                 return (
                     status == "mapped"
                     and isinstance(values, list)
                     and bool(values)
-                    and all(isinstance(value, str) and value.strip() for value in values)
+                    and all(isinstance(value, str) and pattern.fullmatch(value) for value in values)
                 )
 
             cwe_ready = mapping_reviewed(rule["cwe"])
