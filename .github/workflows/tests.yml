@@ -64,8 +64,9 @@ jobs:
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install --quiet dist/*.whl
 
-      - name: Smoke the installed CLI
+      - name: Smoke the installed CLI and packaged Rule Registry
         run: |
+          /tmp/smoke/bin/python -c "from mizan.rule_registry import load_rule_registry; r = load_rule_registry(); assert len(r.rule_ids) == 34; assert len(r.benchmark_rule_ids) == 25; print('RULE REGISTRY OK:', len(r.rule_ids), 'rules;', len(r.benchmark_rule_ids), 'benchmark rules')"
           /tmp/smoke/bin/mizan --version
           /tmp/smoke/bin/mizan --help > /dev/null
           mkdir -p /tmp/smoke_fixture
