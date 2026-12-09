@@ -42,7 +42,9 @@ rule's name.
 
 ## Production promotion gate
 
-A record can set `production_eligible: true` only when:
+**Version 1 does not permit production promotion.** The loader rejects every `production_eligible: true` record, even if editable status fields claim review completion. A future schema version must add an independent, revision-bound review attestation (reviewer identity, exact reviewed revision, timestamp, and verifiable artifact digest) before promotion can be considered.
+
+A future promotion-capable schema must require:
 1. Registry-level review is complete.
 2. CWE and CVE are each mapped to non-empty identifiers or explicitly marked
    `not_applicable`.
