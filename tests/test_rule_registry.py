@@ -116,6 +116,24 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "lacks required review"):
             validate_rule_registry(payload)
 
+    def test_malformed_cwe_identifier_blocks_production_promotion(self):
+        payload = self._promotion_ready_payload()
+        payload["rules"][0]["cwe"] = {"status": "mapped", "values": ["CWE-not-a-number"]}
+        with self.assertRaisesRegex(RuleRegistryError, "valid identifiers"):
+            validate_rule_registry(payload)
+
+    def test_malformed_cve_identifier_blocks_production_promotion(self):
+        payload = self._promotion_ready_payload()
+        payload["rules"][0]["cve"] = {"status": "mapped", "values": ["CVE-2026-xyz"]}
+        with self.assertRaisesRegex(RuleRegistryError, "valid identifiers"):
+            validate_rule_registry(payload)
+
+    def test_mapping_status_rejects_unknown_values(self):
+        payload = copy.deepcopy(self.payload)
+        payload["rules"][0]["cwe"] = {"status": "looks_reviewed", "values": []}
+        with self.assertRaisesRegex(RuleRegistryError, "invalid mapping status"):
+            validate_rule_registry(payload)
+
     def test_remediation_guidance_key_is_required(self):
         payload = copy.deepcopy(self.payload)
         del payload["rules"][0]["remediation"]["guidance"]
