@@ -87,6 +87,37 @@ class KnowledgeIngestionTests(unittest.TestCase):
                 ingest_file(path, "fixture-source", registry(),
                             rights_approved=True, max_record_bytes=64)
 
+    def test_manifest_hash_and_records_use_same_open_file_snapshot(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "records.jsonl"
+            original = b'{"id":"original"}\\n'
+            replacement = b'{"id":"replacement"}\\n'
+            path.write_bytes(original)
+            from mizan import knowledge_ingestion as ingestion
+            canonicalize = ingestion._canonical_bytes
+            changed = False
+
+            def replace_path_once(record):
+                nonlocal changed
+                if not changed:
+                    changed = True
+                    replacement_path = path.with_suffix(".new")
+                    replacement_path.write_bytes(replacement)
+                    replacement_path.replace(path)
+                return canonicalize(record)
+
+            with patch("mizan.knowledge_ingestion._canonical_bytes",
+                       side_effect=replace_path_once):
+                manifest = ingest_file(path, "fixture-source", registry(),
+                                        rights_approved=True)
+            import hashlib
+            self.assertEqual(len(original), manifest["input"]["size_bytes"])
+            self.assertEqual(hashlib.sha256(original).hexdigest(),
+                             manifest["input"]["sha256"])
+            self.assertEqual(1, manifest["summary"]["unique_records"])
+            self.assertNotEqual(hashlib.sha256(replacement).hexdigest(),
+                                manifest["input"]["sha256"])
+
     def test_json_array_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "records.json"
