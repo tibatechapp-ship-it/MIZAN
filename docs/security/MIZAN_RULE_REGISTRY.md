@@ -34,6 +34,8 @@ implementation, test paths, measurement scope, CWE/CVE disposition, severity,
 confidence, evidence, detection mode and inference limits, false-positive
 tests, remediation, regression tests, and provenance/license review.
 
+CWE values must use `CWE-<digits>` identifiers and CVE values must use `CVE-YYYY-NNNN...`; malformed IDs and unknown assessment keys are rejected by the loader. The JSON Schema applies field-specific identifier patterns and disallows unknown assessment properties.
+
 An unassessed field must remain explicitly unassessed. Do not fill CWE/CVE,
 severity, confidence, evidence, or remediation values by inference from a
 rule's name.
