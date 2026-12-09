@@ -23,7 +23,8 @@
     "independent_adjudication": "pending",
     "runtime_reachability": "not_established",
     "exploitability": "not_tested",
-    "scoring": "excluded_from_synthetic_precision_recall"
+    "scoring": "excluded_from_synthetic_precision_recall",
+    "upstream_identity_verification": "not_performed_by_this_test"
   },
   "files": [
     {
