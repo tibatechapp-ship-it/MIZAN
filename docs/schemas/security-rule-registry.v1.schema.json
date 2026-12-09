@@ -265,6 +265,14 @@
                 "type": "string",
                 "pattern": "^CWE-[0-9]+$"
               }
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "not_mapped",
+                "mapped",
+                "not_applicable"
+              ]
             }
           }
         }
@@ -284,6 +292,14 @@
                 "type": "string",
                 "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$"
               }
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "not_mapped",
+                "mapped",
+                "not_applicable"
+              ]
             }
           }
         }
