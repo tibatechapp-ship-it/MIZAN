@@ -142,7 +142,16 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
             _reject_unknown_keys(
                 assessment, {"status", "value", "values"}, f"{rule_id}.{field}"
             )
-            _require_text(assessment.get("status"), f"{rule_id}.{field}.status")
+            status = _require_text(
+                assessment.get("status"), f"{rule_id}.{field}.status"
+            )
+            if status not in {
+                "not_mapped", "mapped", "not_applicable", "not_assessed",
+                "assessed", "implementation_mapped", "reviewed",
+            }:
+                raise RuleRegistryError(
+                    f"{rule_id}.{field}: invalid assessment status"
+                )
             if "values" in assessment and (
                 not isinstance(assessment["values"], list)
                 or any(not isinstance(value, str) or not value.strip()
