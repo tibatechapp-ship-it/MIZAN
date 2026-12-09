@@ -158,6 +158,12 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "unsupported fields"):
             validate_rule_registry(payload)
 
+    def test_unknown_assessment_field_is_rejected(self):
+        payload = copy.deepcopy(self.payload)
+        payload["rules"][0]["cwe"]["reviewer_note"] = "not a contract field"
+        with self.assertRaisesRegex(RuleRegistryError, "unsupported fields"):
+            validate_rule_registry(payload)
+
     def test_unknown_rule_field_is_rejected(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"][0]["unreviewed_claim"] = "critical"
