@@ -69,19 +69,42 @@ def sha256_file(
 
 
 def load_source_registry(path: Path) -> dict[str, Any]:
+    """Read a bounded registry through one verified, non-symlink file descriptor."""
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        if path.is_symlink() or not path.is_file():
+        fd = os.open(path, flags)
+    except OSError as exc:
+        raise KnowledgeIngestionError(
+            f"cannot safely open source registry: {type(exc).__name__}"
+        ) from exc
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
             raise KnowledgeIngestionError(
                 "source registry must be a regular, non-symlink file"
             )
-        with path.open("rb") as stream:
-            raw = stream.read(MAX_SOURCE_REGISTRY_BYTES + 1)
-        if len(raw) > MAX_SOURCE_REGISTRY_BYTES:
+        if before.st_size > MAX_SOURCE_REGISTRY_BYTES:
             raise KnowledgeIngestionError("source registry exceeds the 1 MiB size limit")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(MAX_SOURCE_REGISTRY_BYTES + 1)
+        after = os.fstat(fd)
+        if len(raw) > MAX_SOURCE_REGISTRY_BYTES or after.st_size > MAX_SOURCE_REGISTRY_BYTES:
+            raise KnowledgeIngestionError("source registry exceeds the 1 MiB size limit")
+        before_identity = (
+            before.st_dev, before.st_ino, before.st_size,
+            before.st_mtime_ns, before.st_ctime_ns,
+        )
+        after_identity = (
+            after.st_dev, after.st_ino, after.st_size,
+            after.st_mtime_ns, after.st_ctime_ns,
+        )
+        if before_identity != after_identity or len(raw) != after.st_size:
+            raise KnowledgeIngestionError("source registry changed while reading")
+    finally:
+        os.close(fd)
+    try:
         registry = json.loads(raw.decode("utf-8"))
-    except KnowledgeIngestionError:
-        raise
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
         raise KnowledgeIngestionError(f"cannot read source registry: {type(exc).__name__}") from exc
     if not isinstance(registry, dict) or registry.get("schema") != REGISTRY_SCHEMA:
         raise KnowledgeIngestionError("unsupported knowledge source registry schema")
