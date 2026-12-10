@@ -26,6 +26,17 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertTrue(any(edge.relation == "imports" for edge in graph.edges))
         self.assertTrue(graph.evidence)
 
+    def test_all_declared_symbols_are_defined_by_their_file(self):
+        graph = build_intelligence_graph({
+            "a.py": "def first():\\n    pass\\n",
+            "b.py": "def second():\\n    pass\\n",
+        })
+        definitions = [edge for edge in graph.edges if edge.relation == "defines"]
+        self.assertEqual(len(definitions), 2)
+        symbols = [node for node in graph.nodes if node.kind == "symbol"]
+        self.assertEqual({node.label for node in symbols}, {"first", "second"})
+        self.assertEqual(len({node.node_id for node in symbols}), 2)
+
     def test_unresolved_calls_are_explicit_not_fabricated(self):
         graph = build_intelligence_graph({
             "app.py": "def run():\n    missing_target()\n"
