@@ -12,6 +12,8 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
+from collections.abc import Mapping
 from typing import Any
 
 REGISTRY_SCHEMA = "mizan.security-rule-registry.v1"
@@ -28,10 +30,19 @@ class RuleRegistryError(ValueError):
     """Raised when the rule registry is malformed or exceeds its limits."""
 
 
+def _freeze_json(value: Any) -> Any:
+    """Recursively freeze validated JSON so callers cannot mutate registry state."""
+    if isinstance(value, dict):
+        return MappingProxyType({key: _freeze_json(item) for key, item in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json(item) for item in value)
+    return value
+
+
 @dataclass(frozen=True)
 class RuleRegistry:
     registry_version: str
-    rules: tuple[dict[str, Any], ...]
+    rules: tuple[Mapping[str, Any], ...]
 
     @property
     def rule_ids(self) -> tuple[str, ...]:
@@ -51,7 +62,7 @@ class RuleRegistry:
             rule["rule_id"] for rule in self.rules if rule["production_eligible"]
         )
 
-    def get(self, rule_id: str) -> dict[str, Any]:
+    def get(self, rule_id: str) -> Mapping[str, Any]:
         for rule in self.rules:
             if rule["rule_id"] == rule_id:
                 return rule
@@ -237,7 +248,7 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
 
         validated.append(rule)
 
-    return RuleRegistry(version, tuple(validated))
+    return RuleRegistry(version, tuple(_freeze_json(rule) for rule in validated))
 
 
 def load_rule_registry(
