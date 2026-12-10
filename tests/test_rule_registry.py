@@ -61,6 +61,18 @@ class RuleRegistryTests(unittest.TestCase):
             self.assertEqual(rule["evidence"]["status"], "not_assessed")
             self.assertEqual(rule["remediation"]["status"], "not_assessed")
 
+    def test_loaded_registry_is_deeply_immutable(self):
+        rule = self.registry.rules[0]
+        with self.assertRaises(TypeError):
+            rule["production_eligible"] = True
+        with self.assertRaises(TypeError):
+            rule["provenance"]["review_status"] = "reviewed"
+        with self.assertRaises(AttributeError):
+            rule["test_paths"].append("unreviewed-test.py")
+        with self.assertRaises(TypeError):
+            self.registry.get(rule["rule_id"])["production_eligible"] = True
+        self.assertEqual(self.registry.production_eligible_ids, ())
+
     def test_duplicate_rule_ids_are_rejected(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"].append(copy.deepcopy(payload["rules"][0]))
