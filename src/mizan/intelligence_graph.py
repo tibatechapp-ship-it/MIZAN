@@ -18,6 +18,7 @@ from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .project_intelligence import analyze_project_intelligence
 from .attack_paths import analyze_python_attack_paths
 from .ai_security import analyze_ai_security
+from .interprocedural_taint import analyze_interprocedural_taint
 from .remediation_intelligence import ingest_remediation_verification
 from .contextual_risk import assess_contextual_risk
 
@@ -588,6 +589,65 @@ def build_intelligence_graph(
         if tool.path in file_nodes:
             add_edge(evidence_node, file_nodes[tool.path],
                      "located_in", "declared", ev_id)
+
+    # One-call-boundary taint candidates from caller input to resolved callee sinks.
+    interprocedural_taint = analyze_interprocedural_taint(python_sources)
+    for diagnostic in interprocedural_taint.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+            "message": diagnostic["message"],
+        })
+    for candidate in interprocedural_taint.candidates:
+        candidate_node = add_node(
+            "interprocedural_attack_candidate", candidate.candidate_id,
+            path=candidate.caller_path,
+            identity=("interprocedural_attack_candidate", candidate.candidate_id),
+        )
+        for label, item in (
+            ("source", candidate.source),
+            ("callsite", candidate.callsite),
+            ("sink", candidate.sink),
+        ):
+            ev_id = _stable_id(
+                "ev_ipt_", candidate.candidate_id, label,
+                item.path, item.line, item.column,
+            )
+            record = GraphEvidence(
+                evidence_id=ev_id,
+                kind=f"interprocedural_{label}_{candidate.kind}",
+                path=item.path,
+                start_line=item.line,
+                start_column=item.column,
+                end_line=item.line,
+                end_column=item.column,
+                statement=item.expression,
+                claim_level="static",
+                verification_status="not_runtime_verified",
+            )
+            evidence.setdefault(ev_id, record)
+            evidence_node = add_node(
+                "evidence", ev_id, path=item.path,
+                identity=("evidence", ev_id),
+            )
+            add_edge(candidate_node, evidence_node,
+                     "supported_by", "static_candidate", ev_id)
+            if item.path in file_nodes:
+                add_edge(evidence_node, file_nodes[item.path],
+                         "located_in", "declared", ev_id)
+        handler = candidate.caller_scope.rsplit("@", 1)[0] if "@" in candidate.caller_scope else None
+        if handler:
+            for endpoint_node in endpoint_nodes.get((candidate.caller_path, handler), []):
+                call_evidence = next(
+                    record.evidence_id for record in evidence.values()
+                    if record.path == candidate.callsite.path
+                    and record.kind == f"interprocedural_callsite_{candidate.kind}"
+                    and record.statement == candidate.callsite.expression
+                )
+                add_edge(endpoint_node, candidate_node,
+                         "contains_interprocedural_attack_candidate",
+                         "same_handler_scope", call_evidence)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
