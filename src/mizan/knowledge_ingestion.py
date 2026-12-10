@@ -44,27 +44,63 @@ def sha256_file(
         not isinstance(max_bytes, int) or isinstance(max_bytes, bool) or max_bytes <= 0
     ):
         raise KnowledgeIngestionError("max_bytes must be a positive integer")
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        before = stream.fileno()
-        initial_size = os.fstat(before).st_size
+    source_path = Path(path)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        path_before = source_path.lstat()
+        if not stat.S_ISREG(path_before.st_mode):
+            raise KnowledgeIngestionError("hash input must be a regular, non-symlink file")
+        fd = os.open(source_path, flags)
+    except KnowledgeIngestionError:
+        raise
+    except OSError as exc:
+        raise KnowledgeIngestionError(
+            f"cannot safely open hash input: {type(exc).__name__}"
+        ) from exc
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or (
+            path_before.st_dev, path_before.st_ino
+        ) != (before.st_dev, before.st_ino):
+            raise KnowledgeIngestionError("hash input path changed or is not a regular file")
+        initial_size = before.st_size
         if max_bytes is not None and initial_size > max_bytes:
             raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
+        digest = hashlib.sha256()
         total = 0
-        while True:
-            budget = chunk_bytes if max_bytes is None else min(
-                chunk_bytes, max_bytes - total + 1
-            )
-            chunk = stream.read(budget)
-            if not chunk:
-                break
-            total += len(chunk)
-            if max_bytes is not None and total > max_bytes:
-                raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
-            digest.update(chunk)
-        final_size = os.fstat(before).st_size
-        if final_size != initial_size or total != final_size:
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            while True:
+                budget = chunk_bytes if max_bytes is None else min(
+                    chunk_bytes, max_bytes - total + 1
+                )
+                chunk = stream.read(budget)
+                if not chunk:
+                    break
+                total += len(chunk)
+                if max_bytes is not None and total > max_bytes:
+                    raise KnowledgeIngestionError("file exceeds max_file_bytes while hashing")
+                digest.update(chunk)
+        after = os.fstat(fd)
+        try:
+            path_after = source_path.lstat()
+        except OSError as exc:
+            raise KnowledgeIngestionError("hash input path changed while hashing") from exc
+        if not stat.S_ISREG(path_after.st_mode) or (
+            path_after.st_dev, path_after.st_ino
+        ) != (after.st_dev, after.st_ino):
+            raise KnowledgeIngestionError("hash input path changed while hashing")
+        before_identity = (
+            before.st_dev, before.st_ino, before.st_size,
+            before.st_mtime_ns, before.st_ctime_ns,
+        )
+        after_identity = (
+            after.st_dev, after.st_ino, after.st_size,
+            after.st_mtime_ns, after.st_ctime_ns,
+        )
+        if before_identity != after_identity or total != after.st_size:
             raise KnowledgeIngestionError("file changed while hashing")
+    finally:
+        os.close(fd)
     return digest.hexdigest()
 
 
