@@ -24,13 +24,13 @@ import unittest
 from pathlib import Path
 
 from mizan.analyzer import analyze_file
-from mizan.rule_catalog import GOLDEN_BENCHMARK_RULE_IDS
+from mizan.rule_registry import load_rule_registry
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests" / "rules" / "fixtures"
 MEASUREMENT_DOC = ROOT / "docs" / "MEASUREMENT.md"
 
-SECURITY_RULES = list(GOLDEN_BENCHMARK_RULE_IDS)
+SECURITY_RULES = list(load_rule_registry().benchmark_rule_ids)
 # Mirrors tests/rules: taint rules escalate a base rule at tainted
 # sites, so only the target-absent criterion applies to their negatives.
 TAINT_RULES = {"request-to-sql", "input-to-subprocess"}
