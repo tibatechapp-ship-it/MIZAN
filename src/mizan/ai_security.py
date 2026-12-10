@@ -213,8 +213,14 @@ def _scope_candidates(
             targets = _assigned_names(statement.target)
         elif isinstance(statement, ast.Expr):
             expressions = [statement.value]
-        elif isinstance(statement, (ast.Return, ast.Raise)) and statement.value is not None:
-            expressions = [statement.value]
+        elif isinstance(statement, ast.Return):
+            if statement.value is not None:
+                expressions = [statement.value]
+        elif isinstance(statement, ast.Raise):
+            if statement.exc is not None:
+                expressions = [statement.exc]
+            if statement.cause is not None:
+                expressions.append(statement.cause)
 
         for expression in expressions:
             for call in ast.walk(expression):
