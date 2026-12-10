@@ -21,6 +21,7 @@ The loader rejects:
 - files larger than its configured byte budget;
 - symlinked or non-regular registry files;
 - files that change while being read;
+- the validated in-memory registry snapshot is recursively immutable, including nested mappings and sequences;
 - invalid UTF-8/JSON, duplicate JSON object keys, duplicate rule IDs;
 - unknown or missing contract fields and malformed test-path metadata.
 
