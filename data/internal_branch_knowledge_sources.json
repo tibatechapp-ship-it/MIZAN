@@ -1,0 +1,181 @@
+{
+  "schema": "mizan.internal-branch-knowledge-registry.v1",
+  "audited_at": "2026-12-07",
+  "baseline": {
+    "branch": "main",
+    "sha": "a634d46f2a859657b6e68fcc91fcadb83ebb501f"
+  },
+  "policy": "Internal branches are research inputs, not trusted production state. Reuse only uniquely supported material after current-main comparison, tests, license review where applicable, and exact-head CI. Never merge a stale/diverged branch wholesale.",
+  "branches": [
+    {
+      "branch": "feature/mizan-knowledge-ingestion",
+      "relation_to_main": {
+        "ahead": 21,
+        "behind": 0
+      },
+      "relation_to_pr": "identical to PR #92 head 331951c20da04495b6a77c50c16e8717c8a13747",
+      "decision": "already_in_pr_92_no_duplicate",
+      "unique_assets": [
+        "src/mizan/knowledge_ingestion.py",
+        "data/security_knowledge_sources.json",
+        "docs/security/MIZAN_KNOWLEDGE_INGESTION.md"
+      ]
+    },
+    {
+      "branch": "feature/security-corpus-audit-ingestion",
+      "relation_to_main": {
+        "ahead": 4,
+        "behind": 0
+      },
+      "relation_to_pr": "identical to PR #91 head f81c10b831f40e064a60bb613274700fd8f518a7",
+      "decision": "already_in_pr_91_no_duplicate",
+      "unique_assets": [
+        "src/mizan/security_corpus.py",
+        "docs/security/EXTERNAL_SECURITY_CORPUS_AUDIT.md"
+      ]
+    },
+    {
+      "branch": "feature/security-rule-catalog-a1",
+      "relation_to_main": {
+        "ahead": 44,
+        "behind": 48
+      },
+      "decision": "do_not_port_catalog_already_on_main",
+      "evidence": {
+        "path": "src/mizan/rule_catalog.py",
+        "blob_sha256": "5255c5db94e3240bda0affc7825d9b255c4b3d08",
+        "main_blob_sha256": "5255c5db94e3240bda0affc7825d9b255c4b3d08"
+      },
+      "unique_assets": [
+        "docs/security/RULE_CATALOG.md"
+      ]
+    },
+    {
+      "branch": "feature/security-rule-catalog",
+      "relation_to_main": {
+        "ahead": 12,
+        "behind": 84
+      },
+      "decision": "stale_superseded_do_not_merge"
+    },
+    {
+      "branch": "feature/python-ast-rule-registry-wave1",
+      "relation_to_main": {
+        "ahead": 595,
+        "behind": 89
+      },
+      "decision": "design_reference_only_reimplement_selectively",
+      "unique_assets": [
+        "src/mizan/rule_registry.py",
+        "docs/MAGED.md",
+        "docs/SECURITY_COVERAGE.md",
+        "docs/schemas/maged.v1.json"
+      ],
+      "notes": "35 Python AST IDs; evaluator_instrumented is false for all listed entries. Coverage denominator remains unknown; findings_emitted is not evaluated."
+    },
+    {
+      "branch": "feature/rule-inventory-registry-closure",
+      "relation_to_main": {
+        "ahead": 4,
+        "behind": 85
+      },
+      "decision": "stale_superseded_do_not_merge"
+    },
+    {
+      "branch": "docs/global-research-integration-matrix",
+      "relation_to_main": {
+        "ahead": 4,
+        "behind": 0
+      },
+      "decision": "reuse_as_reference_no_code_port",
+      "unique_assets": [
+        "docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md",
+        "docs/security/EXTERNAL_ADAPTER_CONTRACT.md",
+        "docs/security/BENCHMARK_EVIDENCE_STRATEGY.md"
+      ]
+    },
+    {
+      "branch": "docs/g4-ai-security-scope-audit",
+      "relation_to_main": {
+        "ahead": 43,
+        "behind": 0
+      },
+      "decision": "reuse_audit_findings_as_scope_constraints",
+      "unique_assets": [
+        "docs/security/G1_RULE_CATALOG_AUDIT_2026-12-06.md",
+        "docs/security/G2_JS_TS_CORPUS_AND_ADAPTER_AUDIT_2026-12-06.md",
+        "docs/security/G3_EXTERNAL_SCANNER_SARIF_AUDIT_2026-12-06.md",
+        "docs/security/G4_AI_SECURITY_SCOPE_AUDIT_2026-12-06.md",
+        "docs/security/G5_GOVERNANCE_COMPLIANCE_SCOPE_AUDIT_2026-12-06.md"
+      ]
+    },
+    {
+      "branch": "feature/ai-model-asset-inventory",
+      "relation_to_main": {
+        "ahead": 51,
+        "behind": 89
+      },
+      "decision": "selective_port_candidate_requires_rebase_and_full_validation",
+      "unique_assets": [
+        "src/mizan/ai_assets.py",
+        "src/mizan/ai_bom.py",
+        "tests/test_ai_assets.py",
+        "tests/test_ai_bom.py",
+        "docs/security/notes/2026-12-03_ai_asset_inventory.md"
+      ],
+      "notes": "Offline model-artifact hashing and optional CycloneDX 1.6 AI/ML BOM. Main lacks these files; rebase and validate before port."
+    },
+    {
+      "branch": "feature/llm-output-sink-taint",
+      "relation_to_main": {
+        "ahead": 11,
+        "behind": 85
+      },
+      "decision": "experimental_rule_candidate_not_production",
+      "unique_assets": [
+        "src/mizan/taint.py",
+        "src/mizan/analyzer.py",
+        "tests/test_taint.py",
+        "docs/security/notes/2026-12-03_llm_output_sink_flow.md"
+      ],
+      "notes": "Bounded Python same-file LLM-response-to-process/SQL path; main has no implementation. Needs independent corpus and framework-boundary tests."
+    },
+    {
+      "branch": "feature/project-threat-model-foundation",
+      "relation_to_main": {
+        "ahead": 22,
+        "behind": 3
+      },
+      "decision": "already_present_on_main_reuse_only_deltas",
+      "unique_assets": [
+        "docs/THREAT_MODEL.md",
+        "docs/schemas/mizan-threat-model.v1.json",
+        "src/mizan/threat_model.py"
+      ]
+    },
+    {
+      "branch": "security/nov-2026-threat-intel",
+      "relation_to_main": {
+        "ahead": 0,
+        "behind": 288
+      },
+      "decision": "stale_do_not_extract_without_new_source_evidence"
+    },
+    {
+      "branch": "docs/phase2-phase3-gap-review",
+      "relation_to_main": {
+        "ahead": 1,
+        "behind": 89
+      },
+      "decision": "historical_reference_only"
+    },
+    {
+      "branch": "docs/unified-platform-architecture",
+      "relation_to_main": {
+        "ahead": 530,
+        "behind": 89
+      },
+      "decision": "do_not_merge_wholesale_selective_research_only"
+    }
+  ]
+}
