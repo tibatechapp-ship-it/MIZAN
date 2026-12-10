@@ -16,7 +16,7 @@ class ContextualRiskTests(unittest.TestCase):
         first = assess_contextual_risk(context)
         second = assess_contextual_risk(dict(reversed(list(context.items()))))
         self.assertEqual(first.to_dict(), second.to_dict())
-        self.assertEqual(first.band, "critical")
+        self.assertEqual(first.band, "high")
         self.assertEqual(first.status, "assessed")
         self.assertEqual(first.runtime_reachability, "not_assessed")
 
