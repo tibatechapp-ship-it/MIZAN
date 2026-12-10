@@ -13,6 +13,7 @@ from pathlib import PurePosixPath
 from typing import Iterable, Mapping
 
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
+from .symbols import analyze_python_symbols
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -31,6 +32,7 @@ class GraphNode:
     label: str
     path: str | None = None
     symbol_id: str | None = None
+    symbol_kind: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,10 +178,13 @@ def build_intelligence_graph(
     evidence: dict[str, GraphEvidence] = {}
 
     def add_node(kind: str, label: str, *, path: str | None = None,
-                 symbol_id: str | None = None, identity: tuple | None = None) -> str:
+                 symbol_id: str | None = None, symbol_kind: str | None = None,
+                 identity: tuple | None = None) -> str:
         key = identity if identity is not None else (kind, path, symbol_id, label)
         node_id = _stable_id("n_", *key)
-        nodes.setdefault(node_id, GraphNode(node_id, kind, label, path, symbol_id))
+        nodes.setdefault(node_id, GraphNode(
+            node_id, kind, label, path, symbol_id, symbol_kind
+        ))
         return node_id
 
     def add_evidence(kind: str, path: str, span, statement: str,
@@ -211,6 +216,30 @@ def build_intelligence_graph(
         path: add_node("file", path, path=path, identity=("file", path))
         for path in sorted(python_sources)
     }
+
+    # Index every declared symbol, not only symbols that participate in a
+    # call or inheritance edge. Symbol IDs are file-local, so every lookup
+    # is keyed by (path, symbol_id), never by symbol_id alone.
+    symbol_nodes: dict[tuple[str, str], str] = {}
+    for path, source_text in sorted(python_sources.items()):
+        symbol_result = analyze_python_symbols(source_text, path=path)
+        if symbol_result.status == "failed":
+            continue
+        for symbol in symbol_result.symbols:
+            symbol_node = add_node(
+                "symbol", symbol.name, path=path, symbol_id=symbol.symbol_id,
+                symbol_kind=symbol.kind,
+                identity=("symbol", path, symbol.symbol_id),
+            )
+            symbol_nodes[(path, symbol.symbol_id)] = symbol_node
+            for declaration in symbol.declarations:
+                ev_id = add_evidence(
+                    "static_symbol_declaration", path, declaration,
+                    f"Declared {symbol.kind} {symbol.name!r}",
+                    identity=("symbol_declaration", path, symbol.symbol_id,
+                              _span_dict(declaration)),
+                )
+                add_edge(file_nodes[path], symbol_node, "defines", "direct", ev_id)
 
     for item in analysis.imports:
         source_id = file_nodes.get(item.source_path)
@@ -247,18 +276,22 @@ def build_intelligence_graph(
         if source_id is None:
             continue
         if item.caller_symbol_id:
-            caller_id = add_node(
-                "symbol", f"symbol:{item.caller_symbol_id}",
-                path=item.source_path, symbol_id=item.caller_symbol_id,
-                identity=("symbol", item.source_path, item.caller_symbol_id),
-            )
+            caller_id = symbol_nodes.get((item.source_path, item.caller_symbol_id))
+            if caller_id is None:
+                caller_id = add_node(
+                    "symbol", f"symbol:{item.caller_symbol_id}",
+                    path=item.source_path, symbol_id=item.caller_symbol_id,
+                    identity=("symbol", item.source_path, item.caller_symbol_id),
+                )
             source_id = caller_id
         if item.target_path and item.target_symbol_id:
-            target_id = add_node(
-                "symbol", item.callee_name, path=item.target_path,
-                symbol_id=item.target_symbol_id,
-                identity=("symbol", item.target_path, item.target_symbol_id),
-            )
+            target_id = symbol_nodes.get((item.target_path, item.target_symbol_id))
+            if target_id is None:
+                target_id = add_node(
+                    "symbol", item.callee_name, path=item.target_path,
+                    symbol_id=item.target_symbol_id,
+                    identity=("symbol", item.target_path, item.target_symbol_id),
+                )
         else:
             target_id = add_node(
                 "unresolved_reference", item.callee_name,
@@ -275,17 +308,21 @@ def build_intelligence_graph(
         add_edge(source_id, target_id, "calls", item.resolution, ev_id)
 
     for item in analysis.inheritance:
-        child_id = add_node(
-            "symbol", f"symbol:{item.child_symbol_id}",
-            path=item.source_path, symbol_id=item.child_symbol_id,
-            identity=("symbol", item.source_path, item.child_symbol_id),
-        )
-        if item.base_path and item.base_symbol_id:
-            base_id = add_node(
-                "symbol", item.base_name, path=item.base_path,
-                symbol_id=item.base_symbol_id,
-                identity=("symbol", item.base_path, item.base_symbol_id),
+        child_id = symbol_nodes.get((item.source_path, item.child_symbol_id))
+        if child_id is None:
+            child_id = add_node(
+                "symbol", f"symbol:{item.child_symbol_id}",
+                path=item.source_path, symbol_id=item.child_symbol_id,
+                identity=("symbol", item.source_path, item.child_symbol_id),
             )
+        if item.base_path and item.base_symbol_id:
+            base_id = symbol_nodes.get((item.base_path, item.base_symbol_id))
+            if base_id is None:
+                base_id = add_node(
+                    "symbol", item.base_name, path=item.base_path,
+                    symbol_id=item.base_symbol_id,
+                    identity=("symbol", item.base_path, item.base_symbol_id),
+                )
         else:
             base_id = add_node(
                 "unresolved_reference", item.base_name, path=item.source_path,
@@ -300,10 +337,7 @@ def build_intelligence_graph(
         )
         add_edge(child_id, base_id, "inherits", item.resolution, ev_id)
 
-    known_symbols = {
-        node.symbol_id: node.node_id for node in nodes.values()
-        if node.kind == "symbol" and node.symbol_id is not None
-    }
+    known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
     for record in evidence_records:
         if not isinstance(record, GraphEvidence):
@@ -347,7 +381,7 @@ def build_intelligence_graph(
             add_edge(finding_node, evidence_node, "supported_by",
                      record.verification_status, record.evidence_id)
         if record.symbol_id:
-            target = known_symbols.get(record.symbol_id)
+            target = known_symbols.get((path, record.symbol_id))
             if target is None:
                 diagnostics.append({
                     "code": "evidence_symbol_unresolved",
