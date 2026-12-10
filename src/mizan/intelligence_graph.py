@@ -17,14 +17,6 @@ from .symbols import analyze_python_symbols
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
-_UNRESOLVED = {
-    "unresolved", "unresolved-module", "unresolved-symbol",
-    "unresolved-binding", "unresolved-star-import", "ambiguous-module",
-    "ambiguous-binding", "ambiguous-target", "ambiguous-rebound",
-    "non-callable-symbol", "resolved-non-class",
-}
-
-
 @dataclass(frozen=True, slots=True)
 class GraphNode:
     node_id: str
