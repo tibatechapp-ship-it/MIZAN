@@ -386,8 +386,8 @@ def build_intelligence_graph(
             for existing in diagnostics
         ):
             diagnostics.append(diagnostic)
-    endpoint_nodes: dict[tuple[str, str], str] = {}
-    auth_nodes: list[tuple[str, str, str]] = []
+    endpoint_nodes: dict[tuple[str, str], list[str]] = {}
+    auth_nodes: list[tuple[str, str, str, str]] = []
     for surface in project_inventory.surfaces:
         if surface.path not in file_nodes:
             continue
@@ -419,29 +419,18 @@ def build_intelligence_graph(
         add_edge(surface_node, evidence_node,
                  "supported_by", "static_declaration", ev_id)
         if surface.kind == "api_endpoint":
-            endpoint_nodes[(surface.path, attrs.get("handler", ""))] = surface_node
+            endpoint_nodes.setdefault(
+                (surface.path, attrs.get("handler", "")), []
+            ).append(surface_node)
         elif surface.kind == "authorization_declaration":
-            auth_nodes.append((surface.path, attrs.get("handler", ""), surface_node))
-    for path, handler, auth_node in auth_nodes:
-        endpoint_node = endpoint_nodes.get((path, handler))
-        if endpoint_node is not None:
-            relation_evidence = next(
-                (record.evidence_id for record in evidence.values()
-                 if record.path == path
-                 and record.kind == "project_authorization_declaration"
-                 and record.statement == next(
-                     (surface.evidence for surface in project_inventory.surfaces
-                      if surface.kind == "authorization_declaration"
-                      and surface.path == path
-                      and surface.label.endswith(":" + dict(surface.attributes).get("declaration", ""))),
-                     ""
-                 )),
-                None,
-            )
-            if relation_evidence is not None:
-                add_edge(endpoint_node, auth_node,
-                         "has_declared_authorization", "static_declaration",
-                         relation_evidence)
+            auth_nodes.append((
+                surface.path, attrs.get("handler", ""), surface_node, ev_id
+            ))
+    for path, handler, auth_node, relation_evidence in auth_nodes:
+        for endpoint_node in endpoint_nodes.get((path, handler), []):
+            add_edge(endpoint_node, auth_node,
+                     "has_declared_authorization", "static_declaration",
+                     relation_evidence)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
