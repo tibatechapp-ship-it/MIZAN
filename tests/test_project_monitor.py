@@ -13,7 +13,7 @@ class ProjectMonitorTests(unittest.TestCase):
             root = Path(directory)
             marker = root / "executed.txt"
             (root / "app.py").write_text(
-                f"from pathlib import Path\\nPath({str(marker)!r}).write_text('bad')\\n",
+                f"from pathlib import Path\nPath({str(marker)!r}).write_text('bad')\n",
                 encoding="utf-8",
             )
             sources, stats = collect_python_sources(root)
@@ -25,7 +25,7 @@ class ProjectMonitorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             outside = root.parent / (root.name + "-outside.py")
-            outside.write_text("value = 1\\n", encoding="utf-8")
+            outside.write_text("value = 1\n", encoding="utf-8")
             try:
                 (root / "linked.py").symlink_to(outside)
                 sources, stats = collect_python_sources(root)
@@ -37,8 +37,8 @@ class ProjectMonitorTests(unittest.TestCase):
     def test_file_and_total_budgets_are_enforced(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "a.py").write_text("a = 1\\n", encoding="utf-8")
-            (root / "b.py").write_text("b = 2\\n", encoding="utf-8")
+            (root / "a.py").write_text("a = 1\n", encoding="utf-8")
+            (root / "b.py").write_text("b = 2\n", encoding="utf-8")
             sources, stats = collect_python_sources(root, max_files=1)
             self.assertEqual(len(sources), 1)
             self.assertTrue(any(item["code"] == "file_count_limit" for item in stats["diagnostics"]))
@@ -49,7 +49,7 @@ class ProjectMonitorTests(unittest.TestCase):
     def test_scheduled_snapshot_preserves_partial_collection_state(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "app.py").write_text("def run():\\n    pass\\n", encoding="utf-8")
+            (root / "app.py").write_text("def run():\n    pass\n", encoding="utf-8")
             report = build_scheduled_snapshot(
                 root, engine_revision="a" * 40, max_files=1
             )
