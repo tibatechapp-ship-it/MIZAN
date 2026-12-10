@@ -24,7 +24,8 @@
     "runtime_reachability": "not_established",
     "exploitability": "not_tested",
     "scoring": "excluded_from_synthetic_precision_recall",
-    "upstream_identity_verification": "not_performed_by_this_test"
+    "upstream_identity_verification": "verified_against_pinned_upstream_git_tree",
+    "upstream_verification_artifact": "upstream_verification.json"
   },
   "files": [
     {
