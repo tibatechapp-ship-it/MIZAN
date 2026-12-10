@@ -10,10 +10,10 @@ import json
 import os
 import re
 import stat
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from collections.abc import Mapping
 from typing import Any
 
 REGISTRY_SCHEMA = "mizan.security-rule-registry.v1"
