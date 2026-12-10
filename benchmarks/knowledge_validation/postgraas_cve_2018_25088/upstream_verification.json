@@ -1,0 +1,60 @@
+{
+  "schema": "mizan.upstream-provenance-verification.v1",
+  "verified_at": "2026-12-10",
+  "method": "Compared GitHub Git Tree blob SHA-1 values for every pinned upstream_path at the immutable source commit; separately compared the upstream LICENSE.txt bytes with the vendored license file.",
+  "source": {
+    "repository": "blue-yonder/postgraas_server",
+    "commit": "6789dbbd1ad71398176885dc7edf9667f236602f",
+    "tree_sha": "a85a1dd79f7606becd1ad189146ed367d924b96c",
+    "ref": "v2.0.0b2"
+  },
+  "files": [
+    {
+      "upstream_path": "postgraas_server/management_resources.py",
+      "vendored_path": "project/postgraas_server/management_resources.py",
+      "git_blob_sha": "e949bb4928b4bed848c278ff6c355708fef5c3c6",
+      "match": true
+    },
+    {
+      "upstream_path": "postgraas_server/create_app.py",
+      "vendored_path": "project/postgraas_server/create_app.py",
+      "git_blob_sha": "3623e2e52a5ade3a9b4df679a82764f275ebe945",
+      "match": true
+    },
+    {
+      "upstream_path": "postgraas_server/backends/__init__.py",
+      "vendored_path": "project/postgraas_server/backends/__init__.py",
+      "git_blob_sha": "a285c03e3fee08ef4a0bacc39012b4c61c18a6d8",
+      "match": true
+    },
+    {
+      "upstream_path": "postgraas_server/backends/docker/__init__.py",
+      "vendored_path": "project/postgraas_server/backends/docker/__init__.py",
+      "git_blob_sha": "3428af3b65cf1ebda8a116449eb10abf93e241dd",
+      "match": true
+    },
+    {
+      "upstream_path": "postgraas_server/backends/postgres_cluster/__init__.py",
+      "vendored_path": "project/postgraas_server/backends/postgres_cluster/__init__.py",
+      "git_blob_sha": "253dc7d3d93af73268c46292a155e2a19b27b512",
+      "match": true
+    },
+    {
+      "upstream_path": "postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+      "vendored_path": "project/postgraas_server/backends/postgres_cluster/postgres_cluster_driver.py",
+      "git_blob_sha": "b6a1d6b83c99d2a0f92aeff9cede38ad20830300",
+      "match": true
+    }
+  ],
+  "license": {
+    "upstream_path": "LICENSE.txt",
+    "vendored_path": "LICENSES/POSTGRAAS-APACHE-2.0.txt",
+    "upstream_git_blob_sha": "8dc30392772459f5547ce42656d41d5499801009",
+    "size_bytes": 11350,
+    "byte_identical": true
+  },
+  "limitations": [
+    "This verifies byte identity with the pinned upstream Git tree and the copied license text only.",
+    "It does not establish runtime reachability, exploitability, independent vulnerability adjudication, or current upstream maintenance status."
+  ]
+}
