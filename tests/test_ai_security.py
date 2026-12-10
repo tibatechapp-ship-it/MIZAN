@@ -8,9 +8,9 @@ class AISecurityTests(unittest.TestCase):
     def test_tracks_model_output_to_dynamic_execution(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handler(prompt):\\n"
-                "    answer = llm.invoke(prompt)\\n"
-                "    eval(answer)\\n"
+                "def handler(prompt):\n"
+                "    answer = llm.invoke(prompt)\n"
+                "    eval(answer)\n"
             )
         })
         self.assertTrue(any(
@@ -21,10 +21,10 @@ class AISecurityTests(unittest.TestCase):
     def test_tracks_model_output_to_process_and_file_sinks(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handler(prompt, path):\\n"
-                "    answer = ollama.generate(prompt)\\n"
-                "    subprocess.run(answer, shell=True)\\n"
-                "    Path(path).write_text(answer)\\n"
+                "def handler(prompt, path):\n"
+                "    answer = ollama.generate(prompt)\n"
+                "    subprocess.run(answer, shell=True)\n"
+                "    Path(path).write_text(answer)\n"
             )
         })
         kinds = {item.kind for item in result.candidates}
@@ -34,9 +34,9 @@ class AISecurityTests(unittest.TestCase):
     def test_tracks_untrusted_request_input_into_model_prompt(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handler(request):\\n"
-                "    prompt = request.json['prompt']\\n"
-                "    answer = llm.invoke(prompt)\\n"
+                "def handler(request):\n"
+                "    prompt = request.json['prompt']\n"
+                "    answer = llm.invoke(prompt)\n"
             )
         })
         self.assertIn(
@@ -47,9 +47,9 @@ class AISecurityTests(unittest.TestCase):
     def test_inventory_mcp_tool_declaration(self):
         result = analyze_ai_security({
             "tools.py": (
-                "@mcp.tool()\\n"
-                "def delete_record(record_id: str):\\n"
-                "    return record_id\\n"
+                "@mcp.tool()\n"
+                "def delete_record(record_id: str):\n"
+                "    return record_id\n"
             )
         })
         self.assertEqual(len(result.tools), 1)
@@ -58,17 +58,17 @@ class AISecurityTests(unittest.TestCase):
 
     def test_unrecognized_model_method_is_not_treated_as_llm_source(self):
         result = analyze_ai_security({
-            "app.py": "def handler(value):\\n    result = helper.invoke(value)\\n    eval(result)\\n"
+            "app.py": "def handler(value):\n    result = helper.invoke(value)\n    eval(result)\n"
         })
         self.assertFalse(result.candidates)
 
     def test_unsupported_control_flow_is_visible(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handler(prompt):\\n"
-                "    answer = llm.invoke(prompt)\\n"
-                "    if enabled:\\n"
-                "        eval(answer)\\n"
+                "def handler(prompt):\n"
+                "    answer = llm.invoke(prompt)\n"
+                "    if enabled:\n"
+                "        eval(answer)\n"
             )
         })
         self.assertIn(
