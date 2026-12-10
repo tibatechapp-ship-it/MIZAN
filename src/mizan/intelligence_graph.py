@@ -538,6 +538,6 @@ def build_intelligence_graph(
         edges=tuple(sorted(edges.values(), key=lambda item: item.edge_id)),
         evidence=tuple(sorted(evidence.values(), key=lambda item: item.evidence_id)),
         diagnostics=tuple(sorted(diagnostics, key=lambda item: (
-            item.get("path", ""), item.get("line") or 0, item.get("code", "")
+            item.get("path") or "", item.get("line") or 0, item.get("code") or ""
         ))),
     )
