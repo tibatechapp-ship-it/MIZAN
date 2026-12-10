@@ -140,6 +140,24 @@ class IntelligenceGraphTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_intelligence_graph({"app.py": "x = 1\n"}, evidence_records=[bad_location])
 
+    def test_static_graph_rejects_runtime_attestation(self):
+        record = GraphEvidence(
+            evidence_id="ev-runtime-claim",
+            kind="source_location",
+            path="app.py",
+            start_line=1,
+            start_column=0,
+            end_line=1,
+            end_column=5,
+            statement="value",
+            claim_level="runtime",
+            verification_status="runtime_verified",
+        )
+        with self.assertRaises(ValueError):
+            build_intelligence_graph(
+                {"app.py": "value = 1\\n"}, evidence_records=[record]
+            )
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
