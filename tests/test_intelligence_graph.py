@@ -157,19 +157,19 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             build_intelligence_graph(
-                {"app.py": "value = 1\n"}, evidence_records=[record]
+                {"app.py": "value = 1\\n"}, evidence_records=[record]
             )
 
     def test_attack_candidate_is_correlated_to_matching_api_handler(self):
         graph = build_intelligence_graph({
             "app.py": (
-                "import subprocess\n"
-                "from fastapi import FastAPI\n"
-                "app = FastAPI()\n"
-                "@app.get('/run')\n"
-                "def run(request):\n"
-                "    raw = request.args.get('cmd')\n"
-                "    subprocess.run(raw, shell=True)\n"
+                "import subprocess\\n"
+                "from fastapi import FastAPI\\n"
+                "app = FastAPI()\\n"
+                "@app.get('/run')\\n"
+                "def run(request):\\n"
+                "    raw = request.args.get('cmd')\\n"
+                "    subprocess.run(raw, shell=True)\\n"
             )
         })
         self.assertTrue(any(node.kind == "attack_path_candidate" for node in graph.nodes))

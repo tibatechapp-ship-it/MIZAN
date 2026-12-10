@@ -226,7 +226,7 @@ def analyze_project_intelligence(
                         )
 
             if isinstance(node, ast.Attribute) and node.attr in {
-                "args", "form", "json", "data", "headers", "cookies", "GET", "POST", "files", "query_params"
+                "args", "form", "json", "data", "headers", "cookies", "GET", "POST", "files"
             }:
                 chain = _dotted(node)
                 if chain.startswith("request.") or chain.startswith("req."):
