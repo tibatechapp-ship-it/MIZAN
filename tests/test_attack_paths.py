@@ -199,8 +199,8 @@ class PythonAttackPathTests(unittest.TestCase):
 
     def test_raise_expression_is_analyzed_without_ast_attribute_error(self):
         result = analyze_python_attack_paths(
-            "def handler():\\n"
-            "    raise ValueError(eval(input()))\\n"
+            "def handler():\n"
+            "    raise ValueError(eval(input()))\n"
         )
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].sink_kind, "dynamic_evaluation")
