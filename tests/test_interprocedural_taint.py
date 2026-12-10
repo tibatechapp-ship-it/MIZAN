@@ -9,15 +9,15 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route(request):\\n"
-                "    command = request.args.get('cmd')\\n"
-                "    execute(command)\\n"
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    command = request.args.get('cmd')\n"
+                "    execute(command)\n"
             ),
         })
         self.assertEqual(len(result.candidates), 1, result.to_dict())
@@ -34,14 +34,14 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route():\\n"
-                "    execute('fixed-command')\\n"
+                "from pkg.worker import execute\n"
+                "def route():\n"
+                "    execute('fixed-command')\n"
             ),
         })
         self.assertEqual(result.candidates, ())
@@ -50,15 +50,15 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "def run(value):\\n"
-                "    eval(value)\\n"
+                "def run(value):\n"
+                "    eval(value)\n"
             ),
             "app.py": (
-                "from pkg.worker import run\\n"
-                "def route(request):\\n"
-                "    first = request.form.get('value')\\n"
-                "    second = first\\n"
-                "    run(second)\\n"
+                "from pkg.worker import run\n"
+                "def route(request):\n"
+                "    first = request.form.get('value')\n"
+                "    second = first\n"
+                "    run(second)\n"
             ),
         })
         self.assertTrue(any(item.kind == "dynamic_evaluation" for item in result.candidates))
@@ -67,15 +67,15 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    if enabled:\\n"
-                "        subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    if enabled:\n"
+                "        subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route(request):\\n"
-                "    execute(request.args.get('cmd'))\\n"
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
             ),
         })
         self.assertIn(
