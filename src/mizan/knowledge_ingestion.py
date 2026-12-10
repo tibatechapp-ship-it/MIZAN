@@ -70,24 +70,44 @@ def sha256_file(
 
 def load_source_registry(path: Path) -> dict[str, Any]:
     """Read a bounded registry through one verified, non-symlink file descriptor."""
+    source_path = Path(path)
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        fd = os.open(path, flags)
+        path_before = source_path.lstat()
+        if not stat.S_ISREG(path_before.st_mode):
+            raise KnowledgeIngestionError(
+                "source registry must be a regular, non-symlink file"
+            )
+        fd = os.open(source_path, flags)
+    except KnowledgeIngestionError:
+        raise
     except OSError as exc:
         raise KnowledgeIngestionError(
             f"cannot safely open source registry: {type(exc).__name__}"
         ) from exc
     try:
         before = os.fstat(fd)
-        if not stat.S_ISREG(before.st_mode):
+        if not stat.S_ISREG(before.st_mode) or (
+            path_before.st_dev, path_before.st_ino
+        ) != (before.st_dev, before.st_ino):
             raise KnowledgeIngestionError(
-                "source registry must be a regular, non-symlink file"
+                "source registry path changed or is not a regular file"
             )
         if before.st_size > MAX_SOURCE_REGISTRY_BYTES:
             raise KnowledgeIngestionError("source registry exceeds the 1 MiB size limit")
         with os.fdopen(fd, "rb", closefd=False) as stream:
             raw = stream.read(MAX_SOURCE_REGISTRY_BYTES + 1)
         after = os.fstat(fd)
+        try:
+            path_after = source_path.lstat()
+        except OSError as exc:
+            raise KnowledgeIngestionError(
+                "source registry path changed while reading"
+            ) from exc
+        if not stat.S_ISREG(path_after.st_mode) or (
+            path_after.st_dev, path_after.st_ino
+        ) != (after.st_dev, after.st_ino):
+            raise KnowledgeIngestionError("source registry path changed while reading")
         if len(raw) > MAX_SOURCE_REGISTRY_BYTES or after.st_size > MAX_SOURCE_REGISTRY_BYTES:
             raise KnowledgeIngestionError("source registry exceeds the 1 MiB size limit")
         before_identity = (
