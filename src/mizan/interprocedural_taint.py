@@ -187,8 +187,10 @@ def _callee_sinks(
             targets = _targets(statement.target)
         elif isinstance(statement, ast.Expr):
             value = statement.value
-        elif isinstance(statement, (ast.Return, ast.Raise)):
+        elif isinstance(statement, ast.Return):
             value = statement.value
+        elif isinstance(statement, ast.Raise):
+            value = statement.exc
 
         if value is not None:
             for call in ast.walk(value):
@@ -322,8 +324,10 @@ def analyze_interprocedural_taint(
                     targets = _targets(statement.target)
                 elif isinstance(statement, ast.Expr):
                     value = statement.value
-                elif isinstance(statement, (ast.Return, ast.Raise)):
+                elif isinstance(statement, ast.Return):
                     value = statement.value
+                elif isinstance(statement, ast.Raise):
+                    value = statement.exc
 
                 if value is not None:
                     for call in ast.walk(value):
