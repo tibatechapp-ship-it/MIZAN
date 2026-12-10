@@ -28,8 +28,8 @@ class IntelligenceGraphTests(unittest.TestCase):
 
     def test_all_declared_symbols_are_defined_by_their_file(self):
         graph = build_intelligence_graph({
-            "a.py": "def first():\\n    pass\\n",
-            "b.py": "def second():\\n    pass\\n",
+            "a.py": "def first():\n    pass\n",
+            "b.py": "def second():\n    pass\n",
         })
         definitions = [edge for edge in graph.edges if edge.relation == "defines"]
         self.assertEqual(len(definitions), 2)
