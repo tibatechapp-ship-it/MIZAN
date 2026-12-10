@@ -16,7 +16,8 @@
     },
     "registry_version": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "pattern": ".*\\S.*"
     },
     "status": {
       "enum": [
@@ -49,14 +50,16 @@
             "assessed",
             "implementation_mapped",
             "reviewed"
-          ]
+          ],
+          "pattern": ".*\\S.*"
         },
         "value": {},
         "values": {
           "type": "array",
           "items": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": ".*\\S.*"
           },
           "uniqueItems": true
         }
@@ -93,24 +96,30 @@
         },
         "version": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": ".*\\S.*"
         },
         "family": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": ".*\\S.*"
         },
         "emitter": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": ".*\\S.*"
         },
         "implementation": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "pattern": ".*\\S.*"
         },
         "test_paths": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "pattern": ".*\\S.*"
           }
         },
         "measurement_scope": {
@@ -141,16 +150,24 @@
           ],
           "properties": {
             "status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "mode": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "implementation": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "inference_limits": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             }
           },
           "additionalProperties": false
@@ -163,12 +180,16 @@
           ],
           "properties": {
             "status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "paths": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1,
+                "pattern": ".*\\S.*"
               }
             }
           },
@@ -182,7 +203,9 @@
           ],
           "properties": {
             "status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "guidance": {
               "type": [
@@ -196,7 +219,9 @@
         "regression_tests": {
           "type": "array",
           "items": {
-            "type": "string"
+            "type": "string",
+            "minLength": 1,
+            "pattern": ".*\\S.*"
           }
         },
         "provenance": {
@@ -209,16 +234,24 @@
           ],
           "properties": {
             "kind": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "source_path": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "license_status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "review_status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             }
           },
           "additionalProperties": false
@@ -235,16 +268,22 @@
           ],
           "properties": {
             "status": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             },
             "fields": {
               "type": "array",
               "items": {
-                "type": "string"
+                "type": "string",
+                "minLength": 1,
+                "pattern": ".*\\S.*"
               }
             },
             "limitations": {
-              "type": "string"
+              "type": "string",
+              "minLength": 1,
+              "pattern": ".*\\S.*"
             }
           },
           "additionalProperties": false
