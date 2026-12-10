@@ -39,6 +39,72 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
 
+
+  rule-registry-schema-validation:
+    name: Rule Registry JSON Schema and loader contract
+    if: github.event_name == 'pull_request' && github.head_ref == 'feature/mizan-rule-registry-v1'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Install loader and pinned JSON Schema validator
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "jsonschema==4.25.1"
+      - name: Validate registry against published schema and runtime loader
+        run: |
+          python - <<'PY'
+          import copy
+          import json
+          from pathlib import Path
+          import jsonschema
+          from jsonschema import ValidationError
+          from mizan.rule_registry import RuleRegistryError, load_rule_registry, validate_rule_registry
+
+          schema = json.loads(Path("docs/schemas/security-rule-registry.v1.schema.json").read_text(encoding="utf-8"))
+          registry = json.loads(Path("src/mizan/data/security_rule_registry.v1.json").read_text(encoding="utf-8"))
+          jsonschema.validate(instance=registry, schema=schema)
+          loaded = load_rule_registry()
+          assert len(loaded.rule_ids) == 34
+          assert len(loaded.benchmark_rule_ids) == 25
+          assert loaded.production_eligible_ids == ()
+
+          invalid_cases = []
+          bad_status = copy.deepcopy(registry)
+          bad_status["rules"][0]["severity"]["status"] = "arbitrary_status"
+          invalid_cases.append(("unknown assessment status", bad_status))
+          bad_cwe = copy.deepcopy(registry)
+          bad_cwe["rules"][0]["cwe"] = {"status": "mapped", "values": ["not-a-CWE"]}
+          invalid_cases.append(("malformed CWE identifier", bad_cwe))
+          bad_cve = copy.deepcopy(registry)
+          bad_cve["rules"][0]["cve"] = {"status": "mapped", "values": ["CVE-2026-xyz"]}
+          invalid_cases.append(("malformed CVE identifier", bad_cve))
+          bad_field = copy.deepcopy(registry)
+          bad_field["rules"][0]["severity"]["reviewer_note"] = "uncontracted"
+          invalid_cases.append(("unknown assessment property", bad_field))
+
+          for label, invalid in invalid_cases:
+              try:
+                  jsonschema.validate(instance=invalid, schema=schema)
+              except ValidationError:
+                  pass
+              else:
+                  raise AssertionError(f"JSON Schema accepted {label}")
+              try:
+                  validate_rule_registry(invalid)
+              except RuleRegistryError:
+                  pass
+              else:
+                  raise AssertionError(f"runtime loader accepted {label}")
+          print("Rule Registry schema/loader positive and negative contract: PASS")
+          PY
+
   package:
     name: Wheel build & installed-CLI smoke
     runs-on: ubuntu-latest
@@ -64,8 +130,9 @@ jobs:
           python -m venv /tmp/smoke
           /tmp/smoke/bin/pip install --quiet dist/*.whl
 
-      - name: Smoke the installed CLI
+      - name: Smoke the installed CLI and packaged Rule Registry
         run: |
+          /tmp/smoke/bin/python -c "from mizan.rule_registry import load_rule_registry; r = load_rule_registry(); assert len(r.rule_ids) == 34; assert len(r.benchmark_rule_ids) == 25; print('RULE REGISTRY OK:', len(r.rule_ids), 'rules;', len(r.benchmark_rule_ids), 'benchmark rules')"
           /tmp/smoke/bin/mizan --version
           /tmp/smoke/bin/mizan --help > /dev/null
           mkdir -p /tmp/smoke_fixture
