@@ -160,6 +160,27 @@ class IntelligenceGraphTests(unittest.TestCase):
                 {"app.py": "value = 1\\n"}, evidence_records=[record]
             )
 
+    def test_attack_candidate_is_correlated_to_matching_api_handler(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "import subprocess\\n"
+                "from fastapi import FastAPI\\n"
+                "app = FastAPI()\\n"
+                "@app.get('/run')\\n"
+                "def run(request):\\n"
+                "    raw = request.args.get('cmd')\\n"
+                "    subprocess.run(raw, shell=True)\\n"
+            )
+        })
+        self.assertTrue(any(node.kind == "attack_path_candidate" for node in graph.nodes))
+        self.assertTrue(any(
+            edge.relation == "contains_static_attack_candidate"
+            and edge.resolution == "same_handler_scope"
+            for edge in graph.edges
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
