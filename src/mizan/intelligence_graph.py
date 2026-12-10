@@ -19,6 +19,7 @@ from .project_intelligence import analyze_project_intelligence
 from .attack_paths import analyze_python_attack_paths
 from .ai_security import analyze_ai_security
 from .remediation_intelligence import ingest_remediation_verification
+from .contextual_risk import assess_contextual_risk
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -130,6 +131,7 @@ def build_intelligence_graph(
     *,
     evidence_records: Iterable[GraphEvidence] = (),
     remediation_reports: Iterable[Mapping] = (),
+    risk_contexts: Iterable[Mapping] = (),
 ) -> IntelligenceGraph:
     """Build a deterministic graph from caller-supplied Python source text.
 
@@ -699,6 +701,30 @@ def build_intelligence_graph(
                 remediation_node, finding_node, "addresses_finding",
                 remediation.status, remediation.report_sha256,
             )
+
+    # Contextual risk is computed only from explicit, supplied business context.
+    for context in risk_contexts:
+        assessment = assess_contextual_risk(context)
+        finding_node = next((
+            node.node_id for node in nodes.values()
+            if node.kind == "finding" and node.label == assessment.finding_id
+        ), None)
+        if finding_node is None:
+            diagnostics.append({
+                "code": "risk_finding_not_indexed",
+                "finding_id": assessment.finding_id,
+                "message": "Risk context references a finding absent from this graph; no finding node was fabricated.",
+            })
+            continue
+        risk_node = add_node(
+            "risk_assessment",
+            f"{assessment.band}:{assessment.finding_id}",
+            identity=("risk_assessment", assessment.assessment_id),
+        )
+        add_edge(
+            risk_node, finding_node, "prioritizes_finding",
+            assessment.status, assessment.assessment_id,
+        )
 
     source_digests = tuple(
         (path, hashlib.sha256(text.encode("utf-8")).hexdigest())

@@ -205,5 +205,6 @@ class PythonAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0].sink_kind, "dynamic_evaluation")
 
+
 if __name__ == "__main__":
     unittest.main()
