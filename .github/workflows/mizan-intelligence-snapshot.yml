@@ -8,11 +8,17 @@ on:
     paths:
       - ".github/workflows/mizan-intelligence-snapshot.yml"
       - "src/mizan/project_monitor.py"
+      - "src/mizan/attack_paths.py"
+      - "src/mizan/ai_security.py"
+      - "src/mizan/interprocedural_taint.py"
       - "src/mizan/scheduled_intelligence.py"
       - "src/mizan/intelligence_graph.py"
       - "src/mizan/project_snapshots.py"
       - "scripts/build_intelligence_snapshot.py"
       - "tests/test_project_monitor.py"
+      - "tests/test_attack_paths.py"
+      - "tests/test_ai_security.py"
+      - "tests/test_interprocedural_taint.py"
 
 permissions:
   contents: read
