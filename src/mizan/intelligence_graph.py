@@ -369,9 +369,9 @@ def build_intelligence_graph(
             raise ValueError(
                 "verification_status must not claim verification this static graph cannot perform"
             )
-        if record.claim_level not in {"static", "human_attested", "unknown"}:
+        if record.claim_level not in {"static", "unknown"}:
             raise ValueError(
-                "claim_level must not assert runtime proof from a static graph"
+                "claim_level must be static or unknown for this static graph"
             )
         for optional_value in (record.rule_id, record.finding_id, record.symbol_id):
             if optional_value is not None and (
@@ -391,6 +391,13 @@ def build_intelligence_graph(
             )
             add_edge(finding_node, evidence_node, "supported_by",
                      record.verification_status, record.evidence_id)
+        if record.rule_id:
+            rule_node = add_node(
+                "rule", record.rule_id, path=path,
+                identity=("rule", record.rule_id),
+            )
+            add_edge(evidence_node, rule_node, "references_rule",
+                     "declared", record.evidence_id)
         if record.symbol_id:
             target = known_symbols.get((path, record.symbol_id))
             if target is None:
