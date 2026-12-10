@@ -39,6 +39,8 @@ class PostgraasCorpusIntegrityTests(unittest.TestCase):
             verification["source"]["tree_sha"],
             "a85a1dd79f7606becd1ad189146ed367d924b96c",
         )
+        self.assertEqual(verification["source"]["tag_target_verified"], True)
+        self.assertEqual(verification["source"]["commit_signature_status"], "unsigned")
         self.assertEqual(len(verification["files"]), len(manifest["files"]))
 
         verified_files = {
