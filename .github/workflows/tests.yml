@@ -60,10 +60,12 @@ jobs:
       - name: Validate registry against published schema and runtime loader
         run: |
           python - <<'PY'
+          import copy
           import json
           from pathlib import Path
           import jsonschema
-          from mizan.rule_registry import load_rule_registry
+          from jsonschema import ValidationError
+          from mizan.rule_registry import RuleRegistryError, load_rule_registry, validate_rule_registry
 
           schema = json.loads(Path("docs/schemas/security-rule-registry.v1.schema.json").read_text(encoding="utf-8"))
           registry = json.loads(Path("src/mizan/data/security_rule_registry.v1.json").read_text(encoding="utf-8"))
@@ -72,7 +74,35 @@ jobs:
           assert len(loaded.rule_ids) == 34
           assert len(loaded.benchmark_rule_ids) == 25
           assert loaded.production_eligible_ids == ()
-          print("Rule Registry schema/loader contract: PASS")
+
+          invalid_cases = []
+          bad_status = copy.deepcopy(registry)
+          bad_status["rules"][0]["severity"]["status"] = "arbitrary_status"
+          invalid_cases.append(("unknown assessment status", bad_status))
+          bad_cwe = copy.deepcopy(registry)
+          bad_cwe["rules"][0]["cwe"] = {"status": "mapped", "values": ["not-a-CWE"]}
+          invalid_cases.append(("malformed CWE identifier", bad_cwe))
+          bad_cve = copy.deepcopy(registry)
+          bad_cve["rules"][0]["cve"] = {"status": "mapped", "values": ["CVE-2026-xyz"]}
+          invalid_cases.append(("malformed CVE identifier", bad_cve))
+          bad_field = copy.deepcopy(registry)
+          bad_field["rules"][0]["severity"]["reviewer_note"] = "uncontracted"
+          invalid_cases.append(("unknown assessment property", bad_field))
+
+          for label, invalid in invalid_cases:
+              try:
+                  jsonschema.validate(instance=invalid, schema=schema)
+              except ValidationError:
+                  pass
+              else:
+                  raise AssertionError(f"JSON Schema accepted {label}")
+              try:
+                  validate_rule_registry(invalid)
+              except RuleRegistryError:
+                  pass
+              else:
+                  raise AssertionError(f"runtime loader accepted {label}")
+          print("Rule Registry schema/loader positive and negative contract: PASS")
           PY
 
   package:
