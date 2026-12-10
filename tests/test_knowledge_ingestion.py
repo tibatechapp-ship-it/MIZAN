@@ -153,6 +153,8 @@ class KnowledgeIngestionTests(unittest.TestCase):
                 self.skipTest("symlinks unavailable")
             with self.assertRaises(KnowledgeIngestionError):
                 ingest_file(link, "fixture-source", registry(), rights_approved=True)
+            with self.assertRaises(KnowledgeIngestionError):
+                sha256_file(link)
 
     def test_source_registry_is_bounded_before_json_parsing(self):
         with tempfile.TemporaryDirectory() as temporary:
