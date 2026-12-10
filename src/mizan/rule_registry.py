@@ -156,8 +156,11 @@ def validate_rule_registry(payload: Any) -> RuleRegistry:
                 not isinstance(assessment["values"], list)
                 or any(not isinstance(value, str) or not value.strip()
                        for value in assessment["values"])
+                or len(set(assessment["values"])) != len(assessment["values"])
             ):
-                raise RuleRegistryError(f"{rule_id}.{field}.values must be an array of strings")
+                raise RuleRegistryError(
+                    f"{rule_id}.{field}.values must contain unique non-empty strings"
+                )
         evidence = _require_mapping(rule["evidence"], f"{rule_id}.evidence")
         _reject_unknown_keys(
             evidence, {"status", "fields", "limitations"}, f"{rule_id}.evidence"
