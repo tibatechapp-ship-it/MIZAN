@@ -15,6 +15,7 @@ from typing import Iterable, Mapping
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
+from .project_intelligence import analyze_project_intelligence
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -374,6 +375,73 @@ def build_intelligence_graph(
                          "located_in", "declared", record.evidence_id)
             add_edge(source_id, target_id, transfer.kind,
                      transfer.resolution, record.evidence_id)
+
+    # Inventory project architecture and trust-boundary declarations.
+    project_inventory = analyze_project_intelligence(normalized)
+    for diagnostic in project_inventory.diagnostics:
+        if not any(
+            existing.get("code") == diagnostic.get("code")
+            and existing.get("path") == diagnostic.get("path")
+            and existing.get("line") == diagnostic.get("line")
+            for existing in diagnostics
+        ):
+            diagnostics.append(diagnostic)
+    endpoint_nodes: dict[tuple[str, str], str] = {}
+    auth_nodes: list[tuple[str, str, str]] = []
+    for surface in project_inventory.surfaces:
+        if surface.path not in file_nodes:
+            continue
+        attrs = dict(surface.attributes)
+        surface_node = add_node(
+            surface.kind, surface.label, path=surface.path,
+            identity=("project_surface", surface.surface_id),
+        )
+        ev_id = surface.surface_id
+        record = GraphEvidence(
+            evidence_id=ev_id,
+            kind=f"project_{surface.kind}",
+            path=surface.path,
+            start_line=surface.line,
+            start_column=0,
+            end_line=surface.line,
+            end_column=0,
+            statement=surface.evidence,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        evidence.setdefault(ev_id, record)
+        evidence_node = add_node(
+            "evidence", ev_id, path=surface.path,
+            identity=("evidence", ev_id),
+        )
+        add_edge(evidence_node, file_nodes[surface.path],
+                 "located_in", "declared", ev_id)
+        add_edge(surface_node, evidence_node,
+                 "supported_by", "static_declaration", ev_id)
+        if surface.kind == "api_endpoint":
+            endpoint_nodes[(surface.path, attrs.get("handler", ""))] = surface_node
+        elif surface.kind == "authorization_declaration":
+            auth_nodes.append((surface.path, attrs.get("handler", ""), surface_node))
+    for path, handler, auth_node in auth_nodes:
+        endpoint_node = endpoint_nodes.get((path, handler))
+        if endpoint_node is not None:
+            relation_evidence = next(
+                (record.evidence_id for record in evidence.values()
+                 if record.path == path
+                 and record.kind == "project_authorization_declaration"
+                 and record.statement == next(
+                     (surface.evidence for surface in project_inventory.surfaces
+                      if surface.kind == "authorization_declaration"
+                      and surface.path == path
+                      and surface.label.endswith(":" + dict(surface.attributes).get("declaration", ""))),
+                     ""
+                 )),
+                None,
+            )
+            if relation_evidence is not None:
+                add_edge(endpoint_node, auth_node,
+                         "has_declared_authorization", "static_declaration",
+                         relation_evidence)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
