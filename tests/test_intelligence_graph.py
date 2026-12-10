@@ -73,6 +73,8 @@ class IntelligenceGraphTests(unittest.TestCase):
             evidence_records=[record],
         )
         self.assertTrue(any(node.kind == "finding" for node in graph.nodes))
+        self.assertTrue(any(node.kind == "rule" and node.label == "MZ-TEST-001" for node in graph.nodes))
+        self.assertTrue(any(edge.relation == "references_rule" for edge in graph.edges))
         self.assertTrue(any(edge.relation == "supported_by" for edge in graph.edges))
         self.assertTrue(any(edge.relation == "located_in" for edge in graph.edges))
 
