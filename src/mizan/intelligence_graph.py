@@ -334,6 +334,12 @@ def build_intelligence_graph(
     for record in evidence_records:
         if not isinstance(record, GraphEvidence):
             raise TypeError("evidence_records must contain GraphEvidence values")
+        if (
+            not isinstance(record.evidence_id, str) or not record.evidence_id.strip()
+            or not isinstance(record.kind, str) or not record.kind.strip()
+            or not isinstance(record.statement, str) or not record.statement.strip()
+        ):
+            raise ValueError("evidence_id, kind, and statement must be non-empty strings")
         if record.evidence_id in seen_external_evidence:
             raise ValueError(f"duplicate evidence_id: {record.evidence_id}")
         seen_external_evidence.add(record.evidence_id)
@@ -346,19 +352,32 @@ def build_intelligence_graph(
                 "message": "Evidence points to a file outside the indexed Python source set.",
             })
             continue
+        source_line_count = len(normalized[path].splitlines())
         if (
             record.start_line < 1 or record.end_line < record.start_line
+            or record.end_line > source_line_count
             or record.start_column < 0 or record.end_column < 0
-            or not record.statement.strip()
+            or (
+                record.start_line == record.end_line
+                and record.end_column < record.start_column
+            )
         ):
-            raise ValueError(f"invalid evidence location or statement: {record.evidence_id}")
+            raise ValueError(f"invalid evidence location: {record.evidence_id}")
         if record.verification_status not in {
-            "not_verified", "not_runtime_verified", "verified_static",
-            "runtime_verified", "rejected", "unknown",
+            "not_verified", "not_runtime_verified", "rejected", "unknown",
         }:
-            raise ValueError(f"invalid verification_status: {record.verification_status}")
-        if record.claim_level not in {"static", "runtime", "human_attested", "unknown"}:
-            raise ValueError(f"invalid claim_level: {record.claim_level}")
+            raise ValueError(
+                "verification_status must not claim verification this static graph cannot perform"
+            )
+        if record.claim_level not in {"static", "human_attested", "unknown"}:
+            raise ValueError(
+                "claim_level must not assert runtime proof from a static graph"
+            )
+        for optional_value in (record.rule_id, record.finding_id, record.symbol_id):
+            if optional_value is not None and (
+                not isinstance(optional_value, str) or not optional_value.strip()
+            ):
+                raise ValueError("optional evidence identifiers must be non-empty strings")
         evidence[record.evidence_id] = record
         evidence_node = add_node(
             "evidence", record.evidence_id, path=path,
