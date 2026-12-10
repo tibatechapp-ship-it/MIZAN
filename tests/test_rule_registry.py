@@ -164,6 +164,12 @@ class RuleRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(RuleRegistryError, "invalid assessment status"):
             validate_rule_registry(payload)
 
+    def test_duplicate_assessment_values_are_rejected(self):
+        payload = copy.deepcopy(self.payload)
+        payload["rules"][0]["severity"]["values"] = ["high", "high"]
+        with self.assertRaisesRegex(RuleRegistryError, "unique non-empty strings"):
+            validate_rule_registry(payload)
+
     def test_unknown_assessment_field_is_rejected(self):
         payload = copy.deepcopy(self.payload)
         payload["rules"][0]["cwe"]["reviewer_note"] = "not a contract field"
