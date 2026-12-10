@@ -166,12 +166,23 @@ class KnowledgeIngestionTests(unittest.TestCase):
 
     def test_registry_rejects_duplicate_ids_and_invalid_urls(self):
         with tempfile.TemporaryDirectory() as temporary:
-            path = Path(temporary) / "registry.json"
+            root = Path(temporary)
+            path = root / "registry.json"
             data = registry()
             data["sources"].append(dict(data["sources"][0]))
             path.write_text(json.dumps(data), encoding="utf-8")
             with self.assertRaises(KnowledgeIngestionError):
                 load_source_registry(path)
+
+            valid = root / "valid-registry.json"
+            valid.write_text(json.dumps(registry()), encoding="utf-8")
+            link = root / "registry-link.json"
+            try:
+                link.symlink_to(valid)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            with self.assertRaises(KnowledgeIngestionError):
+                load_source_registry(link)
 
     def test_parser_enforces_actual_total_file_byte_budget(self):
         with tempfile.TemporaryDirectory() as temporary:
