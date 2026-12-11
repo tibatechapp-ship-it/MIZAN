@@ -9,7 +9,6 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass
-from typing import Iterable
 
 
 _SCHEMA = "mizan.contextual-risk.v1"
@@ -121,7 +120,14 @@ def assess_contextual_risk(item: ContextualRiskInput) -> ContextualRiskAssessmen
             raise ValueError("contextual risk v1 accepts static evidence only")
         if record.verification_status not in _ALLOWED_EVIDENCE_STATUS:
             raise ValueError("evidence status cannot claim runtime verification")
-        if record.line is not None and (isinstance(record.line, bool) or record.line < 1):
+        if record.path is not None and (
+            not isinstance(record.path, str) or not record.path.strip()
+        ):
+            raise ValueError("evidence path must be a non-empty string when provided")
+        if record.line is not None and (
+            isinstance(record.line, bool) or not isinstance(record.line, int)
+            or record.line < 1
+        ):
             raise ValueError("evidence line must be a positive integer")
         evidence_by_id[record.evidence_id] = record
 
@@ -132,6 +138,10 @@ def assess_contextual_risk(item: ContextualRiskInput) -> ContextualRiskAssessmen
     for fact in item.facts:
         if not isinstance(fact, RiskFact):
             raise TypeError("facts must contain RiskFact values")
+        if not isinstance(fact.name, str) or not isinstance(fact.value, str):
+            raise ValueError("context fact name and value must be strings")
+        if not isinstance(fact.evidence_id, str) or not fact.evidence_id.strip():
+            raise ValueError("context fact evidence_id must be non-empty")
         if fact.name not in _ALLOWED_FACTS:
             raise ValueError(f"unsupported context fact: {fact.name!r}")
         if fact.name in facts_seen:
