@@ -217,3 +217,78 @@ def correlate_attack_paths(
             x.get("code", ""), x.get("evidence_id", "")
         ))),
     )
+
+
+
+def correlate_intelligence_graph(
+    graph,
+    *,
+    max_depth: int = 16,
+    max_paths: int = 100,
+) -> AttackPathCorrelationResult:
+    """Correlate source/sink anchors explicitly evidenced in a MIZAN graph."""
+    nodes = getattr(graph, "nodes", None)
+    edges = getattr(graph, "edges", None)
+    graph_evidence = getattr(graph, "evidence", None)
+    if nodes is None or edges is None or graph_evidence is None:
+        raise TypeError("graph must expose nodes, edges, and evidence collections")
+
+    node_by_id = {item.node_id: item for item in nodes}
+    evidence_by_id = {item.evidence_id: item for item in graph_evidence}
+    eligible_evidence = {}
+    anchors = []
+    relations = []
+
+    def add_evidence(item):
+        if (
+            item is None
+            or item.claim_level != "static"
+            or item.verification_status not in _ALLOWED_EVIDENCE
+            or not isinstance(item.statement, str) or not item.statement.strip()
+            or not isinstance(item.path, str) or not item.path.strip()
+        ):
+            return False
+        eligible_evidence[item.evidence_id] = PathEvidence(
+            item.evidence_id, item.statement, item.path,
+            item.claim_level, item.verification_status,
+        )
+        return True
+
+    for edge in edges:
+        relation_evidence = evidence_by_id.get(edge.evidence_id)
+        if (
+            edge.relation in _ALLOWED_RELATIONS
+            and edge.resolution in _ALLOWED_RESOLUTIONS
+            and add_evidence(relation_evidence)
+        ):
+            relations.append(AttackPathRelation(
+                edge.source_id, edge.target_id, edge.relation,
+                edge.resolution, edge.evidence_id,
+            ))
+        source_node = node_by_id.get(edge.source_id)
+        target_node = node_by_id.get(edge.target_id)
+        if (
+            edge.relation != "supported_by"
+            or source_node is None or source_node.kind != "dataflow_value"
+            or target_node is None or target_node.kind != "evidence"
+        ):
+            continue
+        record = evidence_by_id.get(edge.evidence_id)
+        if record is None:
+            continue
+        if record.kind.startswith("interprocedural_source_") and add_evidence(record):
+            anchors.append(AttackPathAnchor(
+                source_node.node_id, record.evidence_id, "source"
+            ))
+        elif record.kind.startswith("interprocedural_sink_") and add_evidence(record):
+            anchors.append(AttackPathAnchor(
+                source_node.node_id, record.evidence_id, "sink"
+            ))
+
+    return correlate_attack_paths(
+        relations=relations,
+        anchors=anchors,
+        evidence=tuple(eligible_evidence.values()),
+        max_depth=max_depth,
+        max_paths=max_paths,
+    )

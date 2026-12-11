@@ -91,7 +91,7 @@ not aspirational marketing.
 | Continuous project snapshots | [D8 deterministic snapshots](docs/security/MIZAN_INTELLIGENCE_CORE_D8.md) |
 | Scheduled intelligence runner | [D11 read-only snapshot runner](docs/security/MIZAN_INTELLIGENCE_CORE_D11.md) |
 | Competitive benchmark harness | [D9 rights-gated evaluation](docs/security/MIZAN_INTELLIGENCE_CORE_D9.md) |
-| Test suite | **1410 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1411 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)

@@ -85,6 +85,31 @@ class AttackPathCorrelationTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_correlates_interprocedural_taint_from_unified_graph(self):
+        from mizan.attack_path_correlation import correlate_intelligence_graph
+        from mizan.intelligence_graph import build_intelligence_graph
+
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": (
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
+            ),
+            "app.py": (
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
+            ),
+        })
+        result = correlate_intelligence_graph(graph)
+        self.assertEqual(len(result.paths), 1, result.to_dict())
+        self.assertEqual(
+            result.paths[0].relation_types, ("taint_flows_to",)
+        )
+        self.assertEqual(result.paths[0].runtime_reachability, "not_assessed")
+        self.assertFalse(result.execution_performed)
+
     def test_runtime_evidence_and_unbounded_limits_are_rejected(self):
         with self.assertRaises(ValueError):
             correlate_attack_paths(
