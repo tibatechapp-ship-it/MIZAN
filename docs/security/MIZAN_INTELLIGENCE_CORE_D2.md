@@ -9,7 +9,7 @@ D2 adds static argument-to-parameter and return-to-callsite transfer records for
 - Actual argument and formal parameter locations are recorded separately.
 - Return expression and callsite locations are recorded separately.
 - Transfer edges are emitted only for a uniquely resolved local function target.
-- Starred arguments, keyword unpacking, unresolved calls, ambiguous bindings, and unsupported targets remain diagnostics or omitted transfers.
+- Starred and variadic arguments, keyword unpacking, unresolved calls, ambiguous bindings, and unsupported targets remain diagnostics or omitted transfers.
 - Every transfer is static and marked `not_runtime_verified`.
 
 ## Explicit limits
