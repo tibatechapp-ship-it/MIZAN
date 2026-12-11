@@ -63,9 +63,9 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_variadic_arguments_remain_explicitly_unmapped(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def clean(value, *args):\\n"
-                "    return value\\n"
-                "clean('x', 'y')\\n"
+                "def clean(value, *args):\n"
+                "    return value\n"
+                "clean('x', 'y')\n"
             ),
         })
         self.assertIn(
@@ -76,11 +76,11 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def inner(value):\\n"
-                "    return value\\n"
-                "def outer(value):\\n"
-                "    return value\\n"
-                "result = outer(inner('x'))\\n"
+                "def inner(value):\n"
+                "    return value\n"
+                "def outer(value):\n"
+                "    return value\n"
+                "result = outer(inner('x'))\n"
             ),
         })
         inner_transfer = next(
