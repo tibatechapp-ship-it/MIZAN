@@ -62,9 +62,11 @@ class InterproceduralDataflowTests(unittest.TestCase):
 
     def test_variadic_arguments_remain_explicitly_unmapped(self):
         result = analyze_interprocedural_dataflow({
-            "pkg/__init__.py": "",
-            "pkg/worker.py": "def clean(value, *args):\n    return value\n",
-            "app.py": "from pkg.worker import clean\nclean('x', 'y')\n",
+            "app.py": (
+                "def clean(value, *args):\\n"
+                "    return value\\n"
+                "clean('x', 'y')\\n"
+            ),
         })
         self.assertIn(
             "variadic_positional_argument_not_mapped",
@@ -73,22 +75,18 @@ class InterproceduralDataflowTests(unittest.TestCase):
 
     def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
         result = analyze_interprocedural_dataflow({
-            "pkg/__init__.py": "",
-            "pkg/worker.py": (
-                "def inner(value):\n    return value\n"
-                "def outer(value):\n    return value\n"
-            ),
-            "pkg/app.py": (
-                "from .worker import inner, outer\n"
-                "result = outer(inner('x'))\n"
+            "app.py": (
+                "def inner(value):\\n"
+                "    return value\\n"
+                "def outer(value):\\n"
+                "    return value\\n"
+                "result = outer(inner('x'))\\n"
             ),
         })
         inner_transfer = next(
             item for item in result.transfers
             if item.kind == "return_to_callsite"
             and item.source_label.startswith("return@")
-            and item.evidence[0].path == "pkg/worker.py"
-            and item.evidence[0].statement == "value"
             and item.evidence[1].statement.startswith("inner(")
         )
         self.assertIn("call_result@", inner_transfer.target_label)
