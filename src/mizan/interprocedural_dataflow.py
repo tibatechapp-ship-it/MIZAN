@@ -225,6 +225,10 @@ def analyze_interprocedural_dataflow(
             continue
 
         parameters = _function_parameters(target_function)
+        positional_parameters = [
+            name for name, kind in parameters
+            if kind in {"positional_only", "positional_or_keyword"}
+        ]
         parameter_by_name = {
             name for name, kind in parameters
             if kind in {"positional_or_keyword", "keyword_only"}
@@ -239,8 +243,8 @@ def analyze_interprocedural_dataflow(
                     "message": "Starred positional argument is not mapped to a formal parameter.",
                 })
                 continue
-            if index < len(parameters):
-                mapped.append((argument, parameters[index][0]))
+            if index < len(positional_parameters):
+                mapped.append((argument, positional_parameters[index]))
             else:
                 diagnostics.append({
                     "code": (
