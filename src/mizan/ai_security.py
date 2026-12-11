@@ -222,6 +222,7 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
         for scope, body in _scope_bodies(tree):
             model_values: dict[str, int] = {}
             tool_values: dict[str, int] = {}
+            untrusted_values: dict[str, int] = {}
             for statement in body:
                 if isinstance(statement, _CONTROL):
                     diagnostics.append({
@@ -233,15 +234,18 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                     })
                     model_values.clear()
                     tool_values.clear()
+                    untrusted_values.clear()
                     continue
                 calls = _calls(statement)
                 statement_findings = []
                 model_calls = [call for call in calls if _model_call(call)]
                 tool_calls = [call for call in calls if _mcp_call(call)]
                 for call in model_calls:
-                    if any(_contains_untrusted(arg) for arg in (
-                        *call.args, *(kw.value for kw in call.keywords)
-                    )):
+                    if any(
+                        _contains_untrusted(arg)
+                        or _names(arg).intersection(untrusted_values)
+                        for arg in (*call.args, *(kw.value for kw in call.keywords))
+                    ):
                         statement_findings.append(_finding(
                             path, "untrusted_input_to_model", "info",
                             call, source, None,
@@ -294,9 +298,14 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                     assigned_value = statement.value
                     if isinstance(statement.target, ast.Name):
                         assigned_names.add(statement.target.id)
+                prior_untrusted_values = {
+                    name: untrusted_values[name] for name in assigned_names
+                    if name in untrusted_values
+                }
                 for name in assigned_names:
                     model_values.pop(name, None)
                     tool_values.pop(name, None)
+                    untrusted_values.pop(name, None)
                 if assigned_value is not None:
                     if any(_model_call(call) for call in _calls(assigned_value)):
                         for name in assigned_names:
@@ -304,6 +313,15 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                     if any(_mcp_call(call) for call in _calls(assigned_value)):
                         for name in assigned_names:
                             tool_values[name] = int(statement.lineno)
+                    if (
+                        _contains_untrusted(assigned_value)
+                        or _names(assigned_value).intersection(untrusted_values)
+                    ):
+                        for name in assigned_names:
+                            untrusted_values[name] = min(
+                                prior_untrusted_values.get(name, int(statement.lineno)),
+                                int(statement.lineno),
+                            )
                     if isinstance(assigned_value, ast.Name):
                         if assigned_value.id in model_values:
                             for name in assigned_names:
@@ -311,6 +329,9 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                         if assigned_value.id in tool_values:
                             for name in assigned_names:
                                 tool_values[name] = tool_values[assigned_value.id]
+                        if assigned_value.id in untrusted_values:
+                            for name in assigned_names:
+                                untrusted_values[name] = untrusted_values[assigned_value.id]
 
     ordered = tuple(sorted(findings.values(), key=lambda x: (
         x.path, x.start_line, x.start_column, x.kind, x.finding_id
