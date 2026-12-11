@@ -157,16 +157,16 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "not present in its declared source lines"):
             build_intelligence_graph(
-                {"app.py": "value = user_input()\\n"},
+                {"app.py": "value = user_input()\n"},
                 evidence_records=[record],
             )
 
     def test_external_evidence_cannot_overwrite_generated_ai_evidence(self):
         sources = {
             "app.py": (
-                "def handle(request):\\n"
-                "    prompt = request.args.get('q')\\n"
-                "    response = client.chat.completions.create(messages=prompt)\\n"
+                "def handle(request):\n"
+                "    prompt = request.args.get('q')\n"
+                "    response = client.chat.completions.create(messages=prompt)\n"
             ),
         }
         generated = build_intelligence_graph(sources)
@@ -204,7 +204,7 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "coordinates must be integers"):
             build_intelligence_graph(
-                {"app.py": "x = 1\\n"},
+                {"app.py": "x = 1\n"},
                 evidence_records=[record],
             )
 
@@ -280,14 +280,14 @@ class IntelligenceGraphTests(unittest.TestCase):
         graph = build_intelligence_graph({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route(request):\\n"
-                "    execute(request.args.get('cmd'))\\n"
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
             ),
         })
         path_nodes = [
