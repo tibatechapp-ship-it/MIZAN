@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tibatechapp-ship-it.github.io/MIZAN/schemas/mizan-benchmark-gate.v1.json",
+  "title": "MIZAN Benchmark Gate v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "publishable", "reasons", "metrics", "counts", "files_total", "files_assessed", "files_skipped", "unsupported_constructs", "engine_revision", "corpus_id", "corpus_revision", "tool_versions", "deterministic", "execution_performed"],
+  "properties": {
+    "schema": {"const": "mizan.benchmark-gate.v1"},
+    "publishable": {"type": "boolean"},
+    "reasons": {"type": "array", "items": {"type": "string"}},
+    "metrics": {
+      "type": "object", "additionalProperties": false,
+      "required": ["precision", "recall", "f1", "false_positive_rate", "false_negative_rate"],
+      "properties": {
+        "precision": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "recall": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "f1": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "false_positive_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "false_negative_rate": {"type": ["number", "null"], "minimum": 0, "maximum": 1}
+      }
+    },
+    "counts": {
+      "type": "object", "additionalProperties": false,
+      "required": ["tp", "fp", "tn", "fn"],
+      "properties": {
+        "tp": {"type": "integer", "minimum": 0},
+        "fp": {"type": "integer", "minimum": 0},
+        "tn": {"type": "integer", "minimum": 0},
+        "fn": {"type": "integer", "minimum": 0}
+      }
+    },
+    "files_total": {"type": "integer", "minimum": 0},
+    "files_assessed": {"type": "integer", "minimum": 0},
+    "files_skipped": {"type": "integer", "minimum": 0},
+    "unsupported_constructs": {"type": "integer", "minimum": 0},
+    "engine_revision": {"type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"},
+    "corpus_id": {"type": "string", "minLength": 1},
+    "corpus_revision": {"type": "string", "pattern": "^([a-f0-9]{40}|[a-f0-9]{64})$"},
+    "tool_versions": {"type": "array", "items": {"type": "object", "required": ["name", "version"], "properties": {"name": {"type": "string"}, "version": {"type": "string"}}, "additionalProperties": false}},
+    "deterministic": {"type": "boolean"},
+    "execution_performed": {"const": false}
+  }
+}
