@@ -11,6 +11,7 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping
+from types import SimpleNamespace
 
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
@@ -18,7 +19,6 @@ from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .interprocedural_taint import analyze_interprocedural_taint
 from .ai_security import analyze_ai_security
 from .attack_path_correlation import correlate_intelligence_graph
-from types import SimpleNamespace
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
