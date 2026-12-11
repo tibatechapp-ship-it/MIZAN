@@ -276,6 +276,33 @@ class IntelligenceGraphTests(unittest.TestCase):
         ))
         self.assertFalse(graph.execution_performed)
 
+    def test_graph_materializes_evidence_backed_attack_path_candidates(self):
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": (
+                "import subprocess\\n"
+                "def execute(command):\\n"
+                "    subprocess.run(command, shell=True)\\n"
+            ),
+            "app.py": (
+                "from pkg.worker import execute\\n"
+                "def route(request):\\n"
+                "    execute(request.args.get('cmd'))\\n"
+            ),
+        })
+        path_nodes = [
+            node for node in graph.nodes if node.kind == "attack_path_candidate"
+        ]
+        self.assertEqual(len(path_nodes), 1, graph.to_dict())
+        path_node = path_nodes[0]
+        self.assertTrue(any(
+            edge.source_id == path_node.node_id
+            and edge.relation == "supported_by"
+            for edge in graph.edges
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
