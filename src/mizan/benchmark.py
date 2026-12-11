@@ -65,6 +65,14 @@ class BenchmarkGate:
     corpus_revision: str
     tool_versions: tuple[tuple[str, str], ...]
     deterministic: bool
+    corpus_license_reviewed: bool
+    labels_independently_reviewed: bool
+    scan_complete: bool
+    run_count: int
+    output_digests: tuple[str, ...]
+    unsupported_manifest: tuple[str, ...]
+    exclusions: tuple[str, ...]
+    limitations: tuple[str, ...]
     execution_performed: bool = False
 
     def to_dict(self) -> dict:
@@ -77,7 +85,16 @@ class BenchmarkGate:
             "engine_revision": self.engine_revision, "corpus_id": self.corpus_id,
             "corpus_revision": self.corpus_revision,
             "tool_versions": [{"name": n, "version": v} for n, v in self.tool_versions],
-            "deterministic": self.deterministic, "execution_performed": False,
+            "deterministic": self.deterministic,
+            "corpus_license_reviewed": self.corpus_license_reviewed,
+            "labels_independently_reviewed": self.labels_independently_reviewed,
+            "scan_complete": self.scan_complete,
+            "run_count": self.run_count,
+            "output_digests": list(self.output_digests),
+            "unsupported_manifest": list(self.unsupported_manifest),
+            "exclusions": list(self.exclusions),
+            "limitations": list(self.limitations),
+            "execution_performed": False,
         }
 
 
@@ -135,28 +152,52 @@ def evaluate_benchmark_run(run: BenchmarkRun) -> BenchmarkGate:
         reasons.append("tool_versions_not_pinned")
     if run.files_assessed + run.files_skipped != run.files_total:
         reasons.append("file_accounting_incomplete")
-    if len(run.unsupported_manifest) != run.unsupported_constructs:
+    if (
+        not isinstance(run.unsupported_manifest, (tuple, list))
+        or len(run.unsupported_manifest) != run.unsupported_constructs
+        or any(not isinstance(x, str) or not x.strip() for x in run.unsupported_manifest)
+    ):
         reasons.append("unsupported_constructs_not_fully_accounted")
     if run.scan_complete is not True:
         reasons.append("scan_incomplete")
-    digests_valid = all(isinstance(x, str) and _HEX256.fullmatch(x) for x in run.output_digests)
+    digests_valid = (
+        isinstance(run.output_digests, (tuple, list))
+        and all(isinstance(x, str) and _HEX256.fullmatch(x) for x in run.output_digests)
+    )
     deterministic = (
-        digests_valid and len(run.output_digests) >= 2
+        digests_valid and len(run.output_digests) == run.run_count
+        and len(run.output_digests) >= 2
         and len(set(run.output_digests)) == 1 and run.run_count >= 2
     )
     if not deterministic:
         reasons.append("determinism_not_demonstrated")
-    if not isinstance(run.exclusions, (tuple, list)) or not run.exclusions:
+    if (
+        not isinstance(run.exclusions, (tuple, list)) or not run.exclusions
+        or any(not isinstance(x, str) or not x.strip() for x in run.exclusions)
+    ):
         reasons.append("exclusions_not_recorded")
-    if not isinstance(run.limitations, (tuple, list)) or not run.limitations:
+    if (
+        not isinstance(run.limitations, (tuple, list)) or not run.limitations
+        or any(not isinstance(x, str) or not x.strip() for x in run.limitations)
+    ):
         reasons.append("limitations_not_recorded")
     return BenchmarkGate(
         "mizan.benchmark-gate.v1", not reasons, tuple(sorted(set(reasons))),
         calculate_metrics(run.counts), run.counts, run.files_total,
         run.files_assessed, run.files_skipped, run.unsupported_constructs,
         run.engine_revision, run.corpus_id, run.corpus_revision,
-        tuple(sorted(run.tool_versions.items())) if isinstance(run.tool_versions, Mapping) else (),
-        deterministic,
+        tuple(sorted(run.tool_versions.items())) if (
+            isinstance(run.tool_versions, Mapping)
+            and all(isinstance(k, str) and isinstance(v, str)
+                    for k, v in run.tool_versions.items())
+        ) else (),
+        deterministic, run.corpus_license_reviewed is True,
+        run.labels_independently_reviewed is True, run.scan_complete is True,
+        run.run_count,
+        tuple(run.output_digests) if isinstance(run.output_digests, (tuple, list)) else (),
+        tuple(run.unsupported_manifest) if isinstance(run.unsupported_manifest, (tuple, list)) else (),
+        tuple(run.exclusions) if isinstance(run.exclusions, (tuple, list)) else (),
+        tuple(run.limitations) if isinstance(run.limitations, (tuple, list)) else (),
     )
 
 

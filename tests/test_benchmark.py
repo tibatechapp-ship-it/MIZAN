@@ -63,6 +63,20 @@ class BenchmarkTests(unittest.TestCase):
         run = replace(self.valid_run(), tool_versions={"semgrep": "latest"})
         self.assertIn("tool_versions_not_pinned", evaluate_benchmark_run(run).reasons)
 
+    def test_report_preserves_provenance_and_repeated_run_digests(self):
+        gate = evaluate_benchmark_run(self.valid_run())
+        report = gate.to_dict()
+        self.assertEqual(report["run_count"], 2)
+        self.assertEqual(report["output_digests"], ["c" * 64, "c" * 64])
+        self.assertTrue(report["corpus_license_reviewed"])
+        self.assertEqual(report["unsupported_manifest"], ["dynamic-import", "metaclass"])
+
+    def test_digest_count_must_match_run_count(self):
+        run = replace(self.valid_run(), run_count=3)
+        gate = evaluate_benchmark_run(run)
+        self.assertFalse(gate.publishable)
+        self.assertIn("determinism_not_demonstrated", gate.reasons)
+
     def test_digest_is_deterministic(self):
         gate = evaluate_benchmark_run(self.valid_run())
         self.assertEqual(benchmark_digest(gate), benchmark_digest(gate))
