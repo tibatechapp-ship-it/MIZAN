@@ -522,17 +522,36 @@ def build_intelligence_graph(
                 "message": "Evidence points to a file outside the indexed Python source set.",
             })
             continue
-        source_line_count = len(normalized[path].splitlines())
+        source_lines = normalized[path].splitlines()
+        location_values = (
+            record.start_line, record.start_column,
+            record.end_line, record.end_column,
+        )
+        if any(
+            isinstance(value, bool) or not isinstance(value, int)
+            for value in location_values
+        ):
+            raise ValueError(f"evidence coordinates must be integers: {record.evidence_id}")
         if (
             record.start_line < 1 or record.end_line < record.start_line
-            or record.end_line > source_line_count
+            or record.end_line > len(source_lines)
             or record.start_column < 0 or record.end_column < 0
             or (
                 record.start_line == record.end_line
                 and record.end_column < record.start_column
             )
+            or record.start_column > len(source_lines[record.start_line - 1].encode("utf-8"))
+            or record.end_column > len(source_lines[record.end_line - 1].encode("utf-8"))
         ):
             raise ValueError(f"invalid evidence location: {record.evidence_id}")
+        source_window = "\n".join(
+            source_lines[record.start_line - 1:record.end_line]
+        )
+        if record.statement not in source_window:
+            raise ValueError(
+                f"evidence statement is not present in its declared source lines: "
+                f"{record.evidence_id}"
+            )
         if record.verification_status not in {
             "not_verified", "not_runtime_verified", "rejected", "unknown",
         }:
