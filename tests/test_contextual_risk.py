@@ -147,6 +147,22 @@ class ContextualRiskTests(unittest.TestCase):
                 "ev-context", "value = input()", path="app.py", line=1
             ),),
         )
+        mismatched_metadata = ContextualRiskInput(
+            item.finding_id,
+            item.base_severity,
+            item.confidence,
+            item.facts,
+            (RiskEvidence(
+                "ev-context",
+                "value = input()",
+                path="app.py",
+                line=1,
+                verification_status="unknown",
+            ),),
+        )
+        with self.assertRaisesRegex(ValueError, "exactly match"):
+            assess_graph_finding_context(graph, mismatched_metadata)
+
         link = assess_graph_finding_context(graph, item)
         self.assertEqual(link.finding_node_id, next(
             node.node_id for node in graph.nodes
