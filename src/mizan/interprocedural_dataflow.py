@@ -79,7 +79,6 @@ def _identifier(prefix: str, *parts: object) -> str:
 
 
 def _function_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef):
-    positional = list(node.args.posonlyargs) + list(node.args.args)
     parameters = [
         (item.arg, "positional_only") for item in node.args.posonlyargs
     ]
