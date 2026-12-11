@@ -184,7 +184,7 @@ def analyze_interprocedural_dataflow(
 
     transfers: dict[str, DataflowTransfer] = {}
     for call_record in analysis.calls:
-        if call_record.resolution not in {"resolved", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
+        if call_record.resolution not in {"direct", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
             diagnostics.append({
                 "code": "call_boundary_unresolved",
                 "path": call_record.source_path,
