@@ -17,6 +17,8 @@ from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .interprocedural_taint import analyze_interprocedural_taint
 from .ai_security import analyze_ai_security
+from .attack_path_correlation import correlate_intelligence_graph
+from types import SimpleNamespace
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -603,6 +605,46 @@ def build_intelligence_graph(
                 })
             else:
                 add_edge(evidence_node, target, "anchors", "declared", record.evidence_id)
+
+    # Materialize D4's evidence-backed source-to-sink paths as graph nodes.
+    # The correlator consumes only the already-built graph and allowlisted
+    # static dataflow edges; it does not infer anchors or runtime reachability.
+    path_result = correlate_intelligence_graph(SimpleNamespace(
+        nodes=tuple(nodes.values()),
+        edges=tuple(edges.values()),
+        evidence=tuple(evidence.values()),
+    ))
+    for diagnostic in path_result.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "message": diagnostic["message"],
+            "evidence_id": diagnostic.get("evidence_id"),
+        })
+    for path in path_result.paths:
+        path_node = add_node(
+            "attack_path_candidate", path.path_id,
+            identity=("attack_path_candidate", path.path_id),
+        )
+        add_edge(
+            path_node, path.source_node_id, "source_anchor",
+            "static_attack_path_candidate", path.evidence_ids[0],
+        )
+        add_edge(
+            path_node, path.sink_node_id, "sink_anchor",
+            "static_attack_path_candidate", path.evidence_ids[-1],
+        )
+        for evidence_id in path.evidence_ids:
+            record = evidence.get(evidence_id)
+            if record is None:
+                continue
+            evidence_node = add_node(
+                "evidence", evidence_id, path=record.path,
+                identity=("evidence", evidence_id),
+            )
+            add_edge(
+                path_node, evidence_node, "supported_by",
+                "static_attack_path_candidate", evidence_id,
+            )
 
     source_digests = tuple(
         (path, hashlib.sha256(text.encode("utf-8")).hexdigest())
