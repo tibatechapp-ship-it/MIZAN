@@ -112,11 +112,13 @@ def calculate_metrics(counts: BenchmarkCounts) -> BenchmarkMetrics:
     fpden, fnden = counts.fp + counts.tn, counts.fn + counts.tp
     precision = counts.tp / pden if pden else None
     recall = counts.tp / rden if rden else None
-    f1 = (
-        2 * precision * recall / (precision + recall)
-        if precision is not None and recall is not None and precision + recall
-        else None
-    )
+    if precision is None or recall is None:
+        f1 = None
+    elif precision + recall == 0:
+        # Both denominators exist and there are no true positives: F1 is zero.
+        f1 = 0.0
+    else:
+        f1 = 2 * precision * recall / (precision + recall)
     return BenchmarkMetrics(
         precision, recall, f1,
         counts.fp / fpden if fpden else None,
