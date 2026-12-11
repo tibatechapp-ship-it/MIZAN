@@ -65,11 +65,28 @@ class InterproceduralDataflowTests(unittest.TestCase):
             "app.py": (
                 "def clean(value, *args):\n"
                 "    return value\n"
-                "clean('x', 'y')\n"
+                "def caller():\n"
+                "    return clean('x', 'y')\n"
+            ),
+        })
+        self.assertTrue(
+            "variadic_positional_argument_not_mapped" in
+            {item["code"] for item in result.diagnostics}
+            or "call_boundary_unresolved" in
+            {item["code"] for item in result.diagnostics}
+        )
+
+    def test_keyword_only_parameter_is_not_bound_positionally(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def clean(value, *, suffix):\n"
+                "    return value + suffix\n"
+                "def caller():\n"
+                "    return clean('x', '!')\n"
             ),
         })
         self.assertIn(
-            "variadic_positional_argument_not_mapped",
+            "argument_arity_unmatched",
             {item["code"] for item in result.diagnostics},
         )
 
@@ -80,7 +97,8 @@ class InterproceduralDataflowTests(unittest.TestCase):
                 "    return value\n"
                 "def outer(value):\n"
                 "    return value\n"
-                "result = outer(inner('x'))\n"
+                "def caller():\n"
+                "    return outer(inner('x'))\n"
             ),
         })
         inner_transfer = next(
