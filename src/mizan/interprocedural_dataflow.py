@@ -80,7 +80,10 @@ def _identifier(prefix: str, *parts: object) -> str:
 
 def _function_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef):
     positional = list(node.args.posonlyargs) + list(node.args.args)
-    parameters = [(item.arg, "positional") for item in positional]
+    parameters = [
+        (item.arg, "positional_only") for item in node.args.posonlyargs
+    ]
+    parameters.extend((item.arg, "positional_or_keyword") for item in node.args.args)
     parameters.extend((item.arg, "keyword_only") for item in node.args.kwonlyargs)
     return parameters
 
@@ -112,19 +115,18 @@ def _return_nodes(function: ast.FunctionDef | ast.AsyncFunctionDef):
 
 
 def _assigned_result(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> str:
-    current: ast.AST = call
-    parent = parents.get(current)
-    while parent is not None and isinstance(parent, (ast.Call, ast.Attribute, ast.Subscript)):
-        current = parent
-        parent = parents.get(current)
-    if isinstance(parent, ast.Assign) and parent.value is current:
+    # Only a direct assignment binds the call's return value to that target.
+    # For nested calls/attributes/subscripts, retain a call-site label instead
+    # of incorrectly attributing the outer expression's value to this call.
+    parent = parents.get(call)
+    if isinstance(parent, ast.Assign) and parent.value is call:
         names = []
         for target in parent.targets:
             if isinstance(target, ast.Name):
                 names.append(target.id)
         if names:
             return ",".join(sorted(names))
-    if isinstance(parent, ast.AnnAssign) and parent.value is current and isinstance(parent.target, ast.Name):
+    if isinstance(parent, ast.AnnAssign) and parent.value is call and isinstance(parent.target, ast.Name):
         return parent.target.id
     return f"call_result@{getattr(call, 'lineno', 1)}:{getattr(call, 'col_offset', 0)}"
 
@@ -224,7 +226,10 @@ def analyze_interprocedural_dataflow(
             continue
 
         parameters = _function_parameters(target_function)
-        parameter_by_name = dict(parameters)
+        parameter_by_name = {
+            name for name, kind in parameters
+            if kind in {"positional_or_keyword", "keyword_only"}
+        }
         mapped: list[tuple[ast.AST, str]] = []
         for index, argument in enumerate(call_node.args):
             if isinstance(argument, ast.Starred):
