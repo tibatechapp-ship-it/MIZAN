@@ -230,7 +230,14 @@ def assess_graph_finding_context(
     graph_evidence = getattr(graph, "evidence", None)
     if nodes is None or graph_evidence is None:
         raise TypeError("graph must expose nodes and evidence collections")
-    evidence_by_id = {record.evidence_id: record for record in graph_evidence}
+    evidence_by_id = {}
+    for record in graph_evidence:
+        evidence_id = getattr(record, "evidence_id", None)
+        if not isinstance(evidence_id, str) or not evidence_id:
+            raise TypeError("graph evidence records must have non-empty evidence IDs")
+        if evidence_id in evidence_by_id:
+            raise ValueError(f"duplicate graph evidence_id: {evidence_id}")
+        evidence_by_id[evidence_id] = record
     for supplied in item.evidence:
         indexed = evidence_by_id.get(supplied.evidence_id)
         if indexed is None:
@@ -241,9 +248,12 @@ def assess_graph_finding_context(
             indexed.path != supplied.path
             or indexed.start_line != supplied.line
             or indexed.statement != supplied.statement
+            or indexed.claim_level != supplied.claim_level
+            or indexed.verification_status != supplied.verification_status
         ):
             raise ValueError(
-                f"context evidence {supplied.evidence_id!r} does not match graph evidence"
+                f"context evidence {supplied.evidence_id!r} does not exactly match "
+                "graph evidence metadata"
             )
     finding = next((
         node for node in nodes
