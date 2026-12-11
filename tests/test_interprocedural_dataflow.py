@@ -106,6 +106,35 @@ class InterproceduralDataflowTests(unittest.TestCase):
             for item in result.transfers
         ), result.to_dict())
 
+    def test_positional_after_starred_expansion_is_not_mapped(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def clean(first, second):\\n    return first + second\\n",
+            "app.py": (
+                "from pkg.worker import clean\\n"
+                "values = ('x',)\\n"
+                "clean(*values, 'y')\\n"
+            ),
+        })
+        self.assertIn(
+            "positional_after_starred_not_mapped",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_parameter_is_not_bound_by_positional_and_keyword_twice(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def clean(value):\\n    return value\\n",
+            "app.py": (
+                "from pkg.worker import clean\\n"
+                "clean('first', value='second')\\n"
+            ),
+        })
+        self.assertIn(
+            "parameter_bound_more_than_once",
+            {item["code"] for item in result.diagnostics},
+        )
+
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({
             "app.py": "target = load_target()\nresult = target(value)\n"
