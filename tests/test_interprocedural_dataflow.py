@@ -92,6 +92,20 @@ class InterproceduralDataflowTests(unittest.TestCase):
         self.assertIn("call_result@", inner_transfer.target_label)
         self.assertNotIn("result", inner_transfer.target_label)
 
+    def test_same_file_direct_call_is_resolved(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def clean(value):\\n"
+                "    return value\\n"
+                "def handle():\\n"
+                "    return clean(input())\\n"
+            ),
+        })
+        self.assertTrue(any(
+            item.kind == "argument_to_parameter"
+            for item in result.transfers
+        ), result.to_dict())
+
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({
             "app.py": "target = load_target()\nresult = target(value)\n"
