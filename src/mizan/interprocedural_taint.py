@@ -338,12 +338,24 @@ def analyze_interprocedural_taint(
                         for record in records:
                             if record.caller_symbol_id != caller_symbol_id:
                                 continue
-                            if record.resolution not in {"resolved", "cross-file-direct"} or not record.target_path or not record.target_symbol_id:
+                            if record.resolution not in {"direct", "cross-file-direct"} or not record.target_path or not record.target_symbol_id:
                                 continue
                             target_function = functions.get((record.target_path, record.target_symbol_id))
                             if target_function is None:
                                 continue
+                            positional_params = (
+                                list(target_function.args.posonlyargs)
+                                + list(target_function.args.args)
+                            )
+                            keyword_params = {
+                                item.arg for item in (
+                                    list(target_function.args.args)
+                                    + list(target_function.args.kwonlyargs)
+                                )
+                            }
                             mapped = []
+                            bound_parameters = set()
+                            unknown_positional_index = False
                             for index, argument in enumerate(call.args):
                                 if isinstance(argument, ast.Starred):
                                     diagnostics.append({
@@ -352,9 +364,31 @@ def analyze_interprocedural_taint(
                                         "line": int(argument.lineno),
                                         "message": "Starred arguments are not mapped to callee parameters.",
                                     })
+                                    unknown_positional_index = True
                                     continue
-                                if index < len(target_params):
-                                    mapped.append((argument, target_params[index].arg))
+                                if unknown_positional_index:
+                                    diagnostics.append({
+                                        "code": "interprocedural_positional_after_starred_not_analyzed",
+                                        "path": caller_path,
+                                        "line": int(argument.lineno),
+                                        "message": "Positional binding after starred expansion is ambiguous.",
+                                    })
+                                    continue
+                                if index < len(positional_params):
+                                    parameter = positional_params[index].arg
+                                    mapped.append((argument, parameter))
+                                    bound_parameters.add(parameter)
+                                else:
+                                    diagnostics.append({
+                                        "code": (
+                                            "interprocedural_variadic_argument_not_analyzed"
+                                            if target_function.args.vararg is not None
+                                            else "interprocedural_argument_arity_unmatched"
+                                        ),
+                                        "path": caller_path,
+                                        "line": int(argument.lineno),
+                                        "message": "Positional argument has no matching fixed parameter.",
+                                    })
                             for keyword in call.keywords:
                                 if keyword.arg is None:
                                     diagnostics.append({
@@ -363,10 +397,23 @@ def analyze_interprocedural_taint(
                                         "line": int(keyword.value.lineno),
                                         "message": "Keyword unpacking is not mapped to callee parameters.",
                                     })
+                                elif keyword.arg not in keyword_params:
+                                    diagnostics.append({
+                                        "code": "interprocedural_keyword_parameter_unmatched",
+                                        "path": caller_path,
+                                        "line": int(keyword.value.lineno),
+                                        "message": "Keyword argument does not match a keywordable parameter.",
+                                    })
+                                elif keyword.arg in bound_parameters:
+                                    diagnostics.append({
+                                        "code": "interprocedural_parameter_bound_more_than_once",
+                                        "path": caller_path,
+                                        "line": int(keyword.value.lineno),
+                                        "message": "Parameter is already bound by a positional argument.",
+                                    })
                                 else:
-                                    param = next((p.arg for p in target_params if p.arg == keyword.arg), None)
-                                    if param is not None:
-                                        mapped.append((keyword.value, param))
+                                    mapped.append((keyword.value, keyword.arg))
+                                    bound_parameters.add(keyword.arg)
                             for argument, parameter in mapped:
                                 origins = _origins(argument, env, caller_path, source)
                                 if not origins:
