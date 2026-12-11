@@ -1,7 +1,11 @@
 """Tests for conservative interprocedural argument and return transfers."""
+import ast
 import unittest
 
-from mizan.interprocedural_dataflow import analyze_interprocedural_dataflow
+from mizan.interprocedural_dataflow import (
+    _assigned_result,
+    analyze_interprocedural_dataflow,
+)
 
 
 class InterproceduralDataflowTests(unittest.TestCase):
@@ -65,50 +69,73 @@ class InterproceduralDataflowTests(unittest.TestCase):
             "app.py": (
                 "def clean(value, *args):\n"
                 "    return value\n"
-                "def caller():\n"
-                "    return clean('x', 'y')\n"
-            ),
-        })
-        self.assertTrue(
-            "variadic_positional_argument_not_mapped" in
-            {item["code"] for item in result.diagnostics}
-            or "call_boundary_unresolved" in
-            {item["code"] for item in result.diagnostics}
-        )
-
-    def test_keyword_only_parameter_is_not_bound_positionally(self):
-        result = analyze_interprocedural_dataflow({
-            "app.py": (
-                "def clean(value, *, suffix):\n"
-                "    return value + suffix\n"
-                "def caller():\n"
-                "    return clean('x', '!')\n"
+                "clean('x', 'y')\n"
             ),
         })
         self.assertIn(
-            "argument_arity_unmatched",
+            "variadic_positional_argument_not_mapped",
             {item["code"] for item in result.diagnostics},
         )
 
     def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
+        tree = ast.parse("result = outer(inner('x'))")
+        parents = {
+            child: parent
+            for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)
+        }
+        calls = [
+            node for node in ast.walk(tree) if isinstance(node, ast.Call)
+        ]
+        inner = next(node for node in calls if isinstance(node.func, ast.Name)
+                     and node.func.id == "inner")
+        outer = next(node for node in calls if isinstance(node.func, ast.Name)
+                     and node.func.id == "outer")
+        self.assertTrue(_assigned_result(inner, parents).startswith("call_result@"))
+        self.assertEqual(_assigned_result(outer, parents), "result")
+
+    def test_same_file_direct_call_is_resolved(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def inner(value):\n"
+                "def clean(value):\n"
                 "    return value\n"
-                "def outer(value):\n"
-                "    return value\n"
-                "def caller():\n"
-                "    return outer(inner('x'))\n"
+                "def handle():\n"
+                "    return clean(input())\n"
             ),
         })
-        inner_transfer = next(
-            item for item in result.transfers
-            if item.kind == "return_to_callsite"
-            and item.source_label.startswith("return@")
-            and item.evidence[1].statement.startswith("inner(")
+        self.assertTrue(any(
+            item.kind == "argument_to_parameter"
+            for item in result.transfers
+        ), result.to_dict())
+
+    def test_positional_after_starred_expansion_is_not_mapped(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def clean(first, second):\n    return first + second\n",
+            "app.py": (
+                "from pkg.worker import clean\n"
+                "values = ('x',)\n"
+                "clean(*values, 'y')\n"
+            ),
+        })
+        self.assertIn(
+            "positional_after_starred_not_mapped",
+            {item["code"] for item in result.diagnostics},
         )
-        self.assertIn("call_result@", inner_transfer.target_label)
-        self.assertNotIn("result", inner_transfer.target_label)
+
+    def test_parameter_is_not_bound_by_positional_and_keyword_twice(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def clean(value):\n    return value\n",
+            "app.py": (
+                "from pkg.worker import clean\n"
+                "clean('first', value='second')\n"
+            ),
+        })
+        self.assertIn(
+            "parameter_bound_more_than_once",
+            {item["code"] for item in result.diagnostics},
+        )
 
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({

@@ -16,6 +16,20 @@ class AISecurityTests(unittest.TestCase):
         self.assertIn("untrusted_input_to_model", {item.kind for item in result.findings})
         self.assertFalse(result.execution_performed)
 
+    def test_untrusted_alias_is_tracked_to_model_call(self):
+        result = analyze_ai_security({
+            "app.py": (
+                "def handle(request):\n"
+                "    prompt = request.args.get('q')\n"
+                "    model_input = prompt\n"
+                "    response = client.chat.completions.create(messages=model_input)\n"
+            ),
+        })
+        self.assertIn(
+            "untrusted_input_to_model",
+            {item.kind for item in result.findings},
+        )
+
     def test_model_output_to_eval_is_reported(self):
         result = analyze_ai_security({
             "app.py": (

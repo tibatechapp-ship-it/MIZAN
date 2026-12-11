@@ -184,7 +184,7 @@ def analyze_interprocedural_dataflow(
 
     transfers: dict[str, DataflowTransfer] = {}
     for call_record in analysis.calls:
-        if call_record.resolution not in {"resolved", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
+        if call_record.resolution not in {"direct", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
             diagnostics.append({
                 "code": "call_boundary_unresolved",
                 "path": call_record.source_path,
@@ -201,7 +201,7 @@ def analyze_interprocedural_dataflow(
             item for item in symbols[call_record.target_path].symbols
             if item.symbol_id == call_record.target_symbol_id
         ), None)
-        if target_symbol is None or target_symbol.kind != "function" or not target_symbol.declarations:
+        if target_symbol is None or target_symbol.kind != "function" or len(target_symbol.declarations) != 1:
             diagnostics.append({
                 "code": "resolved_target_not_function",
                 "path": call_record.source_path,
@@ -225,11 +225,17 @@ def analyze_interprocedural_dataflow(
             continue
 
         parameters = _function_parameters(target_function)
+        positional_parameters = [
+            name for name, kind in parameters
+            if kind in {"positional_only", "positional_or_keyword"}
+        ]
         parameter_by_name = {
             name for name, kind in parameters
             if kind in {"positional_or_keyword", "keyword_only"}
         }
         mapped: list[tuple[ast.AST, str]] = []
+        bound_parameters: set[str] = set()
+        unknown_positional_index = False
         for index, argument in enumerate(call_node.args):
             if isinstance(argument, ast.Starred):
                 diagnostics.append({
@@ -238,9 +244,20 @@ def analyze_interprocedural_dataflow(
                     "line": int(argument.lineno),
                     "message": "Starred positional argument is not mapped to a formal parameter.",
                 })
+                unknown_positional_index = True
                 continue
-            if index < len(parameters):
-                mapped.append((argument, parameters[index][0]))
+            if unknown_positional_index:
+                diagnostics.append({
+                    "code": "positional_after_starred_not_mapped",
+                    "path": call_record.source_path,
+                    "line": int(argument.lineno),
+                    "message": "Positional binding after starred expansion is ambiguous.",
+                })
+                continue
+            if index < len(positional_parameters):
+                parameter_name = positional_parameters[index]
+                mapped.append((argument, parameter_name))
+                bound_parameters.add(parameter_name)
             else:
                 diagnostics.append({
                     "code": (
@@ -260,8 +277,16 @@ def analyze_interprocedural_dataflow(
                     "line": int(keyword.value.lineno),
                     "message": "Keyword unpacking is not mapped to formal parameters.",
                 })
+            elif keyword.arg in parameter_by_name and keyword.arg in bound_parameters:
+                diagnostics.append({
+                    "code": "parameter_bound_more_than_once",
+                    "path": call_record.source_path,
+                    "line": int(keyword.value.lineno),
+                    "message": "Parameter is already bound by a positional argument.",
+                })
             elif keyword.arg in parameter_by_name:
                 mapped.append((keyword.value, keyword.arg))
+                bound_parameters.add(keyword.arg)
             else:
                 diagnostics.append({
                     "code": "keyword_parameter_unmatched",
