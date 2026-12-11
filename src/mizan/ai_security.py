@@ -283,6 +283,7 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
 
                 assigned_names = set()
                 assigned_value = None
+                is_augmented_assignment = isinstance(statement, ast.AugAssign)
                 if isinstance(statement, ast.Assign):
                     assigned_value = statement.value
                     for target in statement.targets:
@@ -298,6 +299,30 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                     assigned_value = statement.value
                     if isinstance(statement.target, ast.Name):
                         assigned_names.add(statement.target.id)
+                elif is_augmented_assignment:
+                    assigned_value = statement.value
+                    if isinstance(statement.target, ast.Name):
+                        assigned_names.add(statement.target.id)
+                    else:
+                        diagnostics.append({
+                            "code": "augmented_assignment_target_not_analyzed",
+                            "path": path,
+                            "scope": scope,
+                            "line": int(statement.lineno),
+                            "message": "Only simple-name augmented assignments preserve AI taint aliases.",
+                        })
+                prior_model_values = {
+                    name: model_values[name] for name in assigned_names
+                    if name in model_values
+                }
+                prior_tool_values = {
+                    name: tool_values[name] for name in assigned_names
+                    if name in tool_values
+                }
+                prior_untrusted_values = {
+                    name: untrusted_values[name] for name in assigned_names
+                    if name in untrusted_values
+                }
                 for name in assigned_names:
                     model_values.pop(name, None)
                     tool_values.pop(name, None)
@@ -333,6 +358,15 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                         if assigned_value.id in tool_values:
                             for name in assigned_names:
                                 tool_values[name] = tool_values[assigned_value.id]
+                if is_augmented_assignment:
+                    for name, line in prior_untrusted_values.items():
+                        untrusted_values[name] = min(
+                            line, untrusted_values.get(name, line)
+                        )
+                    for name, line in prior_model_values.items():
+                        model_values[name] = min(line, model_values.get(name, line))
+                    for name, line in prior_tool_values.items():
+                        tool_values[name] = min(line, tool_values.get(name, line))
 
     ordered = tuple(sorted(findings.values(), key=lambda x: (
         x.path, x.start_line, x.start_column, x.kind, x.finding_id

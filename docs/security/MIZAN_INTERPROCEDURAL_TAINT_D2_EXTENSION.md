@@ -5,7 +5,7 @@
 This extension adds a bounded one-call-boundary taint pass:
 
 1. Identify request-data and local-process input sources in the caller.
-2. Propagate source evidence through simple assignments in one lexical scope.
+2. Propagate source evidence through simple assignments and augmented assignments in one lexical scope; augmented assignments retain taint from the prior target value as well as the right-hand expression.
 3. Require MIZAN's repository resolver to identify a unique local callee.
 4. Map a tainted actual argument to its declared formal parameter.
 5. Propagate that parameter through simple straight-line assignments in the callee.

@@ -117,6 +117,14 @@ def _origins(node: ast.AST | None, env: dict[str, tuple[FlowEvidence, ...]], pat
     return tuple(unique.values())
 
 
+def _merge_origins(*groups: tuple[FlowEvidence, ...]) -> tuple[FlowEvidence, ...]:
+    unique = {}
+    for group in groups:
+        for item in group:
+            unique[(item.path, item.line, item.column, item.expression)] = item
+    return tuple(unique.values())
+
+
 def _targets(node: ast.AST) -> tuple[str, ...]:
     if isinstance(node, ast.Name):
         return (node.id,)
@@ -216,6 +224,11 @@ def _callee_sinks(
                     ))
         if targets:
             value_origins = _origins(value, env, path, source)
+            if isinstance(statement, ast.AugAssign):
+                value_origins = _merge_origins(
+                    _origins(statement.target, env, path, source),
+                    value_origins,
+                )
             for name in targets:
                 if value_origins:
                     env[name] = value_origins
@@ -432,6 +445,11 @@ def analyze_interprocedural_taint(
 
                 if targets:
                     origins = _origins(value, env, caller_path, source)
+                    if isinstance(statement, ast.AugAssign):
+                        origins = _merge_origins(
+                            _origins(statement.target, env, caller_path, source),
+                            origins,
+                        )
                     for name in targets:
                         if origins:
                             env[name] = origins

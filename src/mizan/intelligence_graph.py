@@ -11,11 +11,14 @@ import json
 from dataclasses import asdict, dataclass
 from pathlib import PurePosixPath
 from typing import Iterable, Mapping
+from types import SimpleNamespace
 
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .interprocedural_taint import analyze_interprocedural_taint
+from .ai_security import analyze_ai_security
+from .attack_path_correlation import correlate_intelligence_graph
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -450,6 +453,54 @@ def build_intelligence_graph(
         add_edge(source_node, sink_node, "taint_flows_to",
                  "static_dataflow_candidate", evidence_ids["callsite"])
 
+    # Integrate static AI security candidates into the same evidence graph.
+    ai_security = analyze_ai_security(python_sources)
+    for diagnostic in ai_security.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+            "message": diagnostic["message"],
+        })
+    for finding in ai_security.findings:
+        finding_node = add_node(
+            "finding", finding.finding_id,
+            path=finding.path,
+            identity=("finding", finding.finding_id),
+        )
+        signal_node = add_node(
+            "ai_security_candidate",
+            f"{finding.kind}:{finding.severity}",
+            path=finding.path,
+            identity=("ai_security_candidate", finding.finding_id),
+        )
+        ev_id = _stable_id("ev_ai_", finding.finding_id)
+        record = GraphEvidence(
+            evidence_id=ev_id,
+            kind=f"ai_security_{finding.kind}",
+            path=finding.path,
+            start_line=finding.start_line,
+            start_column=finding.start_column,
+            end_line=finding.end_line,
+            end_column=finding.end_column,
+            statement=finding.statement,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+            finding_id=finding.finding_id,
+        )
+        evidence.setdefault(ev_id, record)
+        evidence_node = add_node(
+            "evidence", ev_id, path=finding.path,
+            identity=("evidence", ev_id),
+        )
+        add_edge(finding_node, signal_node, "classified_as",
+                 "static_candidate", ev_id)
+        add_edge(finding_node, evidence_node, "supported_by",
+                 "not_runtime_verified", ev_id)
+        if finding.path in file_nodes:
+            add_edge(evidence_node, file_nodes[finding.path],
+                     "located_in", "declared", ev_id)
+
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
     for record in evidence_records:
@@ -463,6 +514,11 @@ def build_intelligence_graph(
             raise ValueError("evidence_id, kind, and statement must be non-empty strings")
         if record.evidence_id in seen_external_evidence:
             raise ValueError(f"duplicate evidence_id: {record.evidence_id}")
+        if record.evidence_id in evidence:
+            raise ValueError(
+                f"external evidence_id collides with existing graph evidence: "
+                f"{record.evidence_id}"
+            )
         seen_external_evidence.add(record.evidence_id)
         path = _canonical_source_path(record.path)
         if path not in file_nodes:
@@ -473,17 +529,36 @@ def build_intelligence_graph(
                 "message": "Evidence points to a file outside the indexed Python source set.",
             })
             continue
-        source_line_count = len(normalized[path].splitlines())
+        source_lines = normalized[path].splitlines()
+        location_values = (
+            record.start_line, record.start_column,
+            record.end_line, record.end_column,
+        )
+        if any(
+            isinstance(value, bool) or not isinstance(value, int)
+            for value in location_values
+        ):
+            raise ValueError(f"evidence coordinates must be integers: {record.evidence_id}")
         if (
             record.start_line < 1 or record.end_line < record.start_line
-            or record.end_line > source_line_count
+            or record.end_line > len(source_lines)
             or record.start_column < 0 or record.end_column < 0
             or (
                 record.start_line == record.end_line
                 and record.end_column < record.start_column
             )
+            or record.start_column > len(source_lines[record.start_line - 1].encode("utf-8"))
+            or record.end_column > len(source_lines[record.end_line - 1].encode("utf-8"))
         ):
             raise ValueError(f"invalid evidence location: {record.evidence_id}")
+        source_window = "\n".join(
+            source_lines[record.start_line - 1:record.end_line]
+        )
+        if record.statement not in source_window:
+            raise ValueError(
+                f"evidence statement is not present in its declared source lines: "
+                f"{record.evidence_id}"
+            )
         if record.verification_status not in {
             "not_verified", "not_runtime_verified", "rejected", "unknown",
         }:
@@ -530,6 +605,46 @@ def build_intelligence_graph(
                 })
             else:
                 add_edge(evidence_node, target, "anchors", "declared", record.evidence_id)
+
+    # Materialize D4's evidence-backed source-to-sink paths as graph nodes.
+    # The correlator consumes only the already-built graph and allowlisted
+    # static dataflow edges; it does not infer anchors or runtime reachability.
+    path_result = correlate_intelligence_graph(SimpleNamespace(
+        nodes=tuple(nodes.values()),
+        edges=tuple(edges.values()),
+        evidence=tuple(evidence.values()),
+    ))
+    for diagnostic in path_result.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "message": diagnostic["message"],
+            "evidence_id": diagnostic.get("evidence_id"),
+        })
+    for path in path_result.paths:
+        path_node = add_node(
+            "attack_path_candidate", path.path_id,
+            identity=("attack_path_candidate", path.path_id),
+        )
+        add_edge(
+            path_node, path.source_node_id, "source_anchor",
+            "static_attack_path_candidate", path.evidence_ids[0],
+        )
+        add_edge(
+            path_node, path.sink_node_id, "sink_anchor",
+            "static_attack_path_candidate", path.evidence_ids[-1],
+        )
+        for evidence_id in path.evidence_ids:
+            record = evidence.get(evidence_id)
+            if record is None:
+                continue
+            evidence_node = add_node(
+                "evidence", evidence_id, path=record.path,
+                identity=("evidence", evidence_id),
+            )
+            add_edge(
+                path_node, evidence_node, "supported_by",
+                "static_attack_path_candidate", evidence_id,
+            )
 
     source_digests = tuple(
         (path, hashlib.sha256(text.encode("utf-8")).hexdigest())

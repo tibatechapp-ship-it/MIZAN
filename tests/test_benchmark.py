@@ -34,6 +34,12 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIsNone(result.f1)
         self.assertEqual(result.false_positive_rate, 0)
 
+    def test_f1_is_zero_when_precision_and_recall_are_defined_as_zero(self):
+        result = calculate_metrics(BenchmarkCounts(0, 5, 10, 7))
+        self.assertEqual(result.precision, 0)
+        self.assertEqual(result.recall, 0)
+        self.assertEqual(result.f1, 0.0)
+
     def test_reviewed_repeated_deterministic_run_is_publishable(self):
         gate = evaluate_benchmark_run(self.valid_run())
         self.assertTrue(gate.publishable, gate.reasons)

@@ -142,6 +142,72 @@ class IntelligenceGraphTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_intelligence_graph({"app.py": "x = 1\n"}, evidence_records=[bad_location])
 
+    def test_external_evidence_statement_must_be_present_in_source_lines(self):
+        record = GraphEvidence(
+            evidence_id="ev-forged-statement",
+            kind="source_location",
+            path="app.py",
+            start_line=1,
+            start_column=0,
+            end_line=1,
+            end_column=20,
+            statement="subprocess.run('unrelated')",
+            claim_level="static",
+            verification_status="not_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "not present in its declared source lines"):
+            build_intelligence_graph(
+                {"app.py": "value = user_input()\n"},
+                evidence_records=[record],
+            )
+
+    def test_external_evidence_cannot_overwrite_generated_ai_evidence(self):
+        sources = {
+            "app.py": (
+                "def handle(request):\n"
+                "    prompt = request.args.get('q')\n"
+                "    response = client.chat.completions.create(messages=prompt)\n"
+            ),
+        }
+        generated = build_intelligence_graph(sources)
+        ai_record = next(
+            item for item in generated.evidence
+            if item.kind == "ai_security_untrusted_input_to_model"
+        )
+        collision = GraphEvidence(
+            evidence_id=ai_record.evidence_id,
+            kind="caller_supplied_override",
+            path=ai_record.path,
+            start_line=ai_record.start_line,
+            start_column=ai_record.start_column,
+            end_line=ai_record.end_line,
+            end_column=ai_record.end_column,
+            statement=ai_record.statement,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "collides with existing graph evidence"):
+            build_intelligence_graph(sources, evidence_records=[collision])
+
+    def test_external_evidence_coordinates_reject_boolean_values(self):
+        record = GraphEvidence(
+            evidence_id="ev-bool-coordinate",
+            kind="source_location",
+            path="app.py",
+            start_line=True,
+            start_column=0,
+            end_line=1,
+            end_column=1,
+            statement="x",
+            claim_level="static",
+            verification_status="not_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "coordinates must be integers"):
+            build_intelligence_graph(
+                {"app.py": "x = 1\n"},
+                evidence_records=[record],
+            )
+
     def test_static_graph_rejects_runtime_attestation(self):
         record = GraphEvidence(
             evidence_id="ev-runtime-claim",
@@ -188,6 +254,54 @@ class IntelligenceGraphTests(unittest.TestCase):
             for item in graph.evidence
         ))
         self.assertFalse(graph.execution_performed)
+
+    def test_graph_integrates_ai_security_findings(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "def handle(request):\n"
+                "    prompt = request.args.get('q')\n"
+                "    response = client.chat.completions.create(messages=prompt)\n"
+            ),
+        })
+        self.assertTrue(any(
+            node.kind == "ai_security_candidate"
+            for node in graph.nodes
+        ))
+        self.assertTrue(any(
+            item.kind == "ai_security_untrusted_input_to_model"
+            for item in graph.evidence
+        ))
+        self.assertTrue(any(
+            node.kind == "finding" for node in graph.nodes
+        ))
+        self.assertFalse(graph.execution_performed)
+
+    def test_graph_materializes_evidence_backed_attack_path_candidates(self):
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": (
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
+            ),
+            "app.py": (
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
+            ),
+        })
+        path_nodes = [
+            node for node in graph.nodes if node.kind == "attack_path_candidate"
+        ]
+        self.assertEqual(len(path_nodes), 1, graph.to_dict())
+        path_node = path_nodes[0]
+        self.assertTrue(any(
+            edge.source_id == path_node.node_id
+            and edge.relation == "supported_by"
+            for edge in graph.edges
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
 
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {

@@ -7,6 +7,7 @@ from mizan.contextual_risk import (
     RiskFact,
     assessment_digest,
     assess_contextual_risk,
+    assess_graph_finding_context,
 )
 
 
@@ -105,6 +106,105 @@ class ContextualRiskTests(unittest.TestCase):
             (RiskFact("exposure", "internet", "ev-1"),), item.evidence,
         )
         self.assertEqual(assess_contextual_risk(malformed).contextual_score, 30)
+
+    def test_contextual_risk_links_to_existing_graph_finding(self):
+        from mizan.intelligence_graph import GraphEvidence, build_intelligence_graph
+
+        graph = build_intelligence_graph(
+            {"app.py": "value = input()\n"},
+            evidence_records=[
+                GraphEvidence(
+                    evidence_id="ev-finding-graph",
+                    kind="source_location",
+                    path="app.py",
+                    start_line=1,
+                    start_column=0,
+                    end_line=1,
+                    end_column=5,
+                    statement="input",
+                    claim_level="static",
+                    verification_status="not_runtime_verified",
+                    finding_id="F-graph",
+                ),
+                GraphEvidence(
+                    evidence_id="ev-context",
+                    kind="project_context",
+                    path="app.py",
+                    start_line=1,
+                    start_column=0,
+                    end_line=1,
+                    end_column=15,
+                    statement="value = input()",
+                    claim_level="static",
+                    verification_status="not_runtime_verified",
+                ),
+            ],
+        )
+        item = ContextualRiskInput(
+            "F-graph", "high", 0.9,
+            (RiskFact("exposure", "internet", "ev-context"),),
+            (RiskEvidence(
+                "ev-context", "value = input()", path="app.py", line=1
+            ),),
+        )
+        mismatched_metadata = ContextualRiskInput(
+            item.finding_id,
+            item.base_severity,
+            item.confidence,
+            item.facts,
+            (RiskEvidence(
+                "ev-context",
+                "value = input()",
+                path="app.py",
+                line=1,
+                verification_status="unknown",
+            ),),
+        )
+        with self.assertRaisesRegex(ValueError, "exactly match"):
+            assess_graph_finding_context(graph, mismatched_metadata)
+
+        link = assess_graph_finding_context(graph, item)
+        self.assertEqual(link.finding_node_id, next(
+            node.node_id for node in graph.nodes
+            if node.kind == "finding" and node.label == "F-graph"
+        ))
+        self.assertEqual(link.assessment.contextual_score, 80)
+        self.assertEqual(link.runtime_reachability, "not_assessed")
+
+    def test_contextual_risk_rejects_missing_graph_finding(self):
+        from types import SimpleNamespace
+
+        item = ContextualRiskInput("F-missing", "low", 0.5, (), ())
+        with self.assertRaises(ValueError):
+            assess_graph_finding_context(
+                SimpleNamespace(nodes=(), evidence=()), item
+            )
+
+    def test_contextual_risk_rejects_duplicate_graph_evidence_ids(self):
+        from types import SimpleNamespace
+
+        evidence = SimpleNamespace(
+            evidence_id="ev-duplicate",
+            path="app.py",
+            start_line=1,
+            statement="value = input()",
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        graph = SimpleNamespace(
+            nodes=(SimpleNamespace(
+                kind="finding", label="F-duplicate", node_id="node-duplicate"
+            ),),
+            evidence=(evidence, evidence),
+        )
+        item = ContextualRiskInput(
+            "F-duplicate", "low", 0.5, (),
+            (RiskEvidence(
+                "ev-duplicate", "value = input()", path="app.py", line=1
+            ),),
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate graph evidence_id"):
+            assess_graph_finding_context(graph, item)
 
     def test_digest_is_deterministic(self):
         item = ContextualRiskInput(
