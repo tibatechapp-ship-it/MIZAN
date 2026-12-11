@@ -142,6 +142,44 @@ class IntelligenceGraphTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             build_intelligence_graph({"app.py": "x = 1\n"}, evidence_records=[bad_location])
 
+    def test_external_evidence_statement_must_be_present_in_source_lines(self):
+        record = GraphEvidence(
+            evidence_id="ev-forged-statement",
+            kind="source_location",
+            path="app.py",
+            start_line=1,
+            start_column=0,
+            end_line=1,
+            end_column=20,
+            statement="subprocess.run('unrelated')",
+            claim_level="static",
+            verification_status="not_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "not present in its declared source lines"):
+            build_intelligence_graph(
+                {"app.py": "value = user_input()\\n"},
+                evidence_records=[record],
+            )
+
+    def test_external_evidence_coordinates_reject_boolean_values(self):
+        record = GraphEvidence(
+            evidence_id="ev-bool-coordinate",
+            kind="source_location",
+            path="app.py",
+            start_line=True,
+            start_column=0,
+            end_line=1,
+            end_column=1,
+            statement="x",
+            claim_level="static",
+            verification_status="not_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "coordinates must be integers"):
+            build_intelligence_graph(
+                {"app.py": "x = 1\\n"},
+                evidence_records=[record],
+            )
+
     def test_static_graph_rejects_runtime_attestation(self):
         record = GraphEvidence(
             evidence_id="ev-runtime-claim",
