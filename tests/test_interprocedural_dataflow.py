@@ -49,8 +49,8 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_positional_only_parameter_is_not_mapped_from_keyword(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def clean(value, /):\\n    return value\\n",
-            "app.py": "from pkg.worker import clean\\nclean(value='x')\\n",
+            "pkg/worker.py": "def clean(value, /):\n    return value\n",
+            "app.py": "from pkg.worker import clean\nclean(value='x')\n",
         })
         self.assertFalse(any(
             item.kind == "argument_to_parameter" for item in result.transfers
@@ -63,8 +63,8 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_variadic_arguments_remain_explicitly_unmapped(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def clean(value, *args):\\n    return value\\n",
-            "app.py": "from pkg.worker import clean\\nclean('x', 'y')\\n",
+            "pkg/worker.py": "def clean(value, *args):\n    return value\n",
+            "app.py": "from pkg.worker import clean\nclean('x', 'y')\n",
         })
         self.assertIn(
             "variadic_positional_argument_not_mapped",
@@ -75,12 +75,12 @@ class InterproceduralDataflowTests(unittest.TestCase):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "def inner(value):\\n    return value\\n"
-                "def outer(value):\\n    return value\\n"
+                "def inner(value):\n    return value\n"
+                "def outer(value):\n    return value\n"
             ),
             "pkg/app.py": (
-                "from .worker import inner, outer\\n"
-                "result = outer(inner('x'))\\n"
+                "from .worker import inner, outer\n"
+                "result = outer(inner('x'))\n"
             ),
         })
         inner_transfer = next(
