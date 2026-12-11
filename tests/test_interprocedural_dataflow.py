@@ -95,10 +95,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_same_file_direct_call_is_resolved(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def clean(value):\\n"
-                "    return value\\n"
-                "def handle():\\n"
-                "    return clean(input())\\n"
+                "def clean(value):\n"
+                "    return value\n"
+                "def handle():\n"
+                "    return clean(input())\n"
             ),
         })
         self.assertTrue(any(
@@ -109,11 +109,11 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_positional_after_starred_expansion_is_not_mapped(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def clean(first, second):\\n    return first + second\\n",
+            "pkg/worker.py": "def clean(first, second):\n    return first + second\n",
             "app.py": (
-                "from pkg.worker import clean\\n"
-                "values = ('x',)\\n"
-                "clean(*values, 'y')\\n"
+                "from pkg.worker import clean\n"
+                "values = ('x',)\n"
+                "clean(*values, 'y')\n"
             ),
         })
         self.assertIn(
@@ -124,10 +124,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_parameter_is_not_bound_by_positional_and_keyword_twice(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def clean(value):\\n    return value\\n",
+            "pkg/worker.py": "def clean(value):\n    return value\n",
             "app.py": (
-                "from pkg.worker import clean\\n"
-                "clean('first', value='second')\\n"
+                "from pkg.worker import clean\n"
+                "clean('first', value='second')\n"
             ),
         })
         self.assertIn(
