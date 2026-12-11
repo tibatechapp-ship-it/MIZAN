@@ -512,6 +512,11 @@ def build_intelligence_graph(
             raise ValueError("evidence_id, kind, and statement must be non-empty strings")
         if record.evidence_id in seen_external_evidence:
             raise ValueError(f"duplicate evidence_id: {record.evidence_id}")
+        if record.evidence_id in evidence:
+            raise ValueError(
+                f"external evidence_id collides with existing graph evidence: "
+                f"{record.evidence_id}"
+            )
         seen_external_evidence.add(record.evidence_id)
         path = _canonical_source_path(record.path)
         if path not in file_nodes:
