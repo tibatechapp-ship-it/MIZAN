@@ -30,6 +30,34 @@ class AISecurityTests(unittest.TestCase):
             {item.kind for item in result.findings},
         )
 
+    def test_augmented_request_alias_is_reported_at_model_call(self):
+        result = analyze_ai_security({
+            "app.py": (
+                "def handle(request):\\n"
+                "    prompt = 'system prompt'\\n"
+                "    prompt += request.args.get('q')\\n"
+                "    client.chat.completions.create(messages=prompt)\\n"
+            ),
+        })
+        self.assertIn(
+            "untrusted_input_to_model",
+            {item.kind for item in result.findings},
+        )
+
+    def test_augmented_model_output_alias_remains_tainted_for_sink(self):
+        result = analyze_ai_security({
+            "app.py": (
+                "def handle():\\n"
+                "    response = client.chat.completions.create(messages='safe')\\n"
+                "    response += 'suffix'\\n"
+                "    eval(response)\\n"
+            ),
+        })
+        self.assertIn(
+            "model_output_to_dynamic_execution",
+            {item.kind for item in result.findings},
+        )
+
     def test_model_output_to_eval_is_reported(self):
         result = analyze_ai_security({
             "app.py": (
