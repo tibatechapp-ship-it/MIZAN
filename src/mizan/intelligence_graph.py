@@ -15,6 +15,7 @@ from typing import Iterable, Mapping
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
+from .interprocedural_taint import analyze_interprocedural_taint
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -374,6 +375,80 @@ def build_intelligence_graph(
                          "located_in", "declared", record.evidence_id)
             add_edge(source_id, target_id, transfer.kind,
                      transfer.resolution, record.evidence_id)
+
+    # Add one-call-boundary source-to-sink taint candidates with explicit evidence.
+    # These edges remain static candidates and do not establish runtime execution.
+    interprocedural_taint = analyze_interprocedural_taint(python_sources)
+    for diagnostic in interprocedural_taint.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+            "message": diagnostic["message"],
+        })
+    for candidate in interprocedural_taint.candidates:
+        candidate_node = add_node(
+            "interprocedural_attack_candidate", candidate.candidate_id,
+            path=candidate.caller_path,
+            identity=("interprocedural_attack_candidate", candidate.candidate_id),
+        )
+        source_node = add_node(
+            "dataflow_value",
+            f"source@{candidate.source.path}:{candidate.source.line}:{candidate.source.column}",
+            path=candidate.source.path,
+            identity=("interprocedural_taint_source", candidate.candidate_id),
+        )
+        sink_node = add_node(
+            "dataflow_value",
+            f"sink@{candidate.sink.path}:{candidate.sink.line}:{candidate.sink.column}",
+            path=candidate.sink.path,
+            identity=("interprocedural_taint_sink", candidate.candidate_id),
+        )
+        evidence_ids = {}
+        for label, item in (
+            ("source", candidate.source),
+            ("callsite", candidate.callsite),
+            ("sink", candidate.sink),
+        ):
+            ev_id = _stable_id(
+                "ev_ipt_", candidate.candidate_id, label,
+                item.path, item.line, item.column,
+            )
+            evidence_ids[label] = ev_id
+            record = GraphEvidence(
+                evidence_id=ev_id,
+                kind=f"interprocedural_{label}_{candidate.kind}",
+                path=item.path,
+                start_line=item.line,
+                start_column=item.column,
+                end_line=item.line,
+                end_column=item.column,
+                statement=item.expression,
+                claim_level="static",
+                verification_status="not_runtime_verified",
+            )
+            evidence.setdefault(ev_id, record)
+            evidence_node = add_node(
+                "evidence", ev_id, path=item.path,
+                identity=("evidence", ev_id),
+            )
+            add_edge(candidate_node, evidence_node, "supported_by",
+                     "static_candidate", ev_id)
+            if item.path in file_nodes:
+                add_edge(evidence_node, file_nodes[item.path],
+                         "located_in", "declared", ev_id)
+            if label == "source":
+                add_edge(candidate_node, source_node, "source_value",
+                         "static_candidate", ev_id)
+                add_edge(source_node, evidence_node, "supported_by",
+                         "static_candidate", ev_id)
+            elif label == "sink":
+                add_edge(candidate_node, sink_node, "sink_value",
+                         "static_candidate", ev_id)
+                add_edge(sink_node, evidence_node, "supported_by",
+                         "static_candidate", ev_id)
+        add_edge(source_node, sink_node, "taint_flows_to",
+                 "static_dataflow_candidate", evidence_ids["callsite"])
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()

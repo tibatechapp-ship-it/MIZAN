@@ -87,7 +87,10 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1390 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Interprocedural taint extension | [D2 evidence boundary](docs/security/MIZAN_INTERPROCEDURAL_TAINT_D2_EXTENSION.md) |
+| Continuous project snapshots | [D8 deterministic snapshots](docs/security/MIZAN_INTELLIGENCE_CORE_D8.md) |
+| Scheduled intelligence runner | [D11 read-only snapshot runner](docs/security/MIZAN_INTELLIGENCE_CORE_D11.md) |
+| Test suite | **1404 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
