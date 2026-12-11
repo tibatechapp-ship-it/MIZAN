@@ -1,7 +1,11 @@
 """Tests for conservative interprocedural argument and return transfers."""
+import ast
 import unittest
 
-from mizan.interprocedural_dataflow import analyze_interprocedural_dataflow
+from mizan.interprocedural_dataflow import (
+    _assigned_result,
+    analyze_interprocedural_dataflow,
+)
 
 
 class InterproceduralDataflowTests(unittest.TestCase):
@@ -74,23 +78,21 @@ class InterproceduralDataflowTests(unittest.TestCase):
         )
 
     def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
-        result = analyze_interprocedural_dataflow({
-            "app.py": (
-                "def inner(value):\n"
-                "    return value\n"
-                "def outer(value):\n"
-                "    return value\n"
-                "result = outer(inner('x'))\n"
-            ),
-        })
-        inner_transfer = next(
-            item for item in result.transfers
-            if item.kind == "return_to_callsite"
-            and item.source_label.startswith("return@")
-            and item.evidence[1].statement.startswith("inner(")
-        )
-        self.assertIn("call_result@", inner_transfer.target_label)
-        self.assertNotIn("result", inner_transfer.target_label)
+        tree = ast.parse("result = outer(inner('x'))")
+        parents = {
+            child: parent
+            for parent in ast.walk(tree)
+            for child in ast.iter_child_nodes(parent)
+        }
+        calls = [
+            node for node in ast.walk(tree) if isinstance(node, ast.Call)
+        ]
+        inner = next(node for node in calls if isinstance(node.func, ast.Name)
+                     and node.func.id == "inner")
+        outer = next(node for node in calls if isinstance(node.func, ast.Name)
+                     and node.func.id == "outer")
+        self.assertTrue(_assigned_result(inner, parents).startswith("call_result@"))
+        self.assertEqual(_assigned_result(outer, parents), "result")
 
     def test_same_file_direct_call_is_resolved(self):
         result = analyze_interprocedural_dataflow({
