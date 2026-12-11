@@ -111,7 +111,7 @@ class ContextualRiskTests(unittest.TestCase):
         from mizan.intelligence_graph import GraphEvidence, build_intelligence_graph
 
         graph = build_intelligence_graph(
-            {"app.py": "value = input()\\n"},
+            {"app.py": "value = input()\n"},
             evidence_records=[
                 GraphEvidence(
                     evidence_id="ev-finding-graph",
