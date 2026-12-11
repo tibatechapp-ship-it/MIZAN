@@ -180,6 +180,32 @@ class ContextualRiskTests(unittest.TestCase):
                 SimpleNamespace(nodes=(), evidence=()), item
             )
 
+    def test_contextual_risk_rejects_duplicate_graph_evidence_ids(self):
+        from types import SimpleNamespace
+
+        evidence = SimpleNamespace(
+            evidence_id="ev-duplicate",
+            path="app.py",
+            start_line=1,
+            statement="value = input()",
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        graph = SimpleNamespace(
+            nodes=(SimpleNamespace(
+                kind="finding", label="F-duplicate", node_id="node-duplicate"
+            ),),
+            evidence=(evidence, evidence),
+        )
+        item = ContextualRiskInput(
+            "F-duplicate", "low", 0.5, (),
+            (RiskEvidence(
+                "ev-duplicate", "value = input()", path="app.py", line=1
+            ),),
+        )
+        with self.assertRaisesRegex(ValueError, "duplicate graph evidence_id"):
+            assess_graph_finding_context(graph, item)
+
     def test_digest_is_deterministic(self):
         item = ContextualRiskInput(
             "F-7", "medium", 0.7,
