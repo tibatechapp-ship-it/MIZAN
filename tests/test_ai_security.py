@@ -33,10 +33,10 @@ class AISecurityTests(unittest.TestCase):
     def test_augmented_request_alias_is_reported_at_model_call(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handle(request):\\n"
-                "    prompt = 'system prompt'\\n"
-                "    prompt += request.args.get('q')\\n"
-                "    client.chat.completions.create(messages=prompt)\\n"
+                "def handle(request):\n"
+                "    prompt = 'system prompt'\n"
+                "    prompt += request.args.get('q')\n"
+                "    client.chat.completions.create(messages=prompt)\n"
             ),
         })
         self.assertIn(
@@ -47,10 +47,10 @@ class AISecurityTests(unittest.TestCase):
     def test_augmented_model_output_alias_remains_tainted_for_sink(self):
         result = analyze_ai_security({
             "app.py": (
-                "def handle():\\n"
-                "    response = client.chat.completions.create(messages='safe')\\n"
-                "    response += 'suffix'\\n"
-                "    eval(response)\\n"
+                "def handle():\n"
+                "    response = client.chat.completions.create(messages='safe')\n"
+                "    response += 'suffix'\n"
+                "    eval(response)\n"
             ),
         })
         self.assertIn(
