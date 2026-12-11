@@ -63,10 +63,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_variadic_arguments_remain_explicitly_unmapped(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def clean(value, *args):\\n"
-                "    return value\\n"
-                "def caller():\\n"
-                "    return clean('x', 'y')\\n"
+                "def clean(value, *args):\n"
+                "    return value\n"
+                "def caller():\n"
+                "    return clean('x', 'y')\n"
             ),
         })
         self.assertTrue(
@@ -79,10 +79,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_keyword_only_parameter_is_not_bound_positionally(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def clean(value, *, suffix):\\n"
-                "    return value + suffix\\n"
-                "def caller():\\n"
-                "    return clean('x', '!')\\n"
+                "def clean(value, *, suffix):\n"
+                "    return value + suffix\n"
+                "def caller():\n"
+                "    return clean('x', '!')\n"
             ),
         })
         self.assertIn(
@@ -93,12 +93,12 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
-                "def inner(value):\\n"
-                "    return value\\n"
-                "def outer(value):\\n"
-                "    return value\\n"
-                "def caller():\\n"
-                "    return outer(inner('x'))\\n"
+                "def inner(value):\n"
+                "    return value\n"
+                "def outer(value):\n"
+                "    return value\n"
+                "def caller():\n"
+                "    return outer(inner('x'))\n"
             ),
         })
         inner_transfer = next(
