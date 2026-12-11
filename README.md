@@ -229,7 +229,6 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/security/MIZAN_AI_SECURITY_D5.md`](docs/security/MIZAN_AI_SECURITY_D5.md) | static LLM and MCP trust-boundary checks |
 | [`docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md`](docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md) | human-gated repair verification integration |
 | [`docs/security/MIZAN_PROJECT_INTELLIGENCE_D7.md`](docs/security/MIZAN_PROJECT_INTELLIGENCE_D7.md) | deterministic project snapshot deltas |
-| [`docs/security/MIZAN_BENCHMARK_GATE_D9.md`](docs/security/MIZAN_BENCHMARK_GATE_D9.md) | reproducible metrics and evidence-based publication gate |
 | [`docs/security/EXTERNAL_ADAPTER_CONTRACT.md`](docs/security/EXTERNAL_ADAPTER_CONTRACT.md) | safe optional-adapter lifecycle, provenance and fail-closed contract |
 | [`docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md`](docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md) | global research matrix and staged decisions (historical snapshot; refresh before relying on status) |
 | [`SECURITY.md`](SECURITY.md) | disclosure policy |
