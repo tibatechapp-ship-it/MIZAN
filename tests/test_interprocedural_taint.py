@@ -81,16 +81,16 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route(request):\\n"
-                "    command = request.args.get('cmd')\\n"
-                "    command += '-suffix'\\n"
-                "    execute(command)\\n"
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    command = request.args.get('cmd')\n"
+                "    command += '-suffix'\n"
+                "    execute(command)\n"
             ),
         })
         self.assertTrue(any(
@@ -101,15 +101,15 @@ class InterproceduralTaintTests(unittest.TestCase):
         result = analyze_interprocedural_taint({
             "pkg/__init__.py": "",
             "pkg/worker.py": (
-                "import subprocess\\n"
-                "def execute(command):\\n"
-                "    command += '-suffix'\\n"
-                "    subprocess.run(command, shell=True)\\n"
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    command += '-suffix'\n"
+                "    subprocess.run(command, shell=True)\n"
             ),
             "app.py": (
-                "from pkg.worker import execute\\n"
-                "def route(request):\\n"
-                "    execute(request.args.get('cmd'))\\n"
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
             ),
         })
         self.assertTrue(any(
