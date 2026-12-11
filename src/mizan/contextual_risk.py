@@ -198,3 +198,64 @@ def assessment_digest(result: ContextualRiskAssessment) -> str:
         result.to_dict(), sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+@dataclass(frozen=True, slots=True)
+class ContextualRiskGraphLink:
+    schema: str
+    finding_id: str
+    finding_node_id: str
+    assessment: ContextualRiskAssessment
+    execution_performed: bool = False
+    runtime_reachability: str = "not_assessed"
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": self.schema,
+            "finding_id": self.finding_id,
+            "finding_node_id": self.finding_node_id,
+            "assessment": self.assessment.to_dict(),
+            "execution_performed": self.execution_performed,
+            "runtime_reachability": self.runtime_reachability,
+        }
+
+
+def assess_graph_finding_context(
+    graph,
+    item: ContextualRiskInput,
+) -> ContextualRiskGraphLink:
+    """Attach an evidence-backed risk assessment to an existing graph finding."""
+    assessment = assess_contextual_risk(item)
+    nodes = getattr(graph, "nodes", None)
+    graph_evidence = getattr(graph, "evidence", None)
+    if nodes is None or graph_evidence is None:
+        raise TypeError("graph must expose nodes and evidence collections")
+    evidence_by_id = {record.evidence_id: record for record in graph_evidence}
+    for supplied in item.evidence:
+        indexed = evidence_by_id.get(supplied.evidence_id)
+        if indexed is None:
+            raise ValueError(
+                f"context evidence {supplied.evidence_id!r} is not present in the graph"
+            )
+        if (
+            indexed.path != supplied.path
+            or indexed.start_line != supplied.line
+            or indexed.statement != supplied.statement
+        ):
+            raise ValueError(
+                f"context evidence {supplied.evidence_id!r} does not match graph evidence"
+            )
+    finding = next((
+        node for node in nodes
+        if node.kind == "finding" and node.label == assessment.finding_id
+    ), None)
+    if finding is None:
+        raise ValueError(
+            f"finding {assessment.finding_id!r} does not exist in the supplied graph"
+        )
+    return ContextualRiskGraphLink(
+        schema="mizan.contextual-risk-graph-link.v1",
+        finding_id=assessment.finding_id,
+        finding_node_id=finding.node_id,
+        assessment=assessment,
+    )

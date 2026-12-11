@@ -16,6 +16,7 @@ from .repository_analysis import RepositoryAnalysisResult, analyze_python_reposi
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .interprocedural_taint import analyze_interprocedural_taint
+from .ai_security import analyze_ai_security
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -449,6 +450,54 @@ def build_intelligence_graph(
                          "static_candidate", ev_id)
         add_edge(source_node, sink_node, "taint_flows_to",
                  "static_dataflow_candidate", evidence_ids["callsite"])
+
+    # Integrate static AI security candidates into the same evidence graph.
+    ai_security = analyze_ai_security(python_sources)
+    for diagnostic in ai_security.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+            "message": diagnostic["message"],
+        })
+    for finding in ai_security.findings:
+        finding_node = add_node(
+            "finding", finding.finding_id,
+            path=finding.path,
+            identity=("finding", finding.finding_id),
+        )
+        signal_node = add_node(
+            "ai_security_candidate",
+            f"{finding.kind}:{finding.severity}",
+            path=finding.path,
+            identity=("ai_security_candidate", finding.finding_id),
+        )
+        ev_id = _stable_id("ev_ai_", finding.finding_id)
+        record = GraphEvidence(
+            evidence_id=ev_id,
+            kind=f"ai_security_{finding.kind}",
+            path=finding.path,
+            start_line=finding.start_line,
+            start_column=finding.start_column,
+            end_line=finding.end_line,
+            end_column=finding.end_column,
+            statement=finding.statement,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+            finding_id=finding.finding_id,
+        )
+        evidence.setdefault(ev_id, record)
+        evidence_node = add_node(
+            "evidence", ev_id, path=finding.path,
+            identity=("evidence", ev_id),
+        )
+        add_edge(finding_node, signal_node, "classified_as",
+                 "static_candidate", ev_id)
+        add_edge(finding_node, evidence_node, "supported_by",
+                 "not_runtime_verified", ev_id)
+        if finding.path in file_nodes:
+            add_edge(evidence_node, file_nodes[finding.path],
+                     "located_in", "declared", ev_id)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()

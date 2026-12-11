@@ -189,6 +189,27 @@ class IntelligenceGraphTests(unittest.TestCase):
         ))
         self.assertFalse(graph.execution_performed)
 
+    def test_graph_integrates_ai_security_findings(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "def handle(request):\n"
+                "    prompt = request.args.get('q')\n"
+                "    response = client.chat.completions.create(messages=prompt)\n"
+            ),
+        })
+        self.assertTrue(any(
+            node.kind == "ai_security_candidate"
+            for node in graph.nodes
+        ))
+        self.assertTrue(any(
+            item.kind == "ai_security_untrusted_input_to_model"
+            for item in graph.evidence
+        ))
+        self.assertTrue(any(
+            node.kind == "finding" for node in graph.nodes
+        ))
+        self.assertFalse(graph.execution_performed)
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
