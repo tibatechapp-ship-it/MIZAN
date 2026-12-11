@@ -86,6 +86,26 @@ class ContextualRiskTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             assess_contextual_risk(item)
 
+    def test_invalid_evidence_line_type_is_rejected(self):
+        record = RiskEvidence(
+            "ev-line", "source location", path="app.py", line=True
+        )
+        item = ContextualRiskInput("F-8", "low", 0.5, (), (record,))
+        with self.assertRaises(ValueError):
+            assess_contextual_risk(item)
+
+    def test_context_fact_requires_string_values(self):
+        item = ContextualRiskInput(
+            "F-9", "low", 0.5,
+            (RiskFact("exposure", "internet", "ev-1"),),
+            (self.evidence("ev-1"),),
+        )
+        malformed = ContextualRiskInput(
+            item.finding_id, item.base_severity, item.confidence,
+            (RiskFact("exposure", "internet", "ev-1"),), item.evidence,
+        )
+        self.assertEqual(assess_contextual_risk(malformed).contextual_score, 30)
+
     def test_digest_is_deterministic(self):
         item = ContextualRiskInput(
             "F-7", "medium", 0.7,
