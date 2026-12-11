@@ -161,6 +161,34 @@ class IntelligenceGraphTests(unittest.TestCase):
                 evidence_records=[record],
             )
 
+    def test_external_evidence_cannot_overwrite_generated_ai_evidence(self):
+        sources = {
+            "app.py": (
+                "def handle(request):\\n"
+                "    prompt = request.args.get('q')\\n"
+                "    response = client.chat.completions.create(messages=prompt)\\n"
+            ),
+        }
+        generated = build_intelligence_graph(sources)
+        ai_record = next(
+            item for item in generated.evidence
+            if item.kind == "ai_security_untrusted_input_to_model"
+        )
+        collision = GraphEvidence(
+            evidence_id=ai_record.evidence_id,
+            kind="caller_supplied_override",
+            path=ai_record.path,
+            start_line=ai_record.start_line,
+            start_column=ai_record.start_column,
+            end_line=ai_record.end_line,
+            end_column=ai_record.end_column,
+            statement=ai_record.statement,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        with self.assertRaisesRegex(ValueError, "collides with existing graph evidence"):
+            build_intelligence_graph(sources, evidence_records=[collision])
+
     def test_external_evidence_coordinates_reject_boolean_values(self):
         record = GraphEvidence(
             evidence_id="ev-bool-coordinate",
