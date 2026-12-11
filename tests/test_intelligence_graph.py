@@ -157,8 +157,37 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             build_intelligence_graph(
-                {"app.py": "value = 1\\n"}, evidence_records=[record]
+                {"app.py": "value = 1\n"}, evidence_records=[record]
             )
+
+    def test_graph_includes_interprocedural_taint_candidate_and_evidence(self):
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": (
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
+            ),
+            "app.py": (
+                "from pkg.worker import execute\n"
+                "def route(request):\n"
+                "    execute(request.args.get('cmd'))\n"
+            ),
+        })
+        self.assertTrue(any(
+            node.kind == "interprocedural_attack_candidate"
+            for node in graph.nodes
+        ))
+        self.assertTrue(any(
+            edge.relation == "taint_flows_to"
+            and edge.resolution == "static_dataflow_candidate"
+            for edge in graph.edges
+        ))
+        self.assertTrue(any(
+            item.kind == "interprocedural_source_process_execution"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
 
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
