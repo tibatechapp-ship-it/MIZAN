@@ -342,7 +342,14 @@ def analyze_interprocedural_dataflow(
             if return_span is None or call_span is None:
                 continue
             return_text = ast.get_source_segment(py_sources[call_record.target_path], returned.value) or ast.dump(returned.value, include_attributes=False)
-            call_text = result_label
+            # Preserve the concrete nested call expression as source evidence;
+            # the result label is a separate semantic target, not source text.
+            call_text = (
+                ast.get_source_segment(
+                    py_sources[call_record.source_path], call_node
+                )
+                or ast.dump(call_node, include_attributes=False)
+            )
             evidence = (
                 TransferEvidence(
                     _identifier("ev_", call_record.target_path, return_span, "return"),
