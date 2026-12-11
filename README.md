@@ -87,7 +87,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1362 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1376 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -225,6 +225,10 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
 | [`docs/security/BENCHMARK_EVIDENCE_STRATEGY.md`](docs/security/BENCHMARK_EVIDENCE_STRATEGY.md) | corpus governance, metrics, differential evaluation and acceptance gates |
+| [`docs/security/MIZAN_ATTACK_PATH_CORRELATION_D4.md`](docs/security/MIZAN_ATTACK_PATH_CORRELATION_D4.md) | bounded evidence-backed attack path correlation |
+| [`docs/security/MIZAN_AI_SECURITY_D5.md`](docs/security/MIZAN_AI_SECURITY_D5.md) | static LLM and MCP trust-boundary checks |
+| [`docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md`](docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md) | human-gated repair verification integration |
+| [`docs/security/MIZAN_PROJECT_INTELLIGENCE_D7.md`](docs/security/MIZAN_PROJECT_INTELLIGENCE_D7.md) | deterministic project snapshot deltas |
 | [`docs/security/EXTERNAL_ADAPTER_CONTRACT.md`](docs/security/EXTERNAL_ADAPTER_CONTRACT.md) | safe optional-adapter lifecycle, provenance and fail-closed contract |
 | [`docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md`](docs/security/GLOBAL_RESEARCH_INTEGRATION_MATRIX_2026-12-06.md) | global research matrix and staged decisions (historical snapshot; refresh before relying on status) |
 | [`SECURITY.md`](SECURITY.md) | disclosure policy |
