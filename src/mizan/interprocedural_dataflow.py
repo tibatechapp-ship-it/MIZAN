@@ -241,9 +241,13 @@ def analyze_interprocedural_dataflow(
                 continue
             if index < len(parameters):
                 mapped.append((argument, parameters[index][0]))
-            elif target_function.args.vararg is None:
+            else:
                 diagnostics.append({
-                    "code": "argument_arity_unmatched",
+                    "code": (
+                        "variadic_positional_argument_not_mapped"
+                        if target_function.args.vararg is not None
+                        else "argument_arity_unmatched"
+                    ),
                     "path": call_record.source_path,
                     "line": int(argument.lineno),
                     "message": "Positional argument has no matching declared parameter.",
