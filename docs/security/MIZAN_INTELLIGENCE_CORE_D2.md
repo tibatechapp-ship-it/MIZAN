@@ -13,7 +13,7 @@ D2 adds static argument-to-parameter, parameter-to-return, and return-to-callsit
 - Every transfer and composed path is static and marked `not_runtime_verified`.
 - Multi-hop composition keys formal parameters by declaration location, not by parameter name alone.
 - Composition is bounded by `max_hops` (default 12 transfers) and `max_paths` (default 1,000 paths); depth, path-count, and recursive-call boundaries produce diagnostics.
-- Nested-call composition requires exact AST call-expression start-position matches. Variable aliases, assignment propagation, branch joins, and expression semantics are not inferred.
+- Nested-call composition requires exact full AST-span matches between a returned call expression and the enclosing call's actual argument. Variable aliases, assignment propagation, branch joins, and expression semantics are not inferred.
 
 ## Explicit limits
 
