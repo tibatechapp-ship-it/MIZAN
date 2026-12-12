@@ -242,11 +242,14 @@ def _compose_multi_hop_paths(
             walk(target, chosen + (transfer,), visited | {target})
 
     starts = sorted(
-        (source, transfer)
-        for source, edges in adjacency.items()
-        for _, transfer in edges
-        if transfer.kind == "argument_to_parameter"
-    , key=lambda item: (repr(item[0]), item[1].transfer_id))
+        [
+            (source, transfer)
+            for source, edges in adjacency.items()
+            for _, transfer in edges
+            if transfer.kind == "argument_to_parameter"
+        ],
+        key=lambda item: (repr(item[0]), item[1].transfer_id),
+    )
     for source, transfer in starts:
         if len(paths) >= max_paths:
             truncated = True
