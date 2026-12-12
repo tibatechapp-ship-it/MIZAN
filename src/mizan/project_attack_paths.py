@@ -140,11 +140,21 @@ def _dotted_name(node: ast.AST) -> str | None:
 
 
 def _import_bindings(tree: ast.Module, path: str):
-    """Return only explicit import bindings; never infer a module from a function name."""
+    """Return module-scope import bindings; nested imports remain unresolved."""
     module_aliases: dict[str, str] = {}
     from_aliases: dict[str, tuple[str, str]] = {}
     diagnostics = []
+    top_level_import_ids = {
+        id(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+    }
     for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in top_level_import_ids:
+            diagnostics.append({
+                "code": "scoped_import_not_resolved",
+                "path": path,
+                "line": int(getattr(node, "lineno", 1)),
+            })
+    for node in tree.body:
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.asname:
@@ -173,7 +183,6 @@ def _import_bindings(tree: ast.Module, path: str):
                     continue
                 from_aliases[alias.asname or alias.name] = (node.module, alias.name)
     return module_aliases, from_aliases, diagnostics
-
 
 def _resolve_call_target(
     func: ast.AST,
