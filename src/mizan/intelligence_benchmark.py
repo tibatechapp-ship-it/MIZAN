@@ -50,6 +50,9 @@ def evaluate_intelligence_benchmark(
     run_output_digests: list[str] | None = None,
     comparators: list[Mapping] | None = None,
     rights_review_manifest: Mapping | None = None,
+    file_accounting: Mapping | None = None,
+    unsupported_constructs: int | None = None,
+    execution_profile: Mapping | None = None,
 ) -> dict:
     """Evaluate immutable, reviewed expected/predicted labels without tool consensus."""
     if not all(isinstance(value, str) and value.strip() for value in (
@@ -62,6 +65,34 @@ def evaluate_intelligence_benchmark(
         raise ValueError("invalid rights_review_status")
     if not isinstance(cases, list) or not cases:
         raise ValueError("cases must be a non-empty list")
+    if not isinstance(file_accounting, Mapping):
+        raise ValueError("file_accounting is required")
+    file_keys = ("total_files", "assessed_files", "skipped_files")
+    if any(type(file_accounting.get(key)) is not int or file_accounting[key] < 0 for key in file_keys):
+        raise ValueError("file_accounting counts must be non-negative integers")
+    if file_accounting["total_files"] != file_accounting["assessed_files"] + file_accounting["skipped_files"]:
+        raise ValueError("total_files must equal assessed_files + skipped_files")
+    if type(unsupported_constructs) is not int or unsupported_constructs < 0:
+        raise ValueError("unsupported_constructs must be a non-negative integer")
+    if not isinstance(execution_profile, Mapping):
+        raise ValueError("execution_profile is required")
+    command = execution_profile.get("command")
+    exclusions = execution_profile.get("exclusions")
+    timeout = execution_profile.get("timeout_seconds")
+    environment = execution_profile.get("environment")
+    if (not isinstance(command, list) or not command
+            or any(not isinstance(item, str) or not item.strip() for item in command)):
+        raise ValueError("execution_profile.command must be a non-empty string list")
+    if (not isinstance(exclusions, list)
+            or any(not isinstance(item, str) or not item.strip() for item in exclusions)):
+        raise ValueError("execution_profile.exclusions must be a string list")
+    if type(timeout) not in (int, float) or timeout <= 0:
+        raise ValueError("execution_profile.timeout_seconds must be positive")
+    if (not isinstance(environment, Mapping)
+            or any(not isinstance(key, str) or not key.strip()
+                   or not isinstance(value, str) or not value.strip()
+                   for key, value in environment.items())):
+        raise ValueError("execution_profile.environment must map non-empty strings to non-empty strings")
     required = (
         "case_id", "source_ref", "commit", "license", "file", "sha256",
         "rule_id", "language", "expected", "predicted", "reviewer", "rationale",
@@ -167,6 +198,14 @@ def evaluate_intelligence_benchmark(
         },
         "engine_revision": engine_revision,
         "case_count": len(normalized),
+        "file_accounting": dict(file_accounting),
+        "unsupported_constructs": unsupported_constructs,
+        "execution_profile": {
+            "command": list(command),
+            "exclusions": list(exclusions),
+            "timeout_seconds": timeout,
+            "environment": dict(environment),
+        },
         "metrics": _metrics(normalized),
         "by_rule": {key: _metrics(value) for key, value in sorted(by_rule.items())},
         "by_language": {key: _metrics(value) for key, value in sorted(by_language.items())},
