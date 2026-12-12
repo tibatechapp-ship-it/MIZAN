@@ -75,6 +75,14 @@ the slowest pass, not the sum:
 mizan full-scan . --jobs 4
 ```
 
+The evidence-backed project graph is available separately:
+
+```bash
+mizan project-intel . --output mizan-project-intel.json
+```
+
+`project-intel` indexes Python source only, skips hidden/build/vendor directories and symlinks, and applies file-count and byte limits. Its JSON includes source digests, graph evidence, collection diagnostics and an explicit static-only verification boundary. Exit code `2` means the inventory is incomplete; it is not a clean result.
+
 ## Measured, not marketed
 
 Every number below is reproducible from the project's own changelog and CI —
