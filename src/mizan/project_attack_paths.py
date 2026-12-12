@@ -145,9 +145,10 @@ def _scope_statements(tree: ast.Module):
             bindings = LocalBindings(args)
             for statement in node.body:
                 bindings.visit(statement)
-            bindings.names.difference_update(
-                bindings.global_names | bindings.nonlocal_names
-            )
+            # A global declaration may resolve the module import; a nonlocal
+            # declaration resolves an enclosing function binding, not the module.
+            bindings.names.difference_update(bindings.global_names)
+            bindings.names.update(bindings.nonlocal_names)
             self.items.append((node.name, node.body, bindings.names))
             self.generic_visit(node)
 
