@@ -168,6 +168,54 @@ class InterproceduralDataflowTests(unittest.TestCase):
         self.assertFalse(result.execution_performed)
         self.assertEqual(result.runtime_reachability, "not_assessed")
 
+    def test_composes_nested_calls_across_modules(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/first.py": "def first(value):\\n    return value\\n",
+            "pkg/second.py": "def second(value):\\n    return value\\n",
+            "pkg/third.py": "def third(value):\\n    return value\\n",
+            "app.py": (
+                "from pkg.first import first\\n"
+                "from pkg.second import second\\n"
+                "from pkg.third import third\\n"
+                "def entry():\\n"
+                "    return third(second(first('input')))\\n"
+            ),
+        })
+        self.assertTrue(result.paths, result.to_dict())
+        self.assertTrue(any(
+            len(path.function_declarations) >= 3
+            and len({item.path for item in path.evidence}) >= 4
+            for path in result.paths
+        ), result.to_dict())
+
+    def test_multi_hop_path_count_limit_is_reported_only_on_truncation(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def first(value):\\n"
+                "    return value\\n"
+                "def second(value):\\n"
+                "    return value\\n"
+                "def third(value):\\n"
+                "    return value\\n"
+                "def alpha():\\n"
+                "    return third(second(first('a')))\\n"
+                "def fourth(value):\\n"
+                "    return value\\n"
+                "def fifth(value):\\n"
+                "    return value\\n"
+                "def sixth(value):\\n"
+                "    return value\\n"
+                "def beta():\\n"
+                "    return sixth(fifth(fourth('b')))\\n"
+            ),
+        }, max_paths=1)
+        self.assertEqual(len(result.paths), 1)
+        self.assertIn(
+            "multi_hop_path_limit_reached",
+            {item["code"] for item in result.diagnostics},
+        )
+
     def test_multi_hop_depth_limit_is_reported(self):
         result = analyze_interprocedural_dataflow({
             "app.py": (
