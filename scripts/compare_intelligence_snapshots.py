@@ -24,7 +24,7 @@ def main() -> int:
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(target.name + ".tmp")
         temporary.write_text(
-            json.dumps(delta, sort_keys=True, indent=2, ensure_ascii=False) + "\\n",
+            json.dumps(delta, sort_keys=True, indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
         )
         temporary.replace(target)
