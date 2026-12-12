@@ -36,8 +36,12 @@ def main() -> int:
         f"MIZAN snapshot delta: {status} | "
         f"added_findings={len(delta['delta']['finding_changes']['added'])} "
         f"removed_findings={len(delta['delta']['finding_changes']['removed'])} "
-        f"changed_files={len(delta['delta']['source_changes']['changed'])}"
+        f"changed_files={len(delta['delta']['source_changes']['changed'])} "
+        f"baseline_migration={delta.get('baseline_migration', False)}"
     )
+    if delta.get("baseline_migration") is True:
+        print("Legacy complete baseline lacks provenance; current snapshot establishes the provenance baseline.")
+        return 0
     return 0 if status == "complete" else 2
 
 
