@@ -8,20 +8,27 @@ on:
     paths:
       - ".github/workflows/mizan-intelligence-snapshot.yml"
       - "src/mizan/project_monitor.py"
+      - "src/mizan/project_surface_inventory.py"
       - "src/mizan/attack_paths.py"
       - "src/mizan/ai_security.py"
       - "src/mizan/interprocedural_taint.py"
+      - "src/mizan/interprocedural_dataflow.py"
       - "src/mizan/scheduled_intelligence.py"
       - "src/mizan/intelligence_graph.py"
       - "src/mizan/project_snapshots.py"
+      - "src/mizan/project_intelligence.py"
       - "scripts/build_intelligence_snapshot.py"
+      - "scripts/compare_intelligence_snapshots.py"
       - "tests/test_project_monitor.py"
       - "tests/test_attack_paths.py"
       - "tests/test_ai_security.py"
       - "tests/test_interprocedural_taint.py"
+      - "tests/test_project_snapshots.py"
+      - "tests/test_project_intelligence.py"
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: mizan-intelligence-snapshot-${{ github.ref }}
@@ -29,11 +36,12 @@ concurrency:
 
 jobs:
   snapshot:
-    name: Build read-only intelligence snapshot
+    name: Build and compare read-only intelligence snapshots
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Checkout immutable revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -51,15 +59,60 @@ jobs:
 
       - name: Build bounded snapshot
         run: |
-          python scripts/build_intelligence_snapshot.py \
-            --root . \
-            --output mizan-intelligence-snapshot.json \
+          python scripts/build_intelligence_snapshot.py \\
+            --root . \\
+            --output mizan-intelligence-snapshot.json \\
             --engine-revision "$GITHUB_SHA"
 
+      - name: Find and download previous successful snapshot
+        id: previous
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous="$(gh run list \\
+            --workflow mizan-intelligence-snapshot.yml \\
+            --branch "$GITHUB_REF_NAME" \\
+            --status success --limit 1 \\
+            --json databaseId,headSha \\
+            --jq '.[0] | if . then "\\(.databaseId) \\(.headSha)" else "" end')"
+          if [ -z "$previous" ]; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "No prior successful snapshot; this run establishes the baseline."
+          else
+            read -r run_id previous_sha <<< "$previous"
+            mkdir -p previous-snapshot
+            gh run download "$run_id" \\
+              --name "mizan-intelligence-snapshot-$previous_sha" \\
+              --dir previous-snapshot
+            test -s previous-snapshot/mizan-intelligence-snapshot.json
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Compare against previous snapshot
+        if: steps.previous.outputs.found == 'true'
+        run: |
+          python scripts/compare_intelligence_snapshots.py \\
+            --before previous-snapshot/mizan-intelligence-snapshot.json \\
+            --after mizan-intelligence-snapshot.json \\
+            --output mizan-intelligence-delta.json
+
       - name: Upload snapshot artifact
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: mizan-intelligence-snapshot-${{ github.sha }}
           path: mizan-intelligence-snapshot.json
-          if-no-files-found: error
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Upload snapshot delta artifact
+        if: always() && hashFiles('mizan-intelligence-delta.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mizan-intelligence-delta-${{ github.sha }}
+          path: mizan-intelligence-delta.json
+          if-no-files-found: warn
           retention-days: 30
