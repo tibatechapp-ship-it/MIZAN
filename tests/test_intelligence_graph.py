@@ -284,6 +284,84 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertFalse(graph.execution_performed)
         self.assertEqual(graph.runtime_reachability, "not_assessed")
 
+    def test_remediation_report_links_only_to_indexed_finding(self):
+        record = GraphEvidence(
+            evidence_id="ev-finding-123",
+            kind="source_location",
+            path="app.py",
+            start_line=1,
+            start_column=0,
+            end_line=1,
+            end_column=5,
+            statement="value",
+            claim_level="static",
+            verification_status="not_runtime_verified",
+            finding_id="finding-123",
+        )
+        report = {
+            "schema": "mizan.repair-verification.v1",
+            "request": {
+                "schema": "repair-request.v1",
+                "finding_id": "finding-123",
+            },
+            "head_before": "a" * 40,
+            "patch": {"applied": True, "changed_files": ["app.py"]},
+            "tests": {"ran": True, "passed": True, "returncode": 0},
+            "finding_check": {
+                "original_finding_id": "finding-123",
+                "original_still_fires": False,
+                "new_findings_count": 0,
+                "custom_rules_errors": [],
+            },
+            "verified": True,
+            "transfer": {"requested": False, "done": False},
+            "human_review_required": True,
+        }
+        graph = build_intelligence_graph(
+            {"app.py": "value = 1\n"},
+            evidence_records=[record],
+            remediation_reports=[report],
+        )
+        self.assertTrue(any(node.kind == "remediation" for node in graph.nodes))
+        self.assertTrue(any(node.kind == "verification_report" for node in graph.nodes))
+        self.assertTrue(any(
+            edge.relation == "addresses_finding"
+            and edge.resolution == "verified_static"
+            for edge in graph.edges
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
+    def test_remediation_report_without_indexed_finding_is_not_fabricated(self):
+        report = {
+            "schema": "mizan.repair-verification.v1",
+            "request": {"schema": "repair-request.v1", "finding_id": "absent"},
+            "head_before": "b" * 40,
+            "patch": {"applied": True, "changed_files": ["app.py"]},
+            "tests": {"ran": True, "passed": True, "returncode": 0},
+            "finding_check": {
+                "original_finding_id": "absent",
+                "original_still_fires": False,
+                "new_findings_count": 0,
+                "custom_rules_errors": [],
+            },
+            "verified": True,
+            "transfer": {"requested": False, "done": False},
+            "human_review_required": True,
+        }
+        graph = build_intelligence_graph(
+            {"app.py": "value = 1\n"},
+            remediation_reports=[report],
+        )
+        self.assertFalse(any(
+            node.kind == "finding" and node.label == "absent"
+            for node in graph.nodes
+        ))
+        self.assertIn(
+            "remediation_finding_not_indexed",
+            {item["code"] for item in graph.diagnostics},
+        )
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
