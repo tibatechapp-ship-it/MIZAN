@@ -108,23 +108,23 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_function_local_assignment_after_call_shadows_module_import(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from worker import run\\n"
-                "def entry():\\n"
-                "    run(input())\\n"
-                "    run = local_handler\\n"
+                "from worker import run\n"
+                "def entry():\n"
+                "    run(input())\n"
+                "    run = local_handler\n"
             ),
-            "worker.py": "def run(value):\\n    eval(value)\\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
         })
         self.assertEqual(result.candidates, ())
 
     def test_function_parameter_shadows_module_import(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from worker import run\\n"
-                "def entry(run):\\n"
-                "    run(input())\\n"
+                "from worker import run\n"
+                "def entry(run):\n"
+                "    run(input())\n"
             ),
-            "worker.py": "def run(value):\\n    eval(value)\\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
         })
         self.assertEqual(result.candidates, ())
 
