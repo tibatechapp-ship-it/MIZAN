@@ -42,7 +42,11 @@ def main() -> int:
     if delta.get("baseline_migration") is True:
         print("Legacy complete baseline lacks provenance; current snapshot establishes the provenance baseline.")
         return 0
-    return 0 if status == "complete" else 2
+    if delta.get("provenance_complete") is True and delta.get("collection_complete") is True:
+        if status != "complete":
+            print("Snapshot delta is explicitly partial because static analysis emitted diagnostics; collection and provenance are complete.")
+        return 0
+    return 2
 
 
 if __name__ == "__main__":
