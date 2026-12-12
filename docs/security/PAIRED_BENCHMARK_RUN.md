@@ -27,7 +27,11 @@ files. Both tools scan that exact same staged directory. The common intake
 excludes test, vendored, generated, locale, cache, build, and legacy-doc
 trees, plus `test_*.py` and `conftest.py`. The manifest records every
 included relative path and its SHA-256, the staged inventory digest, and
-whether the staged tree and original source tree remained unchanged.
+whether the staged tree and original source tree remained unchanged. Scanner
+policy files (`.mizan/rules.json`, `.bandit`, `pyproject.toml`, `setup.cfg`,
+`tox.ini`) are copied into the same staged root when present and individually
+hashed; this preserves MIZAN custom-rule input and any applicable Bandit
+configuration rather than silently dropping configuration during staging.
 
 This is a Python-only paired scope. It does not claim parity for MIZAN's
 other supported languages or non-Python scanner families. The raw MIZAN
@@ -42,7 +46,9 @@ rule coverage.
 - `paired-run-manifest.json`: exact engine SHA, tool versions, common
   file inventory, file digests, report hashes, exit codes, and mutation checks.
 
-Bandit is pinned to 1.9.4. The workflow uses pinned GitHub Actions,
+Bandit is pinned to 1.9.4. The manifest also hashes the installed Bandit Python
+implementation and the MIZAN `src/mizan` source tree, in addition to recording
+both versions. The workflow uses pinned GitHub Actions,
 read-only repository permissions, and an artifact name derived from the
 dispatch SHA.
 
