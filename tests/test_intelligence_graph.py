@@ -29,7 +29,7 @@ class IntelligenceGraphTests(unittest.TestCase):
     def test_parameter_return_transfer_is_integrated_into_graph(self):
         graph = build_intelligence_graph({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def passthrough(value):\\n    return value\\n",
+            "pkg/worker.py": "def passthrough(value):\n    return value\n",
             "app.py": (
                 "from pkg.worker import passthrough\\n"
                 "def handle(request):\\n"
