@@ -1,0 +1,37 @@
+"""Tests for scheduled snapshot provenance and temporal comparison."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from mizan.scheduled_intelligence import (
+    build_scheduled_snapshot,
+    compare_scheduled_snapshots,
+)
+
+
+class ScheduledIntelligenceTests(unittest.TestCase):
+    def test_scheduled_snapshot_has_engine_ruleset_and_config_provenance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("value = 1\n", encoding="utf-8")
+            report = build_scheduled_snapshot(root, engine_revision="a" * 40)
+        snapshot = report["snapshot"]
+        self.assertTrue(snapshot["provenance_complete"])
+        self.assertEqual(len(snapshot["ruleset_digest"]), 64)
+        self.assertEqual(len(snapshot["config_digest"]), 64)
+        self.assertFalse(report["execution_performed"])
+
+    def test_scheduled_report_comparison_surfaces_provenance_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("value = 1\n", encoding="utf-8")
+            before = build_scheduled_snapshot(root, engine_revision="a" * 40)
+            after = build_scheduled_snapshot(root, engine_revision="b" * 40)
+        delta = compare_scheduled_snapshots(before, after)
+        self.assertEqual(delta["delta"]["status"], "complete")
+        self.assertIn("engine_revision", delta["delta"]["provenance_changes"])
+        self.assertFalse(delta["execution_performed"])
+
+
+if __name__ == "__main__":
+    unittest.main()
