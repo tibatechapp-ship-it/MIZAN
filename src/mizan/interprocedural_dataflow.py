@@ -368,6 +368,23 @@ def analyze_interprocedural_dataflow(
         if call_node is None:
             continue
 
+        enclosing = parents[call_record.source_path].get(call_node)
+        while enclosing is not None and not isinstance(
+            enclosing, (ast.FunctionDef, ast.AsyncFunctionDef)
+        ):
+            enclosing = parents[call_record.source_path].get(enclosing)
+        if (
+            call_record.source_path == call_record.target_path
+            and enclosing is not None
+            and int(enclosing.lineno) == int(target_function.lineno)
+        ):
+            diagnostics.append({
+                "code": "recursive_call_cycle_not_composed",
+                "path": call_record.source_path,
+                "line": call_record.span.start_line,
+                "message": "Recursive self-call is recorded as a bounded-analysis cycle, not expanded into another path.",
+            })
+
         parameters = _function_parameters(target_function)
         positional_parameters = [
             name for name, kind in parameters
