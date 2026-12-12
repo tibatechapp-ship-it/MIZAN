@@ -213,19 +213,23 @@ def _compose_multi_hop_paths(
                 for item in boundary_calls
             }))
             if len(function_declarations) >= 3 and chosen:
-                evidence_by_id = {}
-                for transfer in chosen:
-                    for evidence in transfer.evidence:
-                        evidence_by_id[evidence.evidence_id] = evidence
                 path_id = _identifier("dfpath_", *(item.transfer_id for item in chosen))
-                paths[path_id] = DataflowPath(
-                    path_id,
-                    chosen[0].source_label,
-                    chosen[-1].target_label,
-                    tuple(item.transfer_id for item in chosen),
-                    function_declarations,
-                    tuple(evidence_by_id[key] for key in sorted(evidence_by_id)),
-                )
+                if path_id not in paths:
+                    if len(paths) >= max_paths:
+                        truncated = True
+                        return
+                    evidence_by_id = {}
+                    for transfer in chosen:
+                        for evidence in transfer.evidence:
+                            evidence_by_id[evidence.evidence_id] = evidence
+                    paths[path_id] = DataflowPath(
+                        path_id,
+                        chosen[0].source_label,
+                        chosen[-1].target_label,
+                        tuple(item.transfer_id for item in chosen),
+                        function_declarations,
+                        tuple(evidence_by_id[key] for key in sorted(evidence_by_id)),
+                    )
             return
         for target, transfer in outgoing:
             if target in visited:
@@ -236,10 +240,9 @@ def _compose_multi_hop_paths(
                     "message": "A repeated dataflow node was skipped during bounded path composition.",
                 })
                 continue
-            if len(paths) >= max_paths:
-                truncated = True
-                return
             walk(target, chosen + (transfer,), visited | {target})
+            if truncated:
+                return
 
     starts = sorted(
         [
@@ -251,8 +254,7 @@ def _compose_multi_hop_paths(
         key=lambda item: (repr(item[0]), item[1].transfer_id),
     )
     for source, transfer in starts:
-        if len(paths) >= max_paths:
-            truncated = True
+        if truncated:
             break
         walk(
             (
