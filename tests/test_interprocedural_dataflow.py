@@ -107,8 +107,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
             and item.source_label.startswith("return@")
             and item.evidence[1].statement.startswith("inner(")
         )
-        self.assertIn("call_result@", inner_transfer.target_label)
-        self.assertNotIn("result", inner_transfer.target_label)
+        self.assertRegex(
+            inner_transfer.target_label,
+            r"^call_result@app\\.py:call_result@\\d+:\\d+$",
+        )
 
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({
