@@ -31,6 +31,29 @@ class InterproceduralDataflowTests(unittest.TestCase):
         self.assertEqual(argument.target_path, "pkg/worker.py")
         self.assertEqual(argument.target_label, "parameter@pkg/worker.py:value")
 
+    def test_direct_parameter_return_is_an_explicit_transfer(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def passthrough(value):\\n    return value\\n",
+            "app.py": (
+                "from pkg.worker import passthrough\\n"
+                "result = passthrough(request.args.get('q'))\\n"
+            ),
+        })
+        transfer = next(
+            item for item in result.transfers
+            if item.kind == "parameter_to_return"
+        )
+        self.assertEqual(
+            transfer.source_label,
+            "parameter@pkg/worker.py:value",
+        )
+        self.assertTrue(transfer.target_label.startswith("return@pkg/worker.py:"))
+        self.assertEqual(transfer.resolution, "resolved_static_parameter_return")
+        self.assertEqual(len(transfer.evidence), 2)
+        self.assertFalse(result.execution_performed)
+        self.assertEqual(result.runtime_reachability, "not_assessed")
+
     def test_starred_arguments_are_not_guessed(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
