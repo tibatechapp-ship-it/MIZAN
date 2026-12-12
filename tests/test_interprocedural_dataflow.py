@@ -34,7 +34,7 @@ class InterproceduralDataflowTests(unittest.TestCase):
     def test_direct_parameter_return_is_an_explicit_transfer(self):
         result = analyze_interprocedural_dataflow({
             "pkg/__init__.py": "",
-            "pkg/worker.py": "def passthrough(value):\\n    return value\\n",
+            "pkg/worker.py": "def passthrough(value):\n    return value\n",
             "app.py": (
                 "from pkg.worker import passthrough\\n"
                 "def handle(request):\\n"
