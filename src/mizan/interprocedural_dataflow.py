@@ -10,6 +10,7 @@ import ast
 import hashlib
 import json
 from dataclasses import asdict, dataclass
+from types import SimpleNamespace
 from typing import Mapping
 
 from .repository_analysis import analyze_python_repository
@@ -183,7 +184,58 @@ def analyze_interprocedural_dataflow(
                 functions[(path, str(node.lineno))] = node
 
     transfers: dict[str, DataflowTransfer] = {}
-    for call_record in analysis.calls:
+    call_records = list(analysis.calls)
+    seen_call_spans = {
+        (item.source_path, item.span.start_line, item.span.start_column,
+         item.span.end_line, item.span.end_column)
+        for item in call_records
+    }
+    # The call-graph primitive intentionally omits some nested call nodes.
+    # Add only calls whose exact Name reference binds to one unique local
+    # function declaration; this preserves conservative resolution.
+    for path, tree in sorted(trees.items()):
+        symbol_result = symbols[path]
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            span = _span(node)
+            func_span = _span(node.func)
+            if span is None or func_span is None:
+                continue
+            key = (path, *span)
+            if key in seen_call_spans:
+                continue
+            reference = next((
+                item for item in symbol_result.references
+                if (
+                    item.span.start_line, item.span.start_column,
+                    item.span.end_line, item.span.end_column,
+                ) == func_span
+            ), None)
+            target_symbol = next((
+                item for item in symbol_result.symbols
+                if reference is not None
+                and item.symbol_id == reference.symbol_id
+                and item.kind == "function"
+                and len(item.declarations) == 1
+            ), None)
+            if target_symbol is None:
+                continue
+            call_records.append(SimpleNamespace(
+                source_path=path,
+                caller_symbol_id=None,
+                target_path=path,
+                target_symbol_id=target_symbol.symbol_id,
+                callee_name=node.func.id,
+                resolution="direct",
+                span=SimpleNamespace(
+                    start_line=span[0], start_column=span[1],
+                    end_line=span[2], end_column=span[3],
+                ),
+            ))
+            seen_call_spans.add(key)
+
+    for call_record in call_records:
         caller_tree = trees.get(call_record.source_path)
         if caller_tree is None:
             continue
