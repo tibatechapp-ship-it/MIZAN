@@ -95,7 +95,8 @@ def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
                 raise ValueError(f"sample {sample_id} path must be a safe relative POSIX path")
             if not _nonempty(sample.get("sha256")) or not _SHA64.fullmatch(sample["sha256"]):
                 raise ValueError(f"sample {sample_id} sha256 must be 64 lowercase hex characters")
-            if (not _nonempty(sample.get("language")) or not isinstance(sample.get("sample_type"), str)\n                    or sample["sample_type"] not in _SAMPLE_TYPES):
+            if (not _nonempty(sample.get("language")) or not isinstance(sample.get("sample_type"), str)
+                    or sample["sample_type"] not in _SAMPLE_TYPES):
                 raise ValueError(f"sample {sample_id} requires language and a supported sample_type")
             adjudication = sample.get("adjudication")
             if not isinstance(adjudication, Mapping):
