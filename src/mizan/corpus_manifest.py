@@ -53,9 +53,9 @@ def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
         if not _nonempty(source_id) or source_id in source_ids:
             raise ValueError(f"source {source_index} has a missing or duplicate source_id")
         source_ids.add(source_id)
-        if not _nonempty(source.get("source_url")) or not _nonempty(source.get("repository")):
+        if (not _nonempty(source.get("source_url")) or not source["source_url"].startswith("https://")\n                or not _nonempty(source.get("repository"))):
             raise ValueError(f"source {source_id} requires source_url and repository")
-        if not _SHA40.fullmatch(source.get("commit", "")):
+        if not _nonempty(source.get("commit")) or not _SHA40.fullmatch(source["commit"]):
             raise ValueError(f"source {source_id} commit must be a full immutable SHA-1")
         if not _timestamp(source.get("retrieved_at")):
             raise ValueError(f"source {source_id} retrieved_at must be timezone-aware ISO-8601")
@@ -67,9 +67,9 @@ def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
             raise ValueError(f"source {source_id} license identifier is required")
         redistribution = license_info.get("redistribution")
         review_status = license_info.get("review_status")
-        if redistribution not in _REDISTRIBUTION:
+        if not isinstance(redistribution, str) or redistribution not in _REDISTRIBUTION:
             raise ValueError(f"source {source_id} has invalid redistribution decision")
-        if review_status not in _REVIEW_STATES:
+        if not isinstance(review_status, str) or review_status not in _REVIEW_STATES:
             raise ValueError(f"source {source_id} has invalid license review_status")
         if review_status == "approved":
             if not all(_nonempty(license_info.get(key)) for key in ("reviewer", "review_ref")):
@@ -92,9 +92,9 @@ def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
             total_samples += 1
             if not _safe_relative_path(sample.get("path")):
                 raise ValueError(f"sample {sample_id} path must be a safe relative POSIX path")
-            if not _SHA64.fullmatch(sample.get("sha256", "")):
+            if not _nonempty(sample.get("sha256")) or not _SHA64.fullmatch(sample["sha256"]):
                 raise ValueError(f"sample {sample_id} sha256 must be 64 lowercase hex characters")
-            if not _nonempty(sample.get("language")) or sample.get("sample_type") not in _SAMPLE_TYPES:
+            if (not _nonempty(sample.get("language")) or not isinstance(sample.get("sample_type"), str)\n                    or sample["sample_type"] not in _SAMPLE_TYPES):
                 raise ValueError(f"sample {sample_id} requires language and a supported sample_type")
             adjudication = sample.get("adjudication")
             if not isinstance(adjudication, Mapping):
