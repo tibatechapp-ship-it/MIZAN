@@ -141,6 +141,7 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
                 [case("tp", True, True)],
                 comparators=[{
                     "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "corpus_revision": "2026-12-10", "config_digest": "f" * 64,
                     "outcomes": {"tp": True},
                     "output_digests": ["e" * 64, "f" * 64],
                 }],
@@ -150,6 +151,7 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
                 [case("tp", True, True)],
                 comparators=[{
                     "tool": "Semgrep", "version": "latest", "ruleset": "rules-v1",
+                    "corpus_revision": "2026-12-10", "config_digest": "f" * 64,
                     "outcomes": {"tp": True},
                     "output_digests": ["e" * 64, "e" * 64],
                 }],
