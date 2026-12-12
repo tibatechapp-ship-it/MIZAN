@@ -146,5 +146,60 @@ class InterproceduralDataflowTests(unittest.TestCase):
         self.assertEqual(result.runtime_reachability, "not_assessed")
 
 
+    def test_composes_nested_calls_across_three_functions(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def first(value):\\n"
+                "    return value\\n"
+                "def second(value):\\n"
+                "    return value\\n"
+                "def third(value):\\n"
+                "    return value\\n"
+                "def entry():\\n"
+                "    return third(second(first('input')))\\n"
+            ),
+        })
+        self.assertTrue(result.paths, result.to_dict())
+        path = max(result.paths, key=lambda item: len(item.function_paths))
+        self.assertGreaterEqual(len(path.function_paths), 3)
+        self.assertGreaterEqual(len(path.transfer_ids), 7)
+        self.assertTrue(path.evidence)
+        self.assertEqual(path.resolution, "resolved_static_composed_transfers")
+        self.assertFalse(result.execution_performed)
+        self.assertEqual(result.runtime_reachability, "not_assessed")
+
+    def test_multi_hop_depth_limit_is_reported(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def first(value):\\n"
+                "    return value\\n"
+                "def second(value):\\n"
+                "    return value\\n"
+                "def third(value):\\n"
+                "    return value\\n"
+                "def entry():\\n"
+                "    return third(second(first('input')))\\n"
+            ),
+        }, max_hops=2)
+        self.assertIn(
+            "multi_hop_depth_limit_reached",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_recursive_self_call_is_reported_not_expanded(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def recurse(value):\\n"
+                "    return recurse(value)\\n"
+                "def entry():\\n"
+                "    return recurse('input')\\n"
+            ),
+        })
+        self.assertIn(
+            "recursive_call_cycle_not_composed",
+            {item["code"] for item in result.diagnostics},
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
