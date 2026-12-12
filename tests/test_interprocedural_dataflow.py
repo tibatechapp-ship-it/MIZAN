@@ -90,7 +90,9 @@ class InterproceduralDataflowTests(unittest.TestCase):
             and item.evidence[1].statement.startswith("inner(")
         )
         self.assertIn("call_result@", inner_transfer.target_label)
-        self.assertNotIn("result", inner_transfer.target_label)
+        # The label must not attribute the nested call to the outer
+        # assignment target; "call_result" is the stable label namespace.
+        self.assertNotIn(":result", inner_transfer.target_label)
 
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({
