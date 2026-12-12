@@ -78,17 +78,20 @@ class PairedBenchmarkTests(unittest.TestCase):
                 if command[-1] == "--version":
                     version = "MIZAN 0.17.0-dev\n" if command[0] == "mizan" else "bandit 1.9.4\n"
                     return mock.Mock(returncode=0, stdout=version, stderr="")
-                scan_root = Path(command[2] if command[0] == "mizan" else command[2])
+                scan_root = Path(command[2])
                 staged_paths.append(scan_root)
+                assert (scan_root / ".mizan" / "rules.json").is_file()
                 report_flag = "--output" if "--output" in command else "-o"
                 report = Path(command[command.index(report_flag) + 1])
                 report.write_text(json.dumps({"results": []}), encoding="utf-8")
                 return mock.Mock(returncode=0, stdout="", stderr="")
 
-            with mock.patch("scripts.benchmark_paired.subprocess.run", side_effect=fake_run):
+            with mock.patch("scripts.benchmark_paired.subprocess.run", side_effect=fake_run), mock.patch("scripts.benchmark_paired._distribution_fingerprint", return_value={"version": "1.9.4", "source_file_count": 10, "source_sha256": "b" * 64}):
                 result = run_paired(root, out, REVISION)
             self.assertEqual(result["engine_revision"], REVISION)
             self.assertEqual(result["common_scope"]["file_count"], 1)
+            self.assertEqual(result["common_scope"]["policy_inputs"][0]["path"], ".mizan/rules.json")
+            self.assertEqual(result["tools"]["bandit"]["source_sha256"], "b" * 64)
             self.assertTrue(result["common_scope"]["both_tools_scanned_same_staged_tree"])
             self.assertEqual(staged_paths[0], staged_paths[1])
             self.assertTrue(result["source_inventory"]["unchanged"])
