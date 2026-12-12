@@ -84,7 +84,7 @@ The benchmark run record must include:
 - run count, determinism result, output SHA-256 values;
 - limitations and unresolved adjudications.
 
-These are required design fields, not an implemented output schema until JSON Schema and contract tests are added.
+These contracts are implemented in `mizan.intelligence_benchmark`: comparator outputs are scored against the same independently reviewed case IDs, every comparator must cover the exact case set, tool/ruleset versions must be pinned, and repeated comparator output digests must be stable. Comparator agreement is recorded as an observation, never as ground truth. The harness is implemented; no competitor result is publishable until an approved licensed corpus and independently reviewed labels are actually run.
 
 ## 10. Release criteria
 
