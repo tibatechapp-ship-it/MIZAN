@@ -15,7 +15,7 @@ from typing import Iterable, Mapping
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
-from .project_intelligence import analyze_project_intelligence
+from .project_surface_inventory import analyze_project_surface_inventory
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -377,7 +377,7 @@ def build_intelligence_graph(
                      transfer.resolution, record.evidence_id)
 
     # Inventory project architecture and trust-boundary declarations.
-    project_inventory = analyze_project_intelligence(normalized)
+    project_inventory = analyze_project_surface_inventory(normalized)
     for diagnostic in project_inventory.diagnostics:
         if not any(
             existing.get("code") == diagnostic.get("code")
