@@ -33,7 +33,7 @@ class DataflowPath:
     source_label: str
     target_label: str
     transfer_ids: tuple[str, ...]
-    function_paths: tuple[str, ...]
+    function_declarations: tuple[str, ...]
     evidence: tuple[TransferEvidence, ...]
     resolution: str = "resolved_static_composed_transfers"
 
@@ -211,11 +211,11 @@ def _compose_multi_hop_paths(
         outgoing = adjacency.get(node, ())
         if not outgoing:
             boundary_calls = [item for item in chosen if item.kind == "argument_to_parameter"]
-            function_paths = tuple(sorted({
+            function_declarations = tuple(sorted({
                 f"{item.evidence[1].path}:{item.evidence[1].start_line}:{item.evidence[1].start_column}"
                 for item in boundary_calls
             }))
-            if len(function_paths) >= 3 and chosen:
+            if len(function_declarations) >= 3 and chosen:
                 evidence_by_id = {}
                 for transfer in chosen:
                     for evidence in transfer.evidence:
@@ -226,7 +226,7 @@ def _compose_multi_hop_paths(
                     chosen[0].source_label,
                     chosen[-1].target_label,
                     tuple(item.transfer_id for item in chosen),
-                    function_paths,
+                    function_declarations,
                     tuple(evidence_by_id[key] for key in sorted(evidence_by_id)),
                 )
             return
