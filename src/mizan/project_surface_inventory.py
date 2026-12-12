@@ -138,7 +138,8 @@ def analyze_project_surface_inventory(
                     for decorator in node.decorator_list
                 ]
                 declared_auth = [
-                    name for _decorator, name, _call in decorator_records
+                    (decorator, name)
+                    for decorator, name, _call in decorator_records
                     if any(
                         marker in name.rsplit(".", 1)[-1].lower()
                         for marker in _AUTH_MARKERS
@@ -179,16 +180,20 @@ def analyze_project_surface_inventory(
                         },
                         ast.get_source_segment(source, decorator) or name,
                     )
-                for auth_name in sorted(set(declared_auth)):
+                for decorator, auth_name in sorted(
+                    declared_auth,
+                    key=lambda item: (item[1], int(item[0].lineno)),
+                ):
                     _add(
-                        surfaces, "authorization_declaration", path, int(node.lineno),
+                        surfaces, "authorization_declaration", path,
+                        int(decorator.lineno),
                         f"{node.name}:{auth_name}",
                         {
                             "handler": node.name,
                             "handler_line": int(node.lineno),
                             "declaration": auth_name,
                         },
-                        auth_name,
+                        ast.get_source_segment(source, decorator) or auth_name,
                     )
 
             if isinstance(node, ast.Call):
