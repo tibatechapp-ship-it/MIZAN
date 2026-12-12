@@ -78,6 +78,18 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
 
+    def test_function_local_assignment_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    run = local_handler\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
     def test_function_local_import_is_reported_as_unresolved(self):
         result = analyze_project_attack_paths({
             "entry.py": (
