@@ -75,6 +75,14 @@ the slowest pass, not the sum:
 mizan full-scan . --jobs 4
 ```
 
+The evidence-backed project graph is available separately:
+
+```bash
+mizan project-intel . --output mizan-project-intel.json
+```
+
+`project-intel` indexes Python source only, skips hidden/build/vendor directories and symlinks, and applies file-count and byte limits. Its JSON includes source digests, graph evidence, collection diagnostics and an explicit static-only verification boundary. Exit code `2` means the inventory is incomplete; it is not a clean result.
+
 ## Measured, not marketed
 
 Every number below is reproducible from the project's own changelog and CI —
@@ -87,7 +95,7 @@ not aspirational marketing.
 | Sampled findings verified true positives | **20/20**, zero security FPs | v0.12.0 field notes |
 | MIZAN scanning its own repository | **0 actionable findings** across all scanners | v0.12.1+, strict `--gate` |
 | Field benchmark — 100 real open-source repos (zai-org first, Nov 2026) | **median 1.04 s / repo**, 0 crashes, 0 timeouts | v0.12.2 field wave |
-| Test suite | **1362 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1374 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
