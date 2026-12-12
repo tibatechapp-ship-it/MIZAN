@@ -140,9 +140,10 @@ def _dotted_name(node: ast.AST) -> str | None:
 
 
 def _import_bindings(tree: ast.Module, path: str):
-    """Return module-scope import bindings; nested imports remain unresolved."""
-    module_aliases: dict[str, str] = {}
-    from_aliases: dict[str, tuple[str, str]] = {}
+    """Return line-aware module-scope imports; nested imports remain unresolved."""
+    module_aliases: dict[str, list[tuple[int, str]]] = {}
+    from_aliases: dict[str, list[tuple[int, str, str]]] = {}
+    shadowed: dict[str, list[int]] = {}
     diagnostics = []
     top_level_import_ids = {
         id(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
@@ -155,18 +156,18 @@ def _import_bindings(tree: ast.Module, path: str):
                 "line": int(getattr(node, "lineno", 1)),
             })
     for node in tree.body:
+        line = int(getattr(node, "lineno", 1))
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if alias.asname:
-                    module_aliases[alias.asname] = alias.name
-                else:
-                    module_aliases[alias.name.split(".")[0]] = alias.name.split(".")[0]
+                local = alias.asname or alias.name.split(".")[0]
+                imported_module = alias.name if alias.asname else alias.name.split(".")[0]
+                module_aliases.setdefault(local, []).append((line, imported_module))
         elif isinstance(node, ast.ImportFrom):
             if node.level:
                 diagnostics.append({
                     "code": "relative_import_not_resolved",
                     "path": path,
-                    "line": int(getattr(node, "lineno", 1)),
+                    "line": line,
                     "module": node.module,
                     "level": node.level,
                 })
@@ -178,34 +179,67 @@ def _import_bindings(tree: ast.Module, path: str):
                     diagnostics.append({
                         "code": "star_import_not_resolved",
                         "path": path,
-                        "line": int(getattr(node, "lineno", 1)),
+                        "line": line,
                     })
                     continue
-                from_aliases[alias.asname or alias.name] = (node.module, alias.name)
-    return module_aliases, from_aliases, diagnostics
+                local = alias.asname or alias.name
+                from_aliases.setdefault(local, []).append((line, node.module, alias.name))
+        else:
+            names = []
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.append(node.name)
+            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    names.extend(item.id for item in ast.walk(target) if isinstance(item, ast.Name))
+            elif isinstance(node, ast.Delete):
+                names.extend(item.id for item in ast.walk(node) if isinstance(item, ast.Name))
+            for name in names:
+                shadowed.setdefault(name, []).append(line)
+    return module_aliases, from_aliases, shadowed, diagnostics
+
+
+def _latest_import(bindings, line: int, shadowed: list[int] | None = None):
+    eligible = [item for item in bindings if item[0] <= line]
+    if not eligible:
+        return None
+    selected = max(eligible, key=lambda item: item[0])
+    if shadowed and any(selected[0] < shadow_line <= line for shadow_line in shadowed):
+        return None
+    return selected
+
 
 def _resolve_call_target(
     func: ast.AST,
-    module_aliases: dict[str, str],
-    from_aliases: dict[str, tuple[str, str]],
+    module_aliases: dict[str, list[tuple[int, str]]],
+    from_aliases: dict[str, list[tuple[int, str, str]]],
+    line: int,
+    shadowed: dict[str, list[int]],
 ):
-    """Resolve a call only through an explicit import binding."""
+    """Resolve a call only through a preceding, unshadowed explicit import."""
     if isinstance(func, ast.Name):
-        return from_aliases.get(func.id)
+        selected = _latest_import(
+            from_aliases.get(func.id, []), line, shadowed.get(func.id)
+        )
+        return (selected[1], selected[2]) if selected else None
     dotted = _dotted_name(func)
     if not dotted:
         return None
-    for alias, module in sorted(module_aliases.items(), key=lambda item: -len(item[0])):
-        if dotted == alias:
-            return None
+    for alias in sorted(module_aliases, key=len, reverse=True):
         prefix = alias + "."
-        if dotted.startswith(prefix):
-            suffix = dotted[len(prefix):].split(".")
-            if len(suffix) == 1:
-                return module, suffix[0]
-            return ".".join([module, *suffix[:-1]]), suffix[-1]
+        if not dotted.startswith(prefix):
+            continue
+        selected = _latest_import(
+            module_aliases[alias], line, shadowed.get(alias)
+        )
+        if selected is None:
+            return None
+        module = selected[1]
+        suffix = dotted[len(prefix):].split(".")
+        if len(suffix) == 1:
+            return module, suffix[0]
+        return ".".join([module, *suffix[:-1]]), suffix[-1]
     return None
-
 
 def _bind_call_arguments(
     call: ast.Call, function: ast.FunctionDef | ast.AsyncFunctionDef
@@ -329,7 +363,9 @@ def analyze_project_attack_paths(
 
     candidates = []
     for caller_path, (caller_text, tree) in parsed.items():
-        module_aliases, from_aliases, import_diagnostics = _import_bindings(tree, caller_path)
+        module_aliases, from_aliases, shadowed_import_names, import_diagnostics = _import_bindings(
+            tree, caller_path
+        )
         diagnostics.extend(import_diagnostics)
         for caller_scope, statements in _scope_statements(tree):
             env: dict[str, tuple[str, ast.AST]] = {}
@@ -347,7 +383,8 @@ def analyze_project_attack_paths(
                     continue
                 for call in _calls_in_statement(statement):
                     resolved = _resolve_call_target(
-                        call.func, module_aliases, from_aliases
+                        call.func, module_aliases, from_aliases, call.lineno,
+                        shadowed_import_names
                     )
                     if resolved is None:
                         continue
