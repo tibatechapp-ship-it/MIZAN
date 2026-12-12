@@ -101,11 +101,40 @@ def create_project_snapshot(
     return payload
 
 
+def _validate_snapshot(snapshot: Mapping, label: str) -> None:
+    if not isinstance(snapshot, Mapping) or snapshot.get("schema") != SNAPSHOT_SCHEMA:
+        raise ValueError(f"{label} snapshot schema is unsupported")
+    snapshot_digest = snapshot.get("snapshot_digest")
+    if not isinstance(snapshot_digest, str):
+        raise ValueError(f"{label} snapshot digest is missing")
+    payload = dict(snapshot)
+    payload.pop("snapshot_digest", None)
+    if _digest(payload) != snapshot_digest:
+        raise ValueError(f"{label} snapshot digest does not match its content")
+    graph_payload = {
+        "nodes": snapshot.get("nodes"),
+        "edges": snapshot.get("edges"),
+        "source_digests": snapshot.get("source_digests"),
+        "diagnostics": snapshot.get("diagnostics"),
+    }
+    if _digest(graph_payload) != snapshot.get("graph_digest"):
+        raise ValueError(f"{label} graph digest does not match its content")
+    if snapshot.get("provenance_complete") is True:
+        if not isinstance(snapshot.get("engine_revision"), str) or not snapshot["engine_revision"]:
+            raise ValueError(f"{label} engine revision is invalid")
+        for key in ("ruleset_digest", "config_digest"):
+            value = snapshot.get(key)
+            if (
+                not isinstance(value, str) or len(value) != 64
+                or any(char not in "0123456789abcdef" for char in value)
+            ):
+                raise ValueError(f"{label} {key} is invalid")
+
+
 def compare_project_snapshots(before: Mapping, after: Mapping) -> dict:
     """Compare two snapshots without treating missing/unsupported data as clean."""
     for label, snapshot in (("before", before), ("after", after)):
-        if not isinstance(snapshot, Mapping) or snapshot.get("schema") != SNAPSHOT_SCHEMA:
-            raise ValueError(f"{label} snapshot schema is unsupported")
+        _validate_snapshot(snapshot, label)
     before_nodes = {item["node_id"]: item for item in before.get("nodes", [])}
     after_nodes = {item["node_id"]: item for item in after.get("nodes", [])}
     before_edges = {item["edge_id"]: item for item in before.get("edges", [])}
