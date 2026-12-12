@@ -177,17 +177,24 @@ def _compose_multi_hop_paths(
             # its full AST span matches that argument's evidence span.
             callsite = transfer.evidence[1]
             target = (
-                "expression_start",
+                "expression",
                 callsite.path,
                 callsite.start_line,
                 callsite.start_column,
+                callsite.end_line,
+                callsite.end_column,
             )
         else:
             continue
         if transfer.kind == "argument_to_parameter":
-            # The expression node is keyed by its exact span. Nested-call results
-            # are keyed by start position because AST argument spans are identical.
-            source = ("expression_start", item.path, item.start_line, item.start_column)
+            source = (
+                "expression",
+                item.path,
+                item.start_line,
+                item.start_column,
+                item.end_line,
+                item.end_column,
+            )
         add_edge(source, target, transfer)
 
     for edges in adjacency.values():
