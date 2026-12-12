@@ -28,6 +28,17 @@ class TransferEvidence:
 
 
 @dataclass(frozen=True, slots=True)
+class DataflowPath:
+    path_id: str
+    source_label: str
+    target_label: str
+    transfer_ids: tuple[str, ...]
+    function_paths: tuple[str, ...]
+    evidence: tuple[TransferEvidence, ...]
+    resolution: str = "resolved_static_composed_transfers"
+
+
+@dataclass(frozen=True, slots=True)
 class DataflowTransfer:
     transfer_id: str
     kind: str
@@ -44,6 +55,7 @@ class InterproceduralDataflowResult:
     schema: str
     status: str
     transfers: tuple[DataflowTransfer, ...]
+    paths: tuple[DataflowPath, ...]
     diagnostics: tuple[dict, ...]
     execution_performed: bool = False
     runtime_reachability: str = "not_assessed"
@@ -55,6 +67,10 @@ class InterproceduralDataflowResult:
             "transfers": [
                 {**asdict(item), "evidence": [asdict(e) for e in item.evidence]}
                 for item in self.transfers
+            ],
+            "paths": [
+                {**asdict(item), "evidence": [asdict(e) for e in item.evidence]}
+                for item in self.paths
             ],
             "diagnostics": list(self.diagnostics),
             "execution_performed": self.execution_performed,
@@ -130,8 +146,129 @@ def _assigned_result(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> str:
     return f"call_result@{getattr(call, 'lineno', 1)}:{getattr(call, 'col_offset', 0)}"
 
 
+def _compose_multi_hop_paths(
+    transfers: tuple[DataflowTransfer, ...],
+    *,
+    max_hops: int,
+    max_paths: int,
+) -> tuple[tuple[DataflowPath, ...], list[dict]]:
+    """Compose only exact AST-boundary matches; never infer variable aliases."""
+    adjacency: dict[tuple, list[tuple[tuple, DataflowTransfer]]] = {}
+    diagnostics: list[dict] = []
+
+    def add_edge(source: tuple, target: tuple, transfer: DataflowTransfer) -> None:
+        adjacency.setdefault(source, []).append((target, transfer))
+
+    for transfer in transfers:
+        if transfer.kind == "argument_to_parameter":
+            item = transfer.evidence[0]
+            source = ("expression", item.path, item.start_line, item.start_column,
+                      item.end_line, item.end_column)
+            target = ("parameter", transfer.target_label)
+        elif transfer.kind == "parameter_to_return":
+            source = ("parameter", transfer.source_label)
+            target = ("return", transfer.target_label)
+        elif transfer.kind == "return_to_callsite":
+            source = ("return", transfer.source_label)
+            prefix = "call_result@"
+            if transfer.target_label.startswith(prefix):
+                position = transfer.target_label[len(prefix):]
+                try:
+                    line, column = (int(value) for value in position.split(":", 1))
+                except (TypeError, ValueError):
+                    target = ("result", transfer.target_path, transfer.target_label)
+                else:
+                    # Nested call results can feed the enclosing call only when
+                    # the exact call-expression start position matches its arg.
+                    target = ("expression_start", transfer.target_path, line, column)
+            else:
+                target = ("result", transfer.target_path, transfer.target_label)
+        else:
+            continue
+        if transfer.kind == "argument_to_parameter":
+            # The expression node is keyed by its exact span. Nested-call results
+            # are keyed by start position because AST argument spans are identical.
+            source = ("expression_start", item.path, item.start_line, item.start_column)
+        add_edge(source, target, transfer)
+
+    for edges in adjacency.values():
+        edges.sort(key=lambda pair: pair[1].transfer_id)
+
+    paths: dict[str, DataflowPath] = {}
+    truncated = False
+
+    def walk(node: tuple, chosen: tuple[DataflowTransfer, ...], visited: frozenset) -> None:
+        nonlocal truncated
+        if len(chosen) >= max_hops:
+            if adjacency.get(node):
+                diagnostics.append({
+                    "code": "multi_hop_depth_limit_reached",
+                    "message": f"Multi-hop composition stopped at the configured {max_hops}-transfer depth limit.",
+                })
+            return
+        outgoing = adjacency.get(node, ())
+        if not outgoing:
+            boundary_calls = [item for item in chosen if item.kind == "argument_to_parameter"]
+            function_paths = tuple(sorted({item.target_path for item in boundary_calls}))
+            if len(function_paths) >= 3 and chosen:
+                evidence_by_id = {}
+                for transfer in chosen:
+                    for evidence in transfer.evidence:
+                        evidence_by_id[evidence.evidence_id] = evidence
+                path_id = _identifier("dfpath_", *(item.transfer_id for item in chosen))
+                paths[path_id] = DataflowPath(
+                    path_id,
+                    chosen[0].source_label,
+                    chosen[-1].target_label,
+                    tuple(item.transfer_id for item in chosen),
+                    function_paths,
+                    tuple(evidence_by_id[key] for key in sorted(evidence_by_id)),
+                )
+                if len(paths) >= max_paths:
+                    truncated = True
+            return
+        for target, transfer in outgoing:
+            if target in visited:
+                diagnostics.append({
+                    "code": "multi_hop_cycle_skipped",
+                    "path": transfer.source_path,
+                    "line": transfer.evidence[0].start_line if transfer.evidence else None,
+                    "message": "A repeated dataflow node was skipped during bounded path composition.",
+                })
+                continue
+            if len(paths) >= max_paths:
+                truncated = True
+                return
+            walk(target, chosen + (transfer,), visited | {target})
+
+    starts = sorted(
+        (source, transfer)
+        for source, edges in adjacency.items()
+        for _, transfer in edges
+        if transfer.kind == "argument_to_parameter"
+    , key=lambda item: (repr(item[0]), item[1].transfer_id))
+    for source, transfer in starts:
+        if len(paths) >= max_paths:
+            truncated = True
+            break
+        walk(
+            ("parameter", transfer.target_label),
+            (transfer,),
+            frozenset({("parameter", transfer.target_label)}),
+        )
+    if truncated:
+        diagnostics.append({
+            "code": "multi_hop_path_limit_reached",
+            "message": f"Multi-hop composition stopped at the configured {max_paths}-path limit.",
+        })
+    return tuple(sorted(paths.values(), key=lambda item: item.path_id)), diagnostics
+
+
 def analyze_interprocedural_dataflow(
     sources: Mapping[str, str],
+    *,
+    max_hops: int = 12,
+    max_paths: int = 1000,
 ) -> InterproceduralDataflowResult:
     """Map actual arguments to formal parameters and return values to call results.
 
@@ -139,6 +276,10 @@ def analyze_interprocedural_dataflow(
     and named keyword arguments are supported. Starred, variadic, ambiguous,
     dynamic, and external calls remain explicit coverage gaps.
     """
+    if not isinstance(max_hops, int) or isinstance(max_hops, bool) or max_hops < 1:
+        raise ValueError("max_hops must be a positive integer")
+    if not isinstance(max_paths, int) or isinstance(max_paths, bool) or max_paths < 1:
+        raise ValueError("max_paths must be a positive integer")
     if not isinstance(sources, Mapping):
         raise TypeError("sources must be a mapping of relative paths to source text")
     normalized = {}
@@ -410,11 +551,16 @@ def analyze_interprocedural_dataflow(
             )
 
     ordered = tuple(sorted(transfers.values(), key=lambda item: item.transfer_id))
+    paths, path_diagnostics = _compose_multi_hop_paths(
+        ordered, max_hops=max_hops, max_paths=max_paths
+    )
+    diagnostics.extend(path_diagnostics)
     return InterproceduralDataflowResult(
         schema="mizan.interprocedural-dataflow.v1",
         status="partial" if diagnostics else "complete",
         transfers=ordered,
+        paths=paths,
         diagnostics=tuple(sorted(diagnostics, key=lambda item: (
-            item.get("path", ""), item.get("line") or 0, item["code"]
+            item.get("path") or "", item.get("line") or 0, item["code"]
         ))),
     )
