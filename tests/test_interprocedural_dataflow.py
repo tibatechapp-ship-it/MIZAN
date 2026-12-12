@@ -160,8 +160,8 @@ class InterproceduralDataflowTests(unittest.TestCase):
             ),
         })
         self.assertTrue(result.paths, result.to_dict())
-        path = max(result.paths, key=lambda item: len(item.function_paths))
-        self.assertGreaterEqual(len(path.function_paths), 3)
+        path = max(result.paths, key=lambda item: len(item.function_declarations))
+        self.assertGreaterEqual(len(path.function_declarations), 3)
         self.assertGreaterEqual(len(path.transfer_ids), 7)
         self.assertTrue(path.evidence)
         self.assertEqual(path.resolution, "resolved_static_composed_transfers")
