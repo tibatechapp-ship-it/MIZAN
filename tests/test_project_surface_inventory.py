@@ -30,7 +30,7 @@ class ProjectIntelligenceTests(unittest.TestCase):
         self.assertIn(("authorization_declaration", "decorator_declared"), endpoint.attributes)
 
     def test_does_not_call_missing_auth_decorator_proof_of_exposure(self):
-        result = analyze_project_intelligence({
+        result = analyze_project_surface_inventory({
             "app.py": "@app.post('/items')\ndef create():\n    return 1\n"
         })
         endpoint = next(item for item in result.surfaces if item.kind == "api_endpoint")
@@ -38,13 +38,13 @@ class ProjectIntelligenceTests(unittest.TestCase):
         self.assertFalse(any(item.kind == "authorization_declaration" for item in result.surfaces))
 
     def test_dynamic_route_is_explicitly_unresolved(self):
-        result = analyze_project_intelligence({
+        result = analyze_project_surface_inventory({
             "app.py": "@app.get(make_path())\ndef handler():\n    pass\n"
         })
         self.assertIn("dynamic_route_path", {item["code"] for item in result.diagnostics})
 
     def test_syntax_error_and_unsupported_language_are_coverage_gaps(self):
-        result = analyze_project_intelligence({
+        result = analyze_project_surface_inventory({
             "bad.py": "def broken(:\n    pass\n",
             "web/app.ts": "export const x = 1;",
         })
@@ -55,7 +55,7 @@ class ProjectIntelligenceTests(unittest.TestCase):
         )
 
     def test_sys_argv_is_a_local_process_input_boundary(self):
-        result = analyze_project_intelligence({
+        result = analyze_project_surface_inventory({
             "app.py": "import sys\nvalue = sys.argv[1]\n"
         })
         self.assertTrue(any(
@@ -66,8 +66,8 @@ class ProjectIntelligenceTests(unittest.TestCase):
 
     def test_deterministic_inventory(self):
         sources = {"app.py": "value = input()\n"}
-        first = analyze_project_intelligence(sources)
-        second = analyze_project_intelligence(dict(reversed(list(sources.items()))))
+        first = analyze_project_surface_inventory(sources)
+        second = analyze_project_surface_inventory(dict(reversed(list(sources.items()))))
         self.assertEqual(first.to_dict(), second.to_dict())
 
 
