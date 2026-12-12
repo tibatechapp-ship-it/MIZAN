@@ -1,15 +1,28 @@
-"""Capture a reproducible, read-only MIZAN/Bandit paired scan.
-
-This runner records raw outputs and provenance. It deliberately does not infer
-TP/FP/FN/TN or claim accuracy: those require independently adjudicated labels.
-"""
+"""Capture a reproducible, read-only, common-scope MIZAN/Bandit scan."""
 from __future__ import annotations
-import argparse, hashlib, json, os, subprocess, sys
+
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
-EXCLUDED_DIRS = {".git", ".venv", "__pycache__", ".mypy_cache", ".pytest_cache", ".ruff_cache", "build", "dist", "vendor", "node_modules"}
+_SHA40 = __import__("re").compile(r"^[0-9a-f]{40}$")
+EXCLUDED_DIRS = {
+    ".git", ".venv", "venv", "__pycache__", ".mypy_cache",
+    ".pytest_cache", ".ruff_cache", "build", "dist", "vendor",
+    "node_modules", "tests", "__tests__", "i18n", "locales",
+    "translations", "e2e",
+}
+EXCLUDED_FILES = {"conftest.py"}
+EXCLUDED_PREFIXES = ("test_",)
 ACCEPTED_SCAN_CODES = {0, 1}
+
 
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
@@ -18,8 +31,9 @@ def _sha256_file(path: Path) -> str:
             digest.update(chunk)
     return digest.hexdigest()
 
+
 def tree_digest(root: Path) -> tuple[str, int]:
-    """Hash relative paths and file bytes, excluding VCS/build/cache directories."""
+    """Hash relative paths and bytes, excluding VCS/build/cache directories."""
     root = root.resolve()
     entries = []
     for path in sorted(root.rglob("*")):
@@ -27,12 +41,39 @@ def tree_digest(root: Path) -> tuple[str, int]:
             continue
         if path.is_symlink() or not path.is_file():
             continue
-        entries.append({"path": path.relative_to(root).as_posix(), "sha256": _sha256_file(path)})
+        entries.append({
+            "path": path.relative_to(root).as_posix(),
+            "sha256": _sha256_file(path),
+        })
     payload = json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
     return hashlib.sha256(payload).hexdigest(), len(entries)
 
+
+def _build_common_python_scope(source: Path, destination: Path) -> list[dict[str, str]]:
+    """Copy only the identical, declared Python source set for both scanners."""
+    destination.mkdir(parents=True, exist_ok=False)
+    included = []
+    for path in sorted(source.rglob("*.py")):
+        relative = path.relative_to(source)
+        if path.is_symlink() or any(part in EXCLUDED_DIRS for part in relative.parts):
+            continue
+        if path.name in EXCLUDED_FILES or path.name.startswith(EXCLUDED_PREFIXES):
+            continue
+        if "docs" in relative.parts and "legacy" in relative.parts:
+            continue
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        included.append({"path": relative.as_posix(), "sha256": _sha256_file(path)})
+    if not included:
+        raise RuntimeError("common Python scope is empty; refusing a meaningless paired run")
+    return included
+
+
 def _version(binary: str) -> str:
-    result = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=30, check=False)
+    result = subprocess.run(
+        [binary, "--version"], capture_output=True, text=True, timeout=30, check=False
+    )
     if result.returncode != 0:
         raise RuntimeError(f"{binary} version probe failed with exit {result.returncode}")
     value = (result.stdout or result.stderr).strip()
@@ -40,10 +81,16 @@ def _version(binary: str) -> str:
         raise RuntimeError(f"{binary} returned an empty version")
     return value.splitlines()[0][:300]
 
+
 def _run_scan(command: list[str], report: Path, tool: str) -> dict[str, Any]:
-    result = subprocess.run(command, capture_output=True, text=True, timeout=1800, check=False)
+    result = subprocess.run(
+        command, capture_output=True, text=True, timeout=1800, check=False
+    )
     if result.returncode not in ACCEPTED_SCAN_CODES:
-        raise RuntimeError(f"{tool} scan incomplete: exit={result.returncode}; stderr={(result.stderr or '')[-2000:]}")
+        raise RuntimeError(
+            f"{tool} scan incomplete: exit={result.returncode}; "
+            f"stderr={(result.stderr or '')[-2000:]}"
+        )
     if not report.is_file():
         raise RuntimeError(f"{tool} reported exit {result.returncode} but produced no report")
     try:
@@ -52,58 +99,138 @@ def _run_scan(command: list[str], report: Path, tool: str) -> dict[str, Any]:
         raise RuntimeError(f"{tool} produced an invalid JSON report: {exc}") from exc
     if not isinstance(parsed, (dict, list)):
         raise RuntimeError(f"{tool} report root must be an object or array")
-    return {"exit_code": result.returncode, "report": report.name, "report_sha256": _sha256_file(report), "report_bytes": report.stat().st_size, "root_type": "object" if isinstance(parsed, dict) else "array"}
+    return {
+        "exit_code": result.returncode,
+        "report": report.name,
+        "report_sha256": _sha256_file(report),
+        "report_bytes": report.stat().st_size,
+        "root_type": "object" if isinstance(parsed, dict) else "array",
+    }
 
-def run_paired(target: Path, output: Path, mizan_bin: str = "mizan", bandit_bin: str = "bandit") -> dict[str, Any]:
+
+def run_paired(
+    target: Path,
+    output: Path,
+    engine_revision: str | None = None,
+    mizan_bin: str = "mizan",
+    bandit_bin: str = "bandit",
+) -> dict[str, Any]:
     target = target.expanduser().resolve(strict=True)
     output = output.expanduser().resolve()
+    revision = engine_revision or os.environ.get("MIZAN_ENGINE_REVISION")
+    if not isinstance(revision, str) or not _SHA40.fullmatch(revision):
+        raise ValueError("engine_revision must be the exact 40-character measured commit SHA")
     if not target.is_dir():
         raise ValueError("target must be a directory")
     if output == target or target in output.parents:
         raise ValueError("output directory must be outside the scanned target")
     output.mkdir(parents=True, exist_ok=True)
+
     before_digest, before_files = tree_digest(target)
     mizan_version, bandit_version = _version(mizan_bin), _version(bandit_bin)
-    mizan_report, bandit_report = output / "mizan-security.json", output / "bandit.json"
-    mizan_command = [mizan_bin, "scan", str(target), "--category", "security", "--format", "json", "--output", str(mizan_report)]
-    bandit_command = [bandit_bin, "-r", str(target), "-x", "tests,vendor,i18n", "-f", "json", "-o", str(bandit_report)]
-    mizan_result = _run_scan(mizan_command, mizan_report, "MIZAN")
-    bandit_result = _run_scan(bandit_command, bandit_report, "Bandit")
+    mizan_report = output / "mizan-security.json"
+    bandit_report = output / "bandit.json"
+
+    with tempfile.TemporaryDirectory(prefix="mizan-paired-scope-") as temporary:
+        staged = Path(temporary) / "common-python-scope"
+        included = _build_common_python_scope(target, staged)
+        staged_before, staged_count_before = tree_digest(staged)
+        mizan_command = [
+            mizan_bin, "scan", str(staged), "--category", "security",
+            "--format", "json", "--output", str(mizan_report),
+        ]
+        bandit_command = [
+            bandit_bin, "-r", str(staged), "-f", "json", "-o", str(bandit_report),
+        ]
+        mizan_result = _run_scan(mizan_command, mizan_report, "MIZAN")
+        bandit_result = _run_scan(bandit_command, bandit_report, "Bandit")
+        staged_after, staged_count_after = tree_digest(staged)
+
     after_digest, after_files = tree_digest(target)
-    unchanged = before_digest == after_digest and before_files == after_files
+    source_unchanged = before_digest == after_digest and before_files == after_files
+    staged_unchanged = (
+        staged_before == staged_after and staged_count_before == staged_count_after
+    )
     manifest = {
-        "schema": "mizan.paired-scan-capture.v1",
-        "engine_revision": os.environ.get("GITHUB_SHA"),
+        "schema": "mizan.paired-scan-capture.v2",
+        "engine_revision": revision,
         "target": ".",
-        "target_file_count_before": before_files,
-        "target_file_count_after": after_files,
-        "target_inventory_sha256_before": before_digest,
-        "target_inventory_sha256_after": after_digest,
-        "target_unchanged": unchanged,
-        "tools": {"mizan": {"version": mizan_version, "scan": mizan_result}, "bandit": {"version": bandit_version, "scan": bandit_result}},
-        "scope": {"same_target_tree": True, "bandit_exclusions": ["tests", "vendor", "i18n"], "mizan_profile": "security", "execution_performed": False, "raw_reports_preserved": True},
-        "interpretation": {"accuracy_metrics": "not_assessed", "ground_truth": "not_supplied", "site_matching": "not_performed", "tool_agreement_is_ground_truth": False, "claim": "paired raw scan capture only; not an accuracy or superiority benchmark"},
-        "status": "complete" if unchanged else "incomplete_target_mutation",
+        "source_inventory": {
+            "file_count_before": before_files,
+            "file_count_after": after_files,
+            "sha256_before": before_digest,
+            "sha256_after": after_digest,
+            "unchanged": source_unchanged,
+        },
+        "common_scope": {
+            "language": "python",
+            "included_extensions": [".py"],
+            "excluded_directories": sorted(EXCLUDED_DIRS),
+            "excluded_file_names": sorted(EXCLUDED_FILES),
+            "excluded_file_prefixes": list(EXCLUDED_PREFIXES),
+            "files": included,
+            "file_count": len(included),
+            "inventory_sha256": staged_before,
+            "staged_tree_unchanged": staged_unchanged,
+            "both_tools_scanned_same_staged_tree": True,
+        },
+        "tools": {
+            "mizan": {"version": mizan_version, "scan": mizan_result},
+            "bandit": {"version": bandit_version, "scan": bandit_result},
+        },
+        "scope": {
+            "same_python_file_set": True,
+            "mizan_profile": "security",
+            "execution_performed": False,
+            "raw_reports_preserved": True,
+        },
+        "interpretation": {
+            "accuracy_metrics": "not_assessed",
+            "ground_truth": "not_supplied",
+            "site_matching": "not_performed",
+            "tool_agreement_is_ground_truth": False,
+            "claim": "paired raw capture on a common Python file set only; not an accuracy or superiority benchmark",
+        },
+        "status": (
+            "complete"
+            if source_unchanged and staged_unchanged
+            else "incomplete_target_mutation"
+        ),
     }
-    (output / "paired-run-manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    if not unchanged:
-        raise RuntimeError("scanned target changed during paired run; result is incomplete")
+    (output / "paired-run-manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
+    if not source_unchanged or not staged_unchanged:
+        raise RuntimeError("source or staged scan tree changed during paired run")
     return manifest
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--engine-revision", default=os.environ.get("MIZAN_ENGINE_REVISION"))
     parser.add_argument("--mizan-bin", default="mizan")
     parser.add_argument("--bandit-bin", default="bandit")
     args = parser.parse_args(argv)
     try:
-        result = run_paired(args.target, args.output, args.mizan_bin, args.bandit_bin)
+        result = run_paired(
+            args.target, args.output, args.engine_revision,
+            args.mizan_bin, args.bandit_bin,
+        )
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         print(f"paired benchmark incomplete: {exc}", file=sys.stderr)
         return 2
-    print(json.dumps({"status": result["status"], "engine_revision": result["engine_revision"], "mizan_version": result["tools"]["mizan"]["version"], "bandit_version": result["tools"]["bandit"]["version"], "target_unchanged": result["target_unchanged"]}, sort_keys=True))
+    print(json.dumps({
+        "status": result["status"],
+        "engine_revision": result["engine_revision"],
+        "mizan_version": result["tools"]["mizan"]["version"],
+        "bandit_version": result["tools"]["bandit"]["version"],
+        "common_python_files": result["common_scope"]["file_count"],
+        "source_unchanged": result["source_inventory"]["unchanged"],
+    }, sort_keys=True))
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
