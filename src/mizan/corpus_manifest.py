@@ -53,7 +53,8 @@ def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
         if not _nonempty(source_id) or source_id in source_ids:
             raise ValueError(f"source {source_index} has a missing or duplicate source_id")
         source_ids.add(source_id)
-        if (not _nonempty(source.get("source_url")) or not source["source_url"].startswith("https://")\n                or not _nonempty(source.get("repository"))):
+        if (not _nonempty(source.get("source_url")) or not source["source_url"].startswith("https://")
+                or not _nonempty(source.get("repository"))):
             raise ValueError(f"source {source_id} requires source_url and repository")
         if not _nonempty(source.get("commit")) or not _SHA40.fullmatch(source["commit"]):
             raise ValueError(f"source {source_id} commit must be a full immutable SHA-1")
