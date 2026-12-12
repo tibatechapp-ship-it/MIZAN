@@ -49,6 +49,30 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertFalse(graph.execution_performed)
         self.assertEqual(graph.runtime_reachability, "not_assessed")
 
+    def test_multi_hop_path_is_exposed_with_static_evidence(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "def first(value):\\n"
+                "    return value\\n"
+                "def second(value):\\n"
+                "    return value\\n"
+                "def third(value):\\n"
+                "    return value\\n"
+                "def entry():\\n"
+                "    return third(second(first('input')))\\n"
+            ),
+        })
+        paths = [node for node in graph.nodes if node.kind == "dataflow_path"]
+        self.assertTrue(paths, graph.to_dict())
+        self.assertTrue(any(
+            item.kind == "interprocedural_multi_hop_path"
+            and item.claim_level == "static"
+            and item.verification_status == "not_runtime_verified"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_all_declared_symbols_are_defined_by_their_file(self):
         graph = build_intelligence_graph({
             "a.py": "def first():\n    pass\n",
