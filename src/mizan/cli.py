@@ -20,6 +20,7 @@ from .ci_scanner import scan_ci_repository
 from .risk_scanner import scan_change_risk
 from .dependency_scanner import scan_dependencies
 from .doc_intel import scan_documentation_repository, render_doc_intel_text
+from .intelligence_graph import build_intelligence_graph
 
 
 def _run_isolated(name, runner, directory):
@@ -186,6 +187,16 @@ def main(argv=None):
 
     inspect_cmd = commands.add_parser("inspect")
     inspect_cmd.add_argument("path", nargs="?", default=".")
+
+    project_intel_cmd = commands.add_parser(
+        "project-intel",
+        help="Build a read-only, evidence-backed project intelligence graph",
+    )
+    project_intel_cmd.add_argument("path", nargs="?", default=".")
+    project_intel_cmd.add_argument("--output", default=None)
+    project_intel_cmd.add_argument("--max-files", type=int, default=5000)
+    project_intel_cmd.add_argument("--max-file-bytes", type=int, default=2_000_000)
+    project_intel_cmd.add_argument("--max-total-bytes", type=int, default=50_000_000)
 
     threat_cmd = commands.add_parser(
         "threat-model",
@@ -904,6 +915,109 @@ def main(argv=None):
                 },
             }, indent=2, ensure_ascii=False))
             return 0
+
+        elif args.command == "project-intel":
+            root = Path(args.path).expanduser().resolve()
+            if not root.is_dir():
+                parser.error(f"Invalid project directory: {root}")
+            limits = (args.max_files, args.max_file_bytes, args.max_total_bytes)
+            if any(not isinstance(value, int) or value < 1 for value in limits):
+                parser.error("project-intel limits must be positive integers")
+
+            ignored_dirs = {
+                ".git", ".hg", ".svn", ".venv", "venv", "node_modules",
+                "__pycache__", ".tox", ".mypy_cache", ".pytest_cache",
+                "build", "dist",
+            }
+            sources = {}
+            collection_diagnostics = []
+            total_bytes = 0
+            stopped = False
+            for current, dirs, filenames in os.walk(root, topdown=True, followlinks=False):
+                dirs[:] = sorted(
+                    name for name in dirs
+                    if name not in ignored_dirs
+                    and not name.startswith(".")
+                    and not (Path(current) / name).is_symlink()
+                )
+                for filename in sorted(filenames):
+                    candidate = Path(current) / filename
+                    if candidate.suffix.lower() not in {".py", ".pyi"}:
+                        continue
+                    relative = candidate.relative_to(root).as_posix()
+                    if candidate.is_symlink():
+                        collection_diagnostics.append({
+                            "code": "source_symlink_skipped", "path": relative,
+                        })
+                        continue
+                    try:
+                        size = candidate.stat().st_size
+                    except OSError as exc:
+                        collection_diagnostics.append({
+                            "code": "source_stat_failed", "path": relative,
+                            "message": str(exc),
+                        })
+                        continue
+                    if size > args.max_file_bytes:
+                        collection_diagnostics.append({
+                            "code": "source_file_size_limit", "path": relative,
+                            "size_bytes": size,
+                            "limit_bytes": args.max_file_bytes,
+                        })
+                        continue
+                    if len(sources) >= args.max_files:
+                        collection_diagnostics.append({
+                            "code": "source_file_count_limit",
+                            "limit": args.max_files,
+                        })
+                        stopped = True
+                        break
+                    if total_bytes + size > args.max_total_bytes:
+                        collection_diagnostics.append({
+                            "code": "source_total_size_limit",
+                            "limit_bytes": args.max_total_bytes,
+                        })
+                        stopped = True
+                        break
+                    try:
+                        source_text = candidate.read_text(encoding="utf-8")
+                    except (OSError, UnicodeError) as exc:
+                        collection_diagnostics.append({
+                            "code": "source_read_failed", "path": relative,
+                            "message": str(exc),
+                        })
+                        continue
+                    sources[relative] = source_text
+                    total_bytes += size
+                if stopped:
+                    break
+
+            graph = build_intelligence_graph(sources)
+            result = graph.to_dict()
+            result["graph_digest"] = graph.digest()
+            result["collection"] = {
+                "root": str(root),
+                "indexed_python_files": len(sources),
+                "total_source_bytes": total_bytes,
+                "limits": {
+                    "max_files": args.max_files,
+                    "max_file_bytes": args.max_file_bytes,
+                    "max_total_bytes": args.max_total_bytes,
+                },
+                "diagnostics": collection_diagnostics,
+            }
+            if collection_diagnostics:
+                result["status"] = "partial"
+                result["diagnostics"] = sorted(
+                    list(result["diagnostics"]) + collection_diagnostics,
+                    key=lambda item: (
+                        item.get("path") or "", item.get("line") or 0,
+                        item.get("code") or "",
+                    ),
+                )
+            rendered = json.dumps(result, indent=2, ensure_ascii=False)
+            save_or_print(rendered, args.output)
+            return 2 if result["status"] != "complete" else 0
 
         elif args.command == "inspect":
             result = inspect_repository(args.path)
