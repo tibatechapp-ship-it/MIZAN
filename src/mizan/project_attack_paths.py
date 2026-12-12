@@ -426,6 +426,11 @@ def analyze_project_attack_paths(
                         continue
                     module, symbol = resolved
                     target_paths = module_paths.get(module, [])
+                    if not target_paths:
+                        # An explicitly imported dependency absent from the supplied
+                        # project snapshot is external to this analysis boundary.
+                        # Do not downgrade an otherwise complete local analysis.
+                        continue
                     if len(target_paths) != 1:
                         diagnostics.append({
                             "code": "unresolved_or_ambiguous_import_module",
