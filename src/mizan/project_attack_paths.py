@@ -76,6 +76,14 @@ def _scope_statements(tree: ast.Module):
     class LocalBindings(ast.NodeVisitor):
         def __init__(self, arguments):
             self.names = {arg.arg for arg in arguments}
+            self.global_names = set()
+            self.nonlocal_names = set()
+
+        def visit_Global(self, node):
+            self.global_names.update(node.names)
+
+        def visit_Nonlocal(self, node):
+            self.nonlocal_names.update(node.names)
 
         def visit_Name(self, node):
             if isinstance(node.ctx, (ast.Store, ast.Del)):
@@ -91,16 +99,37 @@ def _scope_statements(tree: ast.Module):
                     self.names.add(alias.asname or alias.name)
 
         def visit_FunctionDef(self, node):
-            return
+            self.names.add(node.name)
 
         def visit_AsyncFunctionDef(self, node):
-            return
+            self.names.add(node.name)
 
         def visit_ClassDef(self, node):
-            return
+            self.names.add(node.name)
 
         def visit_Lambda(self, node):
             return
+
+        def _visit_comprehension(self, node, values):
+            # Comprehension targets live in their own implicit scope.
+            for generator in node.generators:
+                self.visit(generator.iter)
+                for condition in generator.ifs:
+                    self.visit(condition)
+            for value in values:
+                self.visit(value)
+
+        def visit_ListComp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_SetComp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_GeneratorExp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_DictComp(self, node):
+            self._visit_comprehension(node, [node.key, node.value])
 
     class Collector(ast.NodeVisitor):
         def __init__(self):
@@ -116,6 +145,9 @@ def _scope_statements(tree: ast.Module):
             bindings = LocalBindings(args)
             for statement in node.body:
                 bindings.visit(statement)
+            bindings.names.difference_update(
+                bindings.global_names | bindings.nonlocal_names
+            )
             self.items.append((node.name, node.body, bindings.names))
             self.generic_visit(node)
 
@@ -440,6 +472,7 @@ def analyze_project_attack_paths(
         if module:
             module_paths.setdefault(module, []).append(path)
 
+    known_module_roots = {name.split(".", 1)[0] for name in module_paths}
     candidates = []
     for caller_path, (caller_text, tree) in parsed.items():
         module_aliases, from_aliases, shadowed_import_names, import_diagnostics = _import_bindings(
@@ -475,9 +508,15 @@ def analyze_project_attack_paths(
                     module, symbol = resolved
                     target_paths = module_paths.get(module, [])
                     if not target_paths:
-                        # An explicitly imported dependency absent from the supplied
-                        # project snapshot is external to this analysis boundary.
-                        # Do not downgrade an otherwise complete local analysis.
+                        # A missing submodule under a package present in the snapshot
+                        # is an internal blind spot, unlike an external dependency.
+                        if module.split(".", 1)[0] in known_module_roots:
+                            diagnostics.append({
+                                "code": "internal_module_not_in_snapshot",
+                                "path": caller_path,
+                                "line": call.lineno,
+                                "module": module,
+                            })
                         continue
                     if len(target_paths) != 1:
                         diagnostics.append({
