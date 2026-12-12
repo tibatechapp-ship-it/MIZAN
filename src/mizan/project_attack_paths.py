@@ -348,11 +348,16 @@ def analyze_project_attack_paths(
         class Index(ast.NodeVisitor):
             def visit_FunctionDef(self, node):
                 functions.setdefault(node.name, []).append((path, node))
-                self.generic_visit(node)
+                # Nested functions are not module exports.
+                return
 
             def visit_AsyncFunctionDef(self, node):
                 functions.setdefault(node.name, []).append((path, node))
-                self.generic_visit(node)
+                return
+
+            def visit_ClassDef(self, node):
+                # Methods are attributes of the class, not module-level functions.
+                return
         Index().visit(tree)
 
     module_paths: dict[str, list[str]] = {}
