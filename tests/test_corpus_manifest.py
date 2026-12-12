@@ -105,5 +105,21 @@ class CorpusManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "schema must be"):
             validate_corpus_manifest(value)
 
+    def test_rejects_non_string_commit_without_crashing(self):
+        value = manifest()
+        value["sources"][0]["commit"] = []
+        with self.assertRaisesRegex(ValueError, "immutable SHA-1"):
+            validate_corpus_manifest(value)
+
+    def test_rejects_non_string_digest_without_crashing(self):
+        with self.assertRaisesRegex(ValueError, "64 lowercase hex"):
+            validate_corpus_manifest(manifest([sample(sha256=[])]))
+
+    def test_rejects_non_https_source_url(self):
+        value = manifest()
+        value["sources"][0]["source_url"] = "file:///tmp/repository"
+        with self.assertRaisesRegex(ValueError, "source_url and repository"):
+            validate_corpus_manifest(value)
+
 if __name__ == "__main__":
     unittest.main()
