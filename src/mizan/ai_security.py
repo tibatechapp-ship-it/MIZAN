@@ -97,9 +97,10 @@ def _calls(node: ast.AST):
     return collector.items
 
 
-def _contains_untrusted(node: ast.AST) -> bool:
+def _contains_untrusted(node: ast.AST, tainted_names: set[str] | frozenset[str] = frozenset()) -> bool:
     return any(
         is_input_source(item) or is_request_source(item)
+        or (isinstance(item, ast.Name) and item.id in tainted_names)
         for item in ast.walk(node)
     )
 
@@ -222,6 +223,7 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
         for scope, body in _scope_bodies(tree):
             model_values: dict[str, int] = {}
             tool_values: dict[str, int] = {}
+            untrusted_values: set[str] = set()
             for statement in body:
                 if isinstance(statement, _CONTROL):
                     diagnostics.append({
@@ -239,7 +241,7 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                 model_calls = [call for call in calls if _model_call(call)]
                 tool_calls = [call for call in calls if _mcp_call(call)]
                 for call in model_calls:
-                    if any(_contains_untrusted(arg) for arg in (
+                    if any(_contains_untrusted(arg, untrusted_values) for arg in (
                         *call.args, *(kw.value for kw in call.keywords)
                     )):
                         statement_findings.append(_finding(
@@ -297,7 +299,10 @@ def analyze_ai_security(sources: Mapping[str, str]) -> AISecurityResult:
                 for name in assigned_names:
                     model_values.pop(name, None)
                     tool_values.pop(name, None)
+                    untrusted_values.discard(name)
                 if assigned_value is not None:
+                    if _contains_untrusted(assigned_value, untrusted_values):
+                        untrusted_values.update(assigned_names)
                     if any(_model_call(call) for call in _calls(assigned_value)):
                         for name in assigned_names:
                             model_values[name] = int(statement.lineno)
