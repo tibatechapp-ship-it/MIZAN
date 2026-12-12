@@ -229,8 +229,6 @@ def _compose_multi_hop_paths(
                     function_paths,
                     tuple(evidence_by_id[key] for key in sorted(evidence_by_id)),
                 )
-                if len(paths) >= max_paths:
-                    truncated = True
             return
         for target, transfer in outgoing:
             if target in visited:
