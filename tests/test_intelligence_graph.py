@@ -31,9 +31,9 @@ class IntelligenceGraphTests(unittest.TestCase):
             "pkg/__init__.py": "",
             "pkg/worker.py": "def passthrough(value):\n    return value\n",
             "app.py": (
-                "from pkg.worker import passthrough\\n"
-                "def handle(request):\\n"
-                "    return passthrough(request.args.get('q'))\\n"
+                "from pkg.worker import passthrough\n"
+                "def handle(request):\n"
+                "    return passthrough(request.args.get('q'))\n"
             ),
         })
         transfers = [
@@ -180,7 +180,7 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             build_intelligence_graph(
-                {"app.py": "value = 1\\n"}, evidence_records=[record]
+                {"app.py": "value = 1\n"}, evidence_records=[record]
             )
 
     def test_graph_serialization_and_digest_are_deterministic(self):
