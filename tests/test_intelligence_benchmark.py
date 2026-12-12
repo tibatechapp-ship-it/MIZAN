@@ -27,6 +27,7 @@ def evaluate(cases, **overrides):
         "corpus_revision": "2026-12-10",
         "engine_revision": "c" * 40,
         "rights_review_status": "approved",
+        "labels_independently_reviewed": True,
         "cases": cases,
         "run_output_digests": ["d" * 64, "d" * 64],
     }
@@ -78,12 +79,54 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
             comparators=[{
                 "tool": "Semgrep", "version": "1.0", "ruleset": "pinned",
                 "outcomes": {"tp": True},
+                "output_digests": ["e" * 64, "e" * 64],
             }],
         )
         self.assertEqual(
             result["comparators"][0]["interpretation"],
             "comparator_observation_not_ground_truth",
         )
+        self.assertEqual(result["comparators"][0]["metrics"]["tp"], 1)
+        self.assertEqual(result["comparison_status"], "complete")
+        self.assertTrue(result["comparison_publishable"])
+
+    def test_unreviewed_labels_block_publication(self):
+        result = evaluate(
+            [case("tp", True, True)],
+            labels_independently_reviewed=False,
+        )
+        self.assertFalse(result["publishable"])
+
+    def test_comparator_must_cover_the_exact_same_case_set(self):
+        with self.assertRaisesRegex(ValueError, "exactly the benchmark case IDs"):
+            evaluate(
+                [case("tp", True, True), case("tn", False, False)],
+                comparators=[{
+                    "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "outcomes": {"tp": True},
+                    "output_digests": ["e" * 64, "e" * 64],
+                }],
+            )
+
+    def test_comparator_runs_must_be_deterministic_and_pinned(self):
+        with self.assertRaisesRegex(ValueError, "identical SHA-256"):
+            evaluate(
+                [case("tp", True, True)],
+                comparators=[{
+                    "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "outcomes": {"tp": True},
+                    "output_digests": ["e" * 64, "f" * 64],
+                }],
+            )
+        with self.assertRaisesRegex(ValueError, "pinned"):
+            evaluate(
+                [case("tp", True, True)],
+                comparators=[{
+                    "tool": "Semgrep", "version": "latest", "ruleset": "rules-v1",
+                    "outcomes": {"tp": True},
+                    "output_digests": ["e" * 64, "e" * 64],
+                }],
+            )
 
     def test_rejects_unpinned_or_malformed_provenance(self):
         with self.assertRaises(ValueError):
