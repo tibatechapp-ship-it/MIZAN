@@ -77,7 +77,9 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
         result = evaluate(
             [case("tp", True, True)],
             comparators=[{
-                "tool": "Semgrep", "version": "1.0", "ruleset": "pinned",
+                "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                "corpus_revision": "2026-12-10",
+                "config_digest": "f" * 64,
                 "outcomes": {"tp": True},
                 "output_digests": ["e" * 64, "e" * 64],
             }],
@@ -103,6 +105,31 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
                 [case("tp", True, True), case("tn", False, False)],
                 comparators=[{
                     "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "corpus_revision": "2026-12-10", "config_digest": "f" * 64,
+                    "outcomes": {"tp": True},
+                    "output_digests": ["e" * 64, "e" * 64],
+                }],
+            )
+
+    def test_comparator_must_pin_same_corpus_and_scan_configuration(self):
+        with self.assertRaisesRegex(ValueError, "corpus_revision"):
+            evaluate(
+                [case("tp", True, True)],
+                comparators=[{
+                    "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "corpus_revision": "different-corpus",
+                    "config_digest": "f" * 64,
+                    "outcomes": {"tp": True},
+                    "output_digests": ["e" * 64, "e" * 64],
+                }],
+            )
+        with self.assertRaisesRegex(ValueError, "config_digest"):
+            evaluate(
+                [case("tp", True, True)],
+                comparators=[{
+                    "tool": "Semgrep", "version": "1.0", "ruleset": "rules-v1",
+                    "corpus_revision": "2026-12-10",
+                    "config_digest": "bad",
                     "outcomes": {"tp": True},
                     "output_digests": ["e" * 64, "e" * 64],
                 }],
