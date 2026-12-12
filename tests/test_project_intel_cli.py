@@ -16,18 +16,17 @@ class ProjectIntelCliTests(unittest.TestCase):
             code = main(args)
         return code, json.loads(output.getvalue())
 
-    def test_project_intel_builds_graph_without_executing_source(self):
+    def test_project_intel_builds_complete_graph_without_executing_source(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "app.py").write_text(
-                "@app.get('/account')\n"
-                "@require_auth\n"
-                "def account(request):\n"
-                "    return request.args\n",
+                "def account():\n"
+                "    return 1\n",
                 encoding="utf-8",
             )
             code, result = self._run(["project-intel", directory])
             self.assertEqual(code, 0, result)
+            self.assertEqual(result["status"], "complete")
             self.assertEqual(result["schema"], "mizan.intelligence-graph.v1")
             self.assertEqual(result["source_files"], 1)
             self.assertTrue(result["graph_digest"])
@@ -35,8 +34,29 @@ class ProjectIntelCliTests(unittest.TestCase):
             self.assertEqual(result["runtime_reachability"], "not_assessed")
             self.assertEqual(result["exploitability"], "not_assessed")
             self.assertTrue(any(
+                node["kind"] == "symbol" and node["label"] == "account"
+                for node in result["nodes"]
+            ))
+
+    def test_project_intel_keeps_unresolved_framework_calls_incomplete(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text(
+                "@app.get('/account')\n"
+                "def account():\n"
+                "    return 1\n",
+                encoding="utf-8",
+            )
+            code, result = self._run(["project-intel", directory])
+            self.assertEqual(code, 2, result)
+            self.assertEqual(result["status"], "partial")
+            self.assertTrue(any(
                 node["kind"] == "api_endpoint" for node in result["nodes"]
             ))
+            self.assertIn(
+                "call_boundary_unresolved",
+                {item["code"] for item in result["diagnostics"]},
+            )
 
     def test_project_intel_reports_file_size_limit_as_incomplete(self):
         with tempfile.TemporaryDirectory() as directory:
