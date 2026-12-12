@@ -40,14 +40,59 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0]["source"]["family"], "request")
         self.assertEqual(result.candidates[0]["sink"]["kind"], "sql_execution")
 
-    def test_ambiguous_callee_is_not_guessed(self):
+    def test_ambiguous_imported_symbol_is_not_guessed(self):
         result = analyze_project_attack_paths({
-            "entry.py": "from a import run\nrun(input())\n",
-            "a.py": "def run(value):\n    eval(value)\n",
-            "b.py": "def run(value):\n    exec(value)\n",
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "def run(value):\n    eval(value)\n"
+                "def run(other):\n    exec(other)\n"
+            ),
         })
         self.assertEqual(result.candidates, ())
-        self.assertIn("ambiguous_callee_name", {
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_from_import_alias_binds_to_the_imported_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run as execute\nexecute(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+            "unrelated.py": "def execute(command):\n    exec(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
+    def test_module_import_alias_binds_attribute_call(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "import worker as w\nw.run(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
+    def test_import_binding_rejects_same_name_from_unimported_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from safe import run\nrun(input())\n",
+            "safe.py": "def run(value):\n    print(value)\n",
+            "unsafe.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_keyword_argument_binds_to_matching_parameter(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(command=input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["parameter"], "command")
+
+    def test_star_argument_binding_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nargs = [input()]\nrun(*args)\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("call_argument_binding_not_resolved", {
             item["code"] for item in result.diagnostics
         })
 
