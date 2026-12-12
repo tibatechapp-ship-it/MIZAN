@@ -26,6 +26,29 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertTrue(any(edge.relation == "imports" for edge in graph.edges))
         self.assertTrue(graph.evidence)
 
+    def test_parameter_return_transfer_is_integrated_into_graph(self):
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def passthrough(value):\\n    return value\\n",
+            "app.py": (
+                "from pkg.worker import passthrough\\n"
+                "def handle(request):\\n"
+                "    return passthrough(request.args.get('q'))\\n"
+            ),
+        })
+        transfers = [
+            edge for edge in graph.edges
+            if edge.relation == "parameter_to_return"
+        ]
+        self.assertTrue(transfers, graph.to_dict())
+        self.assertTrue(any(
+            item.kind == "interprocedural_parameter_to_return"
+            and item.verification_status == "not_runtime_verified"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_all_declared_symbols_are_defined_by_their_file(self):
         graph = build_intelligence_graph({
             "a.py": "def first():\n    pass\n",
