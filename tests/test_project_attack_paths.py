@@ -114,6 +114,38 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_candidate_limit_reports_partial_only_after_exceeding_cap(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "run(input())\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_candidates=1)
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertIn("candidate_limit_reached", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_exact_candidate_limit_is_not_reported_as_truncated(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_candidates=1)
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_invalid_candidate_limit_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "x = input()\n",
+        }, max_candidates=0)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("invalid_analysis_limit", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_file_limit_fails_closed(self):
         result = analyze_project_attack_paths(
             {"a.py": "x = 1\n", "b.py": "y = 2\n"},
