@@ -21,7 +21,7 @@ class RemediationGraphTests(unittest.TestCase):
                 start_line=1,
                 start_column=0,
                 end_line=1,
-                end_column=17,
+                end_column=16,
                 statement="eval(user_input)",
                 claim_level="static",
                 verification_status="not_runtime_verified",
