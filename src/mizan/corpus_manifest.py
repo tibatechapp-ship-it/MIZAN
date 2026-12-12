@@ -28,7 +28,7 @@ def _safe_relative_path(value: Any) -> bool:
     if not _nonempty(value) or "\\" in value:
         return False
     path = PurePosixPath(value)
-    return not path.is_absolute() and all(part not in {"", ".", ".."} for part in path.parts)
+    return bool(path.parts) and not path.is_absolute() and all(part not in {"", ".", ".."} for part in path.parts)
 
 def validate_corpus_manifest(manifest: Mapping[str, Any]) -> dict[str, Any]:
     """Validate a corpus manifest; never treats tool output as ground truth."""
