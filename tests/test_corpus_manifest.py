@@ -121,5 +121,17 @@ class CorpusManifestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source_url and repository"):
             validate_corpus_manifest(value)
 
+    def test_rejects_dot_only_sample_path(self):
+        with self.assertRaisesRegex(ValueError, "safe relative POSIX path"):
+            validate_corpus_manifest(manifest([sample(path=".")]))
+
+    def test_schema_file_is_valid_json_and_pins_contract(self):
+        import json
+        from pathlib import Path
+        schema_path = Path(__file__).resolve().parents[1] / "docs/security/benchmark-corpus.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        self.assertEqual(schema["properties"]["schema"]["const"], "mizan.benchmark-corpus.v1")
+        self.assertEqual(schema["properties"]["sources"]["items"]["properties"]["source_url"]["pattern"], "^https://")
+
 if __name__ == "__main__":
     unittest.main()
