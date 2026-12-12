@@ -168,8 +168,12 @@ def run_paired(
 
     before_digest, before_files = tree_digest(target)
     mizan_version, bandit_version = _version(mizan_bin), _version(bandit_bin)
-    mizan_source, mizan_source_files = tree_digest(target / "src" / "mizan")
+    mizan_provenance = _distribution_fingerprint("mizan-engine", "mizan")
     bandit_provenance = _distribution_fingerprint("bandit", "bandit")
+    if mizan_provenance["version"].lower() not in mizan_version.lower():
+        raise RuntimeError("MIZAN CLI version does not match installed distribution metadata")
+    if bandit_provenance["version"].lower() not in bandit_version.lower():
+        raise RuntimeError("Bandit CLI version does not match installed distribution metadata")
     mizan_report = output / "mizan-security.json"
     bandit_report = output / "bandit.json"
 
@@ -221,8 +225,8 @@ def run_paired(
         "tools": {
             "mizan": {
                 "version": mizan_version,
-                "source_file_count": mizan_source_files,
-                "source_sha256": mizan_source,
+                "source_file_count": mizan_provenance["source_file_count"],
+                "source_sha256": mizan_provenance["source_sha256"],
                 "scan": mizan_result,
             },
             "bandit": {
