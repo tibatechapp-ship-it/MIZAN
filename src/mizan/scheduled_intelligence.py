@@ -126,6 +126,13 @@ def compare_scheduled_snapshots(before: Mapping, after: Mapping) -> dict:
             or not isinstance(report.get("snapshot"), Mapping)
         ):
             raise ValueError(f"{label} scheduled snapshot report is unsupported")
+        snapshot = report["snapshot"]
+        if (
+            report.get("engine_revision") != snapshot.get("engine_revision")
+            or report.get("ruleset_digest") != snapshot.get("ruleset_digest")
+            or report.get("config_digest") != snapshot.get("config_digest")
+        ):
+            raise ValueError(f"{label} report provenance differs from its snapshot")
     delta = compare_project_snapshots(before["snapshot"], after["snapshot"])
     return {
         "schema": "mizan.scheduled-intelligence-delta-report.v1",
