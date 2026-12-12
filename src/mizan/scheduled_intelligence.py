@@ -134,7 +134,21 @@ def compare_scheduled_snapshots(before: Mapping, after: Mapping) -> dict:
             or report.get("config_digest") != snapshot.get("config_digest")
         ):
             raise ValueError(f"{label} report provenance differs from its snapshot")
+    def collection_complete(report: Mapping) -> bool:
+        collection = report.get("collection")
+        return (
+            isinstance(collection, Mapping)
+            and collection.get("files_skipped") == 0
+            and collection.get("files_assessed") == collection.get("files_considered")
+            and collection.get("diagnostics") == []
+        )
+
     delta = compare_project_snapshots(before["snapshot"], after["snapshot"])
+    provenance_complete = (
+        before["snapshot"].get("provenance_complete") is True
+        and after["snapshot"].get("provenance_complete") is True
+    )
+    collections_complete = collection_complete(before) and collection_complete(after)
     baseline_migration = (
         before["snapshot"].get("status") == "complete"
         and before["snapshot"].get("provenance_complete") is not True
@@ -144,6 +158,12 @@ def compare_scheduled_snapshots(before: Mapping, after: Mapping) -> dict:
     return {
         "schema": "mizan.scheduled-intelligence-delta-report.v1",
         "baseline_migration": baseline_migration,
+        "provenance_complete": provenance_complete,
+        "collection_complete": collections_complete,
+        "analysis_status": {
+            "before": before["snapshot"].get("status"),
+            "after": after["snapshot"].get("status"),
+        },
         "before_engine_revision": before.get("engine_revision"),
         "after_engine_revision": after.get("engine_revision"),
         "delta": delta,
