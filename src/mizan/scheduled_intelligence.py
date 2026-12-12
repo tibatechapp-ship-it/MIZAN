@@ -135,8 +135,15 @@ def compare_scheduled_snapshots(before: Mapping, after: Mapping) -> dict:
         ):
             raise ValueError(f"{label} report provenance differs from its snapshot")
     delta = compare_project_snapshots(before["snapshot"], after["snapshot"])
+    baseline_migration = (
+        before["snapshot"].get("status") == "complete"
+        and before["snapshot"].get("provenance_complete") is not True
+        and after["snapshot"].get("status") == "complete"
+        and after["snapshot"].get("provenance_complete") is True
+    )
     return {
         "schema": "mizan.scheduled-intelligence-delta-report.v1",
+        "baseline_migration": baseline_migration,
         "before_engine_revision": before.get("engine_revision"),
         "after_engine_revision": after.get("engine_revision"),
         "delta": delta,
