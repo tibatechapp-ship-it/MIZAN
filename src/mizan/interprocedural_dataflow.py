@@ -172,19 +172,16 @@ def _compose_multi_hop_paths(
             target = ("return", transfer.target_label)
         elif transfer.kind == "return_to_callsite":
             source = ("return", transfer.source_label)
-            prefix = "call_result@"
-            if transfer.target_label.startswith(prefix):
-                position = transfer.target_label[len(prefix):]
-                try:
-                    line, column = (int(value) for value in position.split(":", 1))
-                except (TypeError, ValueError):
-                    target = ("result", transfer.target_path, transfer.target_label)
-                else:
-                    # Nested call results can feed the enclosing call only when
-                    # the exact call-expression start position matches its arg.
-                    target = ("expression_start", transfer.target_path, line, column)
-            else:
-                target = ("result", transfer.target_path, transfer.target_label)
+            # Use the call-expression's evidence span, not a display label.
+            # A nested call is an argument of its enclosing call exactly when
+            # its full AST span matches that argument's evidence span.
+            callsite = transfer.evidence[1]
+            target = (
+                "expression_start",
+                callsite.path,
+                callsite.start_line,
+                callsite.start_column,
+            )
         else:
             continue
         if transfer.kind == "argument_to_parameter":
