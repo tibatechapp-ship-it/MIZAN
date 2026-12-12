@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ast
 import hashlib
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Mapping
 
 from .taint import is_input_source, is_request_source
@@ -121,11 +121,13 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
     parameters = [arg.arg for arg in positional] + [arg.arg for arg in function.args.kwonlyargs]
     env = {name: name for name in parameters}
     findings = []
+    skipped_control_flow = []
     unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
                    ast.With, ast.AsyncWith, ast.Match)
     for statement in function.body:
         if isinstance(statement, unsupported):
             # Do not inspect nested control flow or infer through its joins.
+            skipped_control_flow.append(int(getattr(statement, 'lineno', 1)))
             continue
         for call in _calls_in_statement(statement):
             sink = _sink(call)
@@ -144,7 +146,7 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
                         env[target.id] = env[origin]
                     else:
                         env.pop(target.id, None)
-    return parameters, findings
+    return parameters, findings, skipped_control_flow
 
 
 def analyze_project_attack_paths(
@@ -229,7 +231,13 @@ def analyze_project_attack_paths(
                     for keyword in call.keywords:
                         if keyword.arg is not None:
                             parameter_values[keyword.arg] = keyword.value
-                    parameters, sinks = _callee_sinks(callee)
+                    parameters, sinks, skipped_lines = _callee_sinks(callee)
+                    for skipped_line in skipped_lines:
+                        diagnostics.append({
+                            'code': 'callee_control_flow_not_analyzed',
+                            'path': callee_path, 'line': skipped_line,
+                            'callee': name,
+                        })
                     for sink_kind, parameter, sink_call in sinks:
                         argument = parameter_values.get(parameter)
                         if argument is None:
