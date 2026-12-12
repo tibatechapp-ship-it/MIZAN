@@ -71,18 +71,59 @@ def _sink(call: ast.Call) -> tuple[str, ast.AST] | None:
 
 def _scope_statements(tree: ast.Module):
     """Yield module and function bodies without mixing lexical scopes."""
-    yield "<module>", tree.body
+    yield "<module>", tree.body, set()
+
+    class LocalBindings(ast.NodeVisitor):
+        def __init__(self, arguments):
+            self.names = {arg.arg for arg in arguments}
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.names.add(node.id)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                self.names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    self.names.add(alias.asname or alias.name)
+
+        def visit_FunctionDef(self, node):
+            return
+
+        def visit_AsyncFunctionDef(self, node):
+            return
+
+        def visit_ClassDef(self, node):
+            return
+
+        def visit_Lambda(self, node):
+            return
+
     class Collector(ast.NodeVisitor):
         def __init__(self):
             self.items = []
 
-        def visit_FunctionDef(self, node):
-            self.items.append((node.name, node.body))
+        def _add_function(self, node):
+            args = (list(node.args.posonlyargs) + list(node.args.args)
+                    + list(node.args.kwonlyargs))
+            if node.args.vararg:
+                args.append(node.args.vararg)
+            if node.args.kwarg:
+                args.append(node.args.kwarg)
+            bindings = LocalBindings(args)
+            for statement in node.body:
+                bindings.visit(statement)
+            self.items.append((node.name, node.body, bindings.names))
             self.generic_visit(node)
 
+        def visit_FunctionDef(self, node):
+            self._add_function(node)
+
         def visit_AsyncFunctionDef(self, node):
-            self.items.append((node.name, node.body))
-            self.generic_visit(node)
+            self._add_function(node)
 
     collector = Collector()
     collector.visit(tree)
@@ -240,9 +281,13 @@ def _resolve_call_target(
     line: int,
     shadowed: dict[str, list[int]],
     control_flow_lines: list[int],
+    local_names: set[str] | None = None,
 ):
     """Resolve a call only through a preceding, unshadowed explicit import."""
+    local_names = local_names or set()
     if isinstance(func, ast.Name):
+        if func.id in local_names:
+            return None
         selected = _latest_import(
             from_aliases.get(func.id, []), line, shadowed.get(func.id),
             control_flow_lines
@@ -250,6 +295,9 @@ def _resolve_call_target(
         return (selected[1], selected[2]) if selected else None
     dotted = _dotted_name(func)
     if not dotted:
+        return None
+    root_name = dotted.split(".", 1)[0]
+    if root_name in local_names:
         return None
     for alias in sorted(module_aliases, key=len, reverse=True):
         prefix = alias + "."
@@ -398,7 +446,7 @@ def analyze_project_attack_paths(
             tree, caller_path
         )
         diagnostics.extend(import_diagnostics)
-        for caller_scope, statements in _scope_statements(tree):
+        for caller_scope, statements, function_local_names in _scope_statements(tree):
             scope_shadowed = dict(shadowed_import_names)
             for shadow_name, shadow_lines in _scope_shadowed(statements).items():
                 scope_shadowed.setdefault(shadow_name, []).extend(shadow_lines)
@@ -420,7 +468,7 @@ def analyze_project_attack_paths(
                 for call in _calls_in_statement(statement):
                     resolved = _resolve_call_target(
                         call.func, module_aliases, from_aliases, call.lineno,
-                        scope_shadowed, control_flow_lines
+                        scope_shadowed, control_flow_lines, function_local_names
                     )
                     if resolved is None:
                         continue
