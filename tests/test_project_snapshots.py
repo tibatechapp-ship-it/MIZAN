@@ -51,6 +51,41 @@ class ProjectSnapshotTests(unittest.TestCase):
         after = create_project_snapshot(graph("complete"))
         self.assertEqual(compare_project_snapshots(before, after)["status"], "partial")
 
+    def test_snapshot_requires_complete_ruleset_and_config_provenance(self):
+        value = graph(status="complete")
+        snapshot = create_project_snapshot(
+            value,
+            engine_revision="mizan-revision",
+            ruleset_digest="a" * 64,
+            config_digest="b" * 64,
+        )
+        self.assertTrue(snapshot["provenance_complete"])
+        self.assertEqual(snapshot["ruleset_digest"], "a" * 64)
+        self.assertEqual(snapshot["config_digest"], "b" * 64)
+
+    def test_missing_provenance_keeps_snapshot_diff_partial(self):
+        before = create_project_snapshot(graph(status="complete"))
+        after = create_project_snapshot(graph(status="complete"))
+        delta = compare_project_snapshots(before, after)
+        self.assertEqual(delta["status"], "partial")
+        self.assertFalse(delta["provenance_complete"])
+
+    def test_provenance_changes_are_reported(self):
+        value = graph(status="complete")
+        before = create_project_snapshot(
+            value, engine_revision="rev-a",
+            ruleset_digest="a" * 64, config_digest="b" * 64,
+        )
+        after = create_project_snapshot(
+            value, engine_revision="rev-b",
+            ruleset_digest="c" * 64, config_digest="b" * 64,
+        )
+        delta = compare_project_snapshots(before, after)
+        self.assertEqual(delta["status"], "complete")
+        self.assertIn("engine_revision", delta["provenance_changes"])
+        self.assertIn("ruleset_digest", delta["provenance_changes"])
+        self.assertNotIn("config_digest", delta["provenance_changes"])
+
     def test_rejects_unsupported_graph_and_duplicate_source_paths(self):
         with self.assertRaises(ValueError):
             create_project_snapshot({"schema": "other"})
