@@ -84,6 +84,32 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_import_binding_respects_order_and_rebinding(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from safe import run\n"
+                "run(input())\n"
+                "from unsafe import run\n"
+                "run(input())\n"
+            ),
+            "safe.py": "def run(value):\n    print(value)\n",
+            "unsafe.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "unsafe.py")
+        self.assertEqual(result.candidates[0]["call"]["line"], 4)
+
+    def test_assignment_shadowing_import_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "run = local_handler\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
     def test_import_binding_rejects_same_name_from_unimported_module(self):
         result = analyze_project_attack_paths({
             "entry.py": "from safe import run\nrun(input())\n",
