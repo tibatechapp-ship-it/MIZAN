@@ -12,11 +12,11 @@ reached. A returned path is a static candidate only; reachability and
 exploitability remain not assessed. No source/sink role is inferred from a
 node label.
 
+
 ## Unified graph integration
 
-`build_intelligence_graph` invokes the graph adapter after the source,
-sink, relation, and evidence nodes have been assembled. Each correlated path
-is materialized as an `attack_path_candidate` node with explicit source/sink
-anchor edges and `supported_by` edges to its existing evidence records. This is
-a derived graph view over already indexed evidence; it does not add new
-evidence, infer missing anchors, or upgrade static candidates to runtime proof.
+The unified intelligence graph materializes each correlated path as an
+`attack_path_candidate` node with explicit source/sink anchor edges and
+`supported_by` edges to existing evidence records. This is a derived view
+over indexed evidence only; it does not add evidence or upgrade a static
+candidate to runtime proof.

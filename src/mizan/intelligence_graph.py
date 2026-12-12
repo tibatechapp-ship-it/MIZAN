@@ -19,6 +19,7 @@ from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .interprocedural_taint import analyze_interprocedural_taint
 from .ai_security import analyze_ai_security
 from .attack_path_correlation import correlate_intelligence_graph
+from .project_surface_inventory import analyze_project_surface_inventory
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -500,6 +501,97 @@ def build_intelligence_graph(
         if finding.path in file_nodes:
             add_edge(evidence_node, file_nodes[finding.path],
                      "located_in", "declared", ev_id)
+
+    # Inventory API, authorization, data, network, and input surfaces.
+    project_inventory = analyze_project_surface_inventory(normalized)
+    for diagnostic in project_inventory.diagnostics:
+        if not any(
+            existing.get("code") == diagnostic.get("code")
+            and existing.get("path") == diagnostic.get("path")
+            and existing.get("line") == diagnostic.get("line")
+            for existing in diagnostics
+        ):
+            diagnostics.append(diagnostic)
+    endpoint_nodes: dict[tuple[str, int], list[str]] = {}
+    auth_nodes: list[tuple[str, int, str, str]] = []
+    for surface in project_inventory.surfaces:
+        if surface.path not in file_nodes:
+            continue
+        attrs = dict(surface.attributes)
+        source_text = normalized[surface.path]
+        source_lines = source_text.splitlines(keepends=True)
+        line_start = sum(len(item) for item in source_lines[:surface.line - 1])
+        start_offset = source_text.find(surface.evidence, line_start)
+        if (
+            isinstance(surface.line, bool)
+            or not isinstance(surface.line, int)
+            or surface.line < 1 or surface.line > len(source_lines)
+            or start_offset < 0
+            or source_text.count("\n", 0, start_offset) + 1 != surface.line
+        ):
+            diagnostics.append({
+                "code": "project_surface_evidence_not_bound",
+                "path": surface.path,
+                "line": surface.line,
+                "message": "Project surface omitted because its evidence text is absent from the declared source line.",
+            })
+            continue
+        end_offset = start_offset + len(surface.evidence)
+        start_line_start = source_text.rfind("\n", 0, start_offset) + 1
+        end_line_start = source_text.rfind("\n", 0, end_offset) + 1
+        start_line = source_text.count("\n", 0, start_offset) + 1
+        end_line = source_text.count("\n", 0, max(start_offset, end_offset - 1)) + 1
+        start_column = len(source_text[start_line_start:start_offset].encode("utf-8"))
+        end_column = len(source_text[end_line_start:end_offset].encode("utf-8"))
+        ev_id = surface.surface_id
+        if ev_id in evidence:
+            diagnostics.append({
+                "code": "project_surface_evidence_id_collision",
+                "path": surface.path,
+                "line": surface.line,
+                "evidence_id": ev_id,
+                "message": "Project surface omitted because its evidence ID already exists.",
+            })
+            continue
+        surface_node = add_node(
+            surface.kind, surface.label, path=surface.path,
+            identity=("project_surface", ev_id),
+        )
+        record = GraphEvidence(
+            evidence_id=ev_id,
+            kind=f"project_{surface.kind}",
+            path=surface.path,
+            start_line=start_line,
+            start_column=start_column,
+            end_line=end_line,
+            end_column=end_column,
+            statement=surface.evidence,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        evidence[ev_id] = record
+        evidence_node = add_node(
+            "evidence", ev_id, path=surface.path,
+            identity=("evidence", ev_id),
+        )
+        add_edge(evidence_node, file_nodes[surface.path],
+                 "located_in", "declared", ev_id)
+        add_edge(surface_node, evidence_node,
+                 "supported_by", "static_declaration", ev_id)
+        raw_handler_line = attrs.get("handler_line")
+        try:
+            handler_line = int(raw_handler_line)
+        except (TypeError, ValueError):
+            handler_line = 0
+        if surface.kind == "api_endpoint" and handler_line > 0:
+            endpoint_nodes.setdefault((surface.path, handler_line), []).append(surface_node)
+        elif surface.kind == "authorization_declaration" and handler_line > 0:
+            auth_nodes.append((surface.path, handler_line, surface_node, ev_id))
+    for path, handler_line, auth_node, relation_evidence in auth_nodes:
+        for endpoint_node in endpoint_nodes.get((path, handler_line), []):
+            add_edge(endpoint_node, auth_node,
+                     "has_declared_authorization", "static_declaration",
+                     relation_evidence)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()

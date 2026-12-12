@@ -16,7 +16,9 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schema": {"const": "repair-request.v1"},
+    "schema": {
+      "const": "repair-request.v1"
+    },
     "finding_id": {
       "type": "string",
       "minLength": 1,
@@ -24,14 +26,35 @@
     },
     "evidence": {
       "type": "object",
-      "required": ["tool", "rule_id", "file", "line", "message"],
+      "required": [
+        "tool",
+        "rule_id",
+        "file",
+        "line",
+        "message"
+      ],
       "additionalProperties": false,
       "properties": {
-        "tool": {"type": "string", "minLength": 1},
-        "rule_id": {"type": "string", "minLength": 1},
-        "file": {"type": "string", "minLength": 1},
-        "line": {"type": "integer", "minimum": 1},
-        "message": {"type": "string", "minLength": 1},
+        "tool": {
+          "type": "string",
+          "minLength": 1
+        },
+        "rule_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1
+        },
         "tool_level": {
           "description": "The producing tool's own level, carried verbatim; may be null when the tool declared none."
         }
@@ -39,33 +62,68 @@
     },
     "proposed_fix": {
       "type": "object",
-      "required": ["kind", "auto_appliable", "summary"],
+      "required": [
+        "kind",
+        "auto_appliable",
+        "summary"
+      ],
       "additionalProperties": false,
       "properties": {
-        "kind": {"const": "review-suggestion"},
-        "auto_appliable": {"const": false},
-        "summary": {"type": "string"}
+        "kind": {
+          "const": "review-suggestion"
+        },
+        "auto_appliable": {
+          "const": false
+        },
+        "summary": {
+          "type": "string"
+        }
       }
     },
     "constraints": {
       "type": "array",
       "minItems": 1,
-      "items": {"type": "string", "minLength": 1}
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
     },
     "verification": {
       "type": "array",
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["what", "how"],
+        "required": [
+          "what",
+          "how"
+        ],
         "additionalProperties": false,
         "properties": {
-          "what": {"type": "string", "minLength": 1},
-          "how": {"type": "string", "minLength": 1}
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "how": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       }
     },
-    "confidence": {"enum": ["high", "medium", "low"]},
-    "human_review_required": {"const": true}
+    "confidence": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "human_review_required": {
+      "const": true
+    },
+    "evidence_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "SHA-256 digest of the originating graph evidence records; optional for legacy requests, required for graph verification integration."
+    }
   }
 }

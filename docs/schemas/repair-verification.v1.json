@@ -24,13 +24,22 @@
   ],
   "additionalProperties": false,
   "properties": {
-    "schema": {"const": "mizan.repair-verification.v1"},
+    "schema": {
+      "const": "mizan.repair-verification.v1"
+    },
     "request": {
       "type": "object",
-      "required": ["schema", "finding_id", "evidence", "human_review_required"],
+      "required": [
+        "schema",
+        "finding_id",
+        "evidence",
+        "human_review_required"
+      ],
       "additionalProperties": false,
       "properties": {
-        "schema": {"const": "repair-request.v1"},
+        "schema": {
+          "const": "repair-request.v1"
+        },
         "finding_id": {
           "type": "string",
           "minLength": 1,
@@ -40,27 +49,53 @@
           "type": "object",
           "description": "The request's evidence block, verbatim."
         },
-        "confidence": {"enum": ["high", "medium", "low", null]},
-        "human_review_required": {"const": true}
+        "confidence": {
+          "enum": [
+            "high",
+            "medium",
+            "low",
+            null
+          ]
+        },
+        "human_review_required": {
+          "const": true
+        },
+        "evidence_digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Digest of the graph evidence carried unchanged from the repair request."
+        }
       }
     },
-    "repo": {"type": "string", "minLength": 1},
+    "repo": {
+      "type": "string",
+      "minLength": 1
+    },
     "head_before": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
       "description": "The commit the isolated worktree was created from."
     },
     "patch_provenance": {
-      "enum": ["untrusted", "trusted"],
+      "enum": [
+        "untrusted",
+        "trusted"
+      ],
       "description": "F-07: the operator's declaration of the patch's trust level. Untrusted is the default and refuses host test execution — the declared escape hatches are the container surface and explicit trust."
     },
     "execution_surface": {
-      "enum": ["host", "container"],
+      "enum": [
+        "host",
+        "container"
+      ],
       "description": "Where the test command actually ran. host requires patch_provenance=trusted; container is the hard-isolation path (docker, network-off)."
     },
     "container": {
       "description": "null when execution_surface is host; the measured container contract otherwise.",
-      "type": ["object", "null"],
+      "type": [
+        "object",
+        "null"
+      ],
       "required": [
         "image",
         "name",
@@ -72,19 +107,27 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "image": {"type": "string", "minLength": 1},
+        "image": {
+          "type": "string",
+          "minLength": 1
+        },
         "name": {
           "type": "string",
           "minLength": 1,
           "description": "The named container so a timed-out run can be force-removed."
         },
-        "network": {"const": "none"},
+        "network": {
+          "const": "none"
+        },
         "mount": {
           "type": "string",
           "minLength": 1,
           "description": "The worktree bind-mount, read-write, at the fixed in-container path."
         },
-        "workdir": {"type": "string", "minLength": 1},
+        "workdir": {
+          "type": "string",
+          "minLength": 1
+        },
         "command": {
           "type": "string",
           "minLength": 1,
@@ -98,32 +141,64 @@
     },
     "worktree": {
       "type": "object",
-      "required": ["path", "base", "created", "disposed", "isolation"],
+      "required": [
+        "path",
+        "base",
+        "created",
+        "disposed",
+        "isolation"
+      ],
       "additionalProperties": false,
       "properties": {
-        "path": {"type": "string", "minLength": 1},
-        "base": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
-        "created": {"const": true},
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "base": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "created": {
+          "const": true
+        },
         "disposed": {
           "type": "boolean",
           "description": "true = removed after the report (default); false = kept via --keep for human inspection."
         },
-        "isolation": {"type": "string", "minLength": 1}
+        "isolation": {
+          "type": "string",
+          "minLength": 1
+        }
       }
     },
     "patch": {
       "type": "object",
-      "required": ["path", "applied", "changed_files", "diff_stat"],
+      "required": [
+        "path",
+        "applied",
+        "changed_files",
+        "diff_stat"
+      ],
       "additionalProperties": false,
       "properties": {
-        "path": {"type": "string", "minLength": 1},
-        "applied": {"const": true},
+        "path": {
+          "type": "string",
+          "minLength": 1
+        },
+        "applied": {
+          "const": true
+        },
         "changed_files": {
           "type": "array",
           "minItems": 1,
-          "items": {"type": "string", "minLength": 1}
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "diff_stat": {"type": "string"}
+        "diff_stat": {
+          "type": "string"
+        }
       }
     },
     "finding_check": {
@@ -139,23 +214,53 @@
       ],
       "additionalProperties": false,
       "properties": {
-        "original_finding_id": {"type": "string", "minLength": 1},
-        "original_still_fires": {"type": "boolean"},
-        "before_findings_on_changed_files": {"type": "integer", "minimum": 0},
-        "after_findings_on_changed_files": {"type": "integer", "minimum": 0},
-        "new_findings_count": {"type": "integer", "minimum": 0},
+        "original_finding_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "original_still_fires": {
+          "type": "boolean"
+        },
+        "before_findings_on_changed_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after_findings_on_changed_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "new_findings_count": {
+          "type": "integer",
+          "minimum": 0
+        },
         "new_findings": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["file", "line", "rule", "message", "fingerprint"],
+            "required": [
+              "file",
+              "line",
+              "rule",
+              "message",
+              "fingerprint"
+            ],
             "additionalProperties": false,
             "properties": {
-              "file": {"type": "string"},
-              "line": {"type": "integer"},
-              "rule": {"type": "string"},
-              "message": {"type": "string"},
-              "fingerprint": {"type": "string"}
+              "file": {
+                "type": "string"
+              },
+              "line": {
+                "type": "integer"
+              },
+              "rule": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              }
             }
           }
         },
@@ -168,16 +273,38 @@
     "tests": {
       "type": "object",
       "required": [
-        "command", "ran", "passed", "returncode", "cwd", "environment"
+        "command",
+        "ran",
+        "passed",
+        "returncode",
+        "cwd",
+        "environment"
       ],
       "additionalProperties": false,
       "properties": {
-        "command": {"type": "string", "minLength": 1},
-        "ran": {"type": "boolean"},
-        "passed": {"type": "boolean"},
-        "returncode": {"type": ["integer", "null"]},
-        "cwd": {"type": "string", "minLength": 1},
-        "summary": {"type": "string"},
+        "command": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ran": {
+          "type": "boolean"
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "returncode": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "cwd": {
+          "type": "string",
+          "minLength": 1
+        },
+        "summary": {
+          "type": "string"
+        },
         "force_removed_on_timeout": {
           "type": "boolean",
           "description": "container surface only: true when a timed-out run's named container was force-removed after the kill."
@@ -188,16 +315,40 @@
         },
         "environment": {
           "type": "object",
-          "required": ["secrets_scrubbed", "scrubbed_var_count", "scrubbed_var_names", "network", "network_vars_removed"],
+          "required": [
+            "secrets_scrubbed",
+            "scrubbed_var_count",
+            "scrubbed_var_names",
+            "network",
+            "network_vars_removed"
+          ],
           "additionalProperties": false,
           "properties": {
-            "secrets_scrubbed": {"const": true},
-            "scrubbed_var_count": {"type": "integer", "minimum": 0},
-            "scrubbed_var_names": {"type": "array", "items": {"type": "string"}},
-            "network": {
-              "enum": ["proxies-stripped-default", "allowed-by-explicit-flag"]
+            "secrets_scrubbed": {
+              "const": true
             },
-            "network_vars_removed": {"type": "array", "items": {"type": "string"}}
+            "scrubbed_var_count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "scrubbed_var_names": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "network": {
+              "enum": [
+                "proxies-stripped-default",
+                "allowed-by-explicit-flag"
+              ]
+            },
+            "network_vars_removed": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
           }
         }
       }
@@ -207,28 +358,58 @@
       "minItems": 3,
       "items": {
         "type": "object",
-        "required": ["what", "status", "passed"],
+        "required": [
+          "what",
+          "status",
+          "passed"
+        ],
         "additionalProperties": false,
         "properties": {
-          "what": {"type": "string", "minLength": 1},
-          "status": {"enum": ["measured", "declared-only"]},
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "measured",
+              "declared-only"
+            ]
+          },
           "passed": {
             "description": "boolean for measured checks; null for declared-only steps a human must verify."
           },
-          "note": {"type": "string"}
+          "note": {
+            "type": "string"
+          }
         }
       }
     },
-    "verified": {"type": "boolean"},
+    "verified": {
+      "type": "boolean"
+    },
     "transfer": {
       "type": "object",
-      "required": ["requested", "branch", "approved", "done", "reason"],
+      "required": [
+        "requested",
+        "branch",
+        "approved",
+        "done",
+        "reason"
+      ],
       "additionalProperties": false,
       "properties": {
-        "requested": {"type": "boolean"},
-        "branch": {"description": "the review branch name when requested; null otherwise."},
-        "approved": {"type": "boolean"},
-        "done": {"type": "boolean"},
+        "requested": {
+          "type": "boolean"
+        },
+        "branch": {
+          "description": "the review branch name when requested; null otherwise."
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "done": {
+          "type": "boolean"
+        },
         "reason": {
           "description": "why a requested transfer did not happen (e.g. the verification failed) — null when done."
         }
@@ -237,9 +418,14 @@
     "isolation_limits": {
       "type": "array",
       "minItems": 1,
-      "items": {"type": "string", "minLength": 1},
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
       "description": "What the isolation actually enforces and what it only declares — never oversold."
     },
-    "human_review_required": {"const": true}
+    "human_review_required": {
+      "const": true
+    }
   }
 }
