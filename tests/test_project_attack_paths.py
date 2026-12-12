@@ -186,6 +186,32 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_global_declaration_can_resolve_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    global run\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_nonlocal_declaration_does_not_resolve_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def outer():\n"
+                "    run = local_handler\n"
+                "    def inner():\n"
+                "        nonlocal run\n"
+                "        run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
     def test_function_local_import_is_reported_as_unresolved(self):
         result = analyze_project_attack_paths({
             "entry.py": (
