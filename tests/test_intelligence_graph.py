@@ -233,16 +233,16 @@ class IntelligenceGraphTests(unittest.TestCase):
     def test_attack_candidate_links_only_exact_handler_declaration(self):
         graph = build_intelligence_graph({
             "app.py": (
-                "import subprocess\\n"
-                "from fastapi import FastAPI\\n"
-                "app = FastAPI()\\n"
-                "@app.get('/first')\\n"
-                "def run(request):\\n"
-                "    raw = request.args.get('cmd')\\n"
-                "    subprocess.run(raw, shell=True)\\n"
-                "@app.get('/second')\\n"
-                "def run(request):\\n"
-                "    pass\\n"
+                "import subprocess\n"
+                "from fastapi import FastAPI\n"
+                "app = FastAPI()\n"
+                "@app.get('/first')\n"
+                "def run(request):\n"
+                "    raw = request.args.get('cmd')\n"
+                "    subprocess.run(raw, shell=True)\n"
+                "@app.get('/second')\n"
+                "def run(request):\n"
+                "    pass\n"
             )
         })
         candidates = [node for node in graph.nodes if node.kind == "attack_path_candidate"]
