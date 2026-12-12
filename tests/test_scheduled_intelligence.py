@@ -21,6 +21,16 @@ class ScheduledIntelligenceTests(unittest.TestCase):
         self.assertEqual(len(snapshot["config_digest"]), 64)
         self.assertFalse(report["execution_performed"])
 
+    def test_scheduled_report_rejects_mismatched_top_level_provenance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("value = 1\n", encoding="utf-8")
+            report = build_scheduled_snapshot(root, engine_revision="a" * 40)
+        tampered = dict(report)
+        tampered["ruleset_digest"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            compare_scheduled_snapshots(report, tampered)
+
     def test_scheduled_report_comparison_surfaces_provenance_changes(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
