@@ -18,6 +18,7 @@ from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .project_surface_inventory import analyze_project_surface_inventory
 from .attack_paths import analyze_python_attack_paths
 from .ai_security import analyze_ai_security
+from .remediation_intelligence import ingest_remediation_verification
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -128,6 +129,7 @@ def build_intelligence_graph(
     sources: Mapping[str, str],
     *,
     evidence_records: Iterable[GraphEvidence] = (),
+    remediation_reports: Iterable[Mapping] = (),
 ) -> IntelligenceGraph:
     """Build a deterministic graph from caller-supplied Python source text.
 
@@ -708,6 +710,38 @@ def build_intelligence_graph(
                 })
             else:
                 add_edge(evidence_node, target, "anchors", "declared", record.evidence_id)
+
+    # Import verification reports; never apply patches or transfer branches here.
+    for report in remediation_reports:
+        remediation = ingest_remediation_verification(report)
+        remediation_node = add_node(
+            "remediation", remediation.remediation_id,
+            identity=("remediation", remediation.remediation_id),
+        )
+        report_node = add_node(
+            "verification_report", remediation.report_sha256,
+            identity=("verification_report", remediation.report_sha256),
+        )
+        add_edge(
+            remediation_node, report_node, "verified_by_report",
+            remediation.status, remediation.report_sha256,
+        )
+        finding_node = next((
+            node.node_id for node in nodes.values()
+            if node.kind == "finding" and node.label == remediation.finding_id
+        ), None)
+        if finding_node is None:
+            diagnostics.append({
+                "code": "remediation_finding_not_indexed",
+                "finding_id": remediation.finding_id,
+                "remediation_id": remediation.remediation_id,
+                "message": "Verification report references a finding absent from this graph; no finding node was fabricated.",
+            })
+        else:
+            add_edge(
+                remediation_node, finding_node, "addresses_finding",
+                remediation.status, remediation.report_sha256,
+            )
 
     source_digests = tuple(
         (path, hashlib.sha256(text.encode("utf-8")).hexdigest())
