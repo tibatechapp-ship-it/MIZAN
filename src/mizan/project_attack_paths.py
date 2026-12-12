@@ -220,7 +220,8 @@ def _scope_shadowed(statements: list[ast.stmt]) -> dict[str, list[int]]:
 
 def _latest_import(
     bindings, line: int, shadowed: list[int] | None = None,
-    control_flow_lines: list[int] | None = None,\n):
+    control_flow_lines: list[int] | None = None,
+):
     eligible = [item for item in bindings if item[0] <= line]
     if not eligible:
         return None
