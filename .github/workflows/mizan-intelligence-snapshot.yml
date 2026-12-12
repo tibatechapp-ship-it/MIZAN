@@ -59,9 +59,9 @@ jobs:
 
       - name: Build bounded snapshot
         run: |
-          python scripts/build_intelligence_snapshot.py \\
-            --root . \\
-            --output mizan-intelligence-snapshot.json \\
+          python scripts/build_intelligence_snapshot.py \
+            --root . \
+            --output mizan-intelligence-snapshot.json \
             --engine-revision "$GITHUB_SHA"
 
       - name: Find and download previous successful snapshot
@@ -72,20 +72,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          previous="$(gh run list \\
-            --workflow mizan-intelligence-snapshot.yml \\
-            --branch "$GITHUB_REF_NAME" \\
-            --status success --limit 1 \\
-            --json databaseId,headSha \\
-            --jq '.[0] | if . then "\\(.databaseId) \\(.headSha)" else "" end')"
+          previous="$(gh run list \
+            --workflow mizan-intelligence-snapshot.yml \
+            --branch "$GITHUB_REF_NAME" \
+            --status success --limit 1 \
+            --json databaseId,headSha \
+            --jq '.[0] | if . then "\(.databaseId) \(.headSha)" else "" end')"
           if [ -z "$previous" ]; then
             echo "found=false" >> "$GITHUB_OUTPUT"
             echo "No prior successful snapshot; this run establishes the baseline."
           else
             read -r run_id previous_sha <<< "$previous"
             mkdir -p previous-snapshot
-            gh run download "$run_id" \\
-              --name "mizan-intelligence-snapshot-$previous_sha" \\
+            gh run download "$run_id" \
+              --name "mizan-intelligence-snapshot-$previous_sha" \
               --dir previous-snapshot
             test -s previous-snapshot/mizan-intelligence-snapshot.json
             echo "found=true" >> "$GITHUB_OUTPUT"
@@ -94,9 +94,9 @@ jobs:
       - name: Compare against previous snapshot
         if: steps.previous.outputs.found == 'true'
         run: |
-          python scripts/compare_intelligence_snapshots.py \\
-            --before previous-snapshot/mizan-intelligence-snapshot.json \\
-            --after mizan-intelligence-snapshot.json \\
+          python scripts/compare_intelligence_snapshots.py \
+            --before previous-snapshot/mizan-intelligence-snapshot.json \
+            --after mizan-intelligence-snapshot.json \
             --output mizan-intelligence-delta.json
 
       - name: Upload snapshot artifact
