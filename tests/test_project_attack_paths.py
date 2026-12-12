@@ -118,6 +118,34 @@ class ProjectAttackPathTests(unittest.TestCase):
         })
         self.assertEqual(result.candidates, ())
 
+    def test_class_method_is_not_mistaken_for_module_function(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "class Worker:\n"
+                "    def run(self, value):\n"
+                "        eval(value)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_nested_function_is_not_mistaken_for_module_export(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "def outer():\n"
+                "    def run(value):\n"
+                "        eval(value)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_keyword_argument_binds_to_matching_parameter(self):
         result = analyze_project_attack_paths({
             "entry.py": "from worker import run\nrun(command=input())\n",
