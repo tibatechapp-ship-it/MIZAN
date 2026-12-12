@@ -25,7 +25,11 @@ def _canonical_digest(payload: object) -> str:
 
 def _matching_evidence(graph: IntelligenceGraph, finding_id: str):
     return tuple(sorted(
-        (item for item in graph.evidence if item.finding_id == finding_id),
+        (
+            item for item in graph.evidence
+            if item.finding_id == finding_id
+            and item.kind != "remediation_verification_report"
+        ),
         key=lambda item: item.evidence_id,
     ))
 
