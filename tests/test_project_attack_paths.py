@@ -128,6 +128,64 @@ class ProjectAttackPathTests(unittest.TestCase):
         })
         self.assertEqual(result.candidates, ())
 
+    def test_nested_function_binding_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\\n"
+                "def entry():\\n"
+                "    run(input())\\n"
+                "    def run(value):\\n"
+                "        print(value)\\n"
+            ),
+            "worker.py": "def run(value):\\n    eval(value)\\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_nested_class_binding_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\\n"
+                "def entry():\\n"
+                "    run(input())\\n"
+                "    class run: pass\\n"
+            ),
+            "worker.py": "def run(value):\\n    eval(value)\\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_comprehension_target_does_not_shadow_enclosing_function(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\\n"
+                "def entry(items):\\n"
+                "    values = [item for run in items]\\n"
+                "    run(input())\\n"
+            ),
+            "worker.py": "def run(value):\\n    eval(value)\\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_missing_internal_submodule_is_reported_as_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from pkg.worker import run\\nrun(input())\\n",
+            "pkg/__init__.py": "",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("internal_module_not_in_snapshot", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_external_import_is_not_misclassified_as_missing_internal_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from subprocess import run\\nrun(input())\\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "complete")
+        self.assertNotIn("internal_module_not_in_snapshot", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_function_local_import_is_reported_as_unresolved(self):
         result = analyze_project_attack_paths({
             "entry.py": (
