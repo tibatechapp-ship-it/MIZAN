@@ -86,7 +86,7 @@ class PairedBenchmarkTests(unittest.TestCase):
                 report.write_text(json.dumps({"results": []}), encoding="utf-8")
                 return mock.Mock(returncode=0, stdout="", stderr="")
 
-            with mock.patch("scripts.benchmark_paired.subprocess.run", side_effect=fake_run), mock.patch("scripts.benchmark_paired._distribution_fingerprint", return_value={"version": "1.9.4", "source_file_count": 10, "source_sha256": "b" * 64}):
+            with mock.patch("scripts.benchmark_paired.subprocess.run", side_effect=fake_run), mock.patch("scripts.benchmark_paired._distribution_fingerprint", side_effect=[{"version": "0.17.0-dev", "source_file_count": 20, "source_sha256": "a" * 64}, {"version": "1.9.4", "source_file_count": 10, "source_sha256": "b" * 64}]):
                 result = run_paired(root, out, REVISION)
             self.assertEqual(result["engine_revision"], REVISION)
             self.assertEqual(result["common_scope"]["file_count"], 1)
