@@ -164,9 +164,11 @@ def _compose_multi_hop_paths(
             item = transfer.evidence[0]
             source = ("expression", item.path, item.start_line, item.start_column,
                       item.end_line, item.end_column)
-            target = ("parameter", transfer.target_label)
+            formal = transfer.evidence[1]
+            target = ("parameter_decl", formal.path, formal.start_line, formal.start_column)
         elif transfer.kind == "parameter_to_return":
-            source = ("parameter", transfer.source_label)
+            formal = transfer.evidence[0]
+            source = ("parameter_decl", formal.path, formal.start_line, formal.start_column)
             target = ("return", transfer.target_label)
         elif transfer.kind == "return_to_callsite":
             source = ("return", transfer.source_label)
@@ -209,7 +211,10 @@ def _compose_multi_hop_paths(
         outgoing = adjacency.get(node, ())
         if not outgoing:
             boundary_calls = [item for item in chosen if item.kind == "argument_to_parameter"]
-            function_paths = tuple(sorted({item.target_path for item in boundary_calls}))
+            function_paths = tuple(sorted({
+                f"{item.evidence[1].path}:{item.evidence[1].start_line}:{item.evidence[1].start_column}"
+                for item in boundary_calls
+            }))
             if len(function_paths) >= 3 and chosen:
                 evidence_by_id = {}
                 for transfer in chosen:
@@ -255,9 +260,15 @@ def _compose_multi_hop_paths(
             truncated = True
             break
         walk(
-            ("parameter", transfer.target_label),
+            (
+                "parameter_decl", transfer.evidence[1].path,
+                transfer.evidence[1].start_line, transfer.evidence[1].start_column,
+            ),
             (transfer,),
-            frozenset({("parameter", transfer.target_label)}),
+            frozenset({(
+                "parameter_decl", transfer.evidence[1].path,
+                transfer.evidence[1].start_line, transfer.evidence[1].start_column,
+            )}),
         )
     if truncated:
         diagnostics.append({
