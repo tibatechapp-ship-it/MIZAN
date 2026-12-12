@@ -199,6 +199,25 @@ def _import_bindings(tree: ast.Module, path: str):
     return module_aliases, from_aliases, shadowed, diagnostics
 
 
+def _scope_shadowed(statements: list[ast.stmt]) -> dict[str, list[int]]:
+    """Collect direct lexical-scope rebinding that can invalidate an imported name."""
+    result: dict[str, list[int]] = {}
+    for statement in statements:
+        line = int(getattr(statement, "lineno", 1))
+        names = []
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.append(statement.name)
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                names.extend(item.id for item in ast.walk(target) if isinstance(item, ast.Name))
+        elif isinstance(statement, ast.Delete):
+            names.extend(item.id for item in ast.walk(statement) if isinstance(item, ast.Name))
+        for name in names:
+            result.setdefault(name, []).append(line)
+    return result
+
+
 def _latest_import(bindings, line: int, shadowed: list[int] | None = None):
     eligible = [item for item in bindings if item[0] <= line]
     if not eligible:
@@ -373,6 +392,9 @@ def analyze_project_attack_paths(
         )
         diagnostics.extend(import_diagnostics)
         for caller_scope, statements in _scope_statements(tree):
+            scope_shadowed = dict(shadowed_import_names)
+            for shadow_name, shadow_lines in _scope_shadowed(statements).items():
+                scope_shadowed.setdefault(shadow_name, []).extend(shadow_lines)
             env: dict[str, tuple[str, ast.AST]] = {}
             for statement in statements:
                 # Unsupported joins invalidate caller bindings conservatively.
@@ -389,7 +411,7 @@ def analyze_project_attack_paths(
                 for call in _calls_in_statement(statement):
                     resolved = _resolve_call_target(
                         call.func, module_aliases, from_aliases, call.lineno,
-                        shadowed_import_names
+                        scope_shadowed
                     )
                     if resolved is None:
                         continue
