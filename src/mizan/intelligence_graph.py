@@ -16,6 +16,7 @@ from .repository_analysis import RepositoryAnalysisResult, analyze_python_reposi
 from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .project_surface_inventory import analyze_project_surface_inventory
+from .attack_paths import analyze_python_attack_paths
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -429,6 +430,7 @@ def build_intelligence_graph(
             diagnostics.append(diagnostic)
     endpoint_nodes: dict[tuple[str, str], list[str]] = {}
     auth_nodes: list[tuple[str, str, str, str]] = []
+    project_surface_nodes: dict[tuple[str, str, int], str] = {}
     for surface in project_inventory.surfaces:
         if surface.path not in file_nodes:
             continue
@@ -437,6 +439,7 @@ def build_intelligence_graph(
             surface.kind, surface.label, path=surface.path,
             identity=("project_surface", surface.surface_id),
         )
+        project_surface_nodes[(surface.path, surface.kind, surface.line)] = surface_node
         ev_id = surface.surface_id
         record = GraphEvidence(
             evidence_id=ev_id,
@@ -472,6 +475,74 @@ def build_intelligence_graph(
             add_edge(endpoint_node, auth_node,
                      "has_declared_authorization", "static_declaration",
                      relation_evidence)
+
+    # Correlate same-scope static source-to-sink candidates with route context.
+    # This is contextual evidence only; it does not prove runtime reachability.
+    for path, source_text in sorted(python_sources.items()):
+        attack_result = analyze_python_attack_paths(source_text, path=path)
+        for diagnostic in attack_result.diagnostics:
+            diagnostics.append({
+                "code": diagnostic["code"],
+                "path": path,
+                "line": diagnostic.get("line"),
+                "message": diagnostic["message"],
+            })
+        for candidate in attack_result.candidates:
+            candidate_node = add_node(
+                "attack_path_candidate", candidate.candidate_id, path=path,
+                identity=("attack_path_candidate", path, candidate.candidate_id),
+            )
+            source_evidence_id = _stable_id(
+                "ev_attack_source_", path, candidate.candidate_id,
+                candidate.source.line, candidate.source.column,
+            )
+            sink_evidence_id = _stable_id(
+                "ev_attack_sink_", path, candidate.candidate_id,
+                candidate.sink_line, candidate.sink_column,
+            )
+            for evidence_id, kind, line, column, statement in (
+                (source_evidence_id, "attack_path_source", candidate.source.line,
+                 candidate.source.column, candidate.source.expression),
+                (sink_evidence_id, "attack_path_sink", candidate.sink_line,
+                 candidate.sink_column, candidate.sink_expression),
+            ):
+                record = GraphEvidence(
+                    evidence_id=evidence_id,
+                    kind=kind,
+                    path=path,
+                    start_line=line,
+                    start_column=column,
+                    end_line=line,
+                    end_column=column,
+                    statement=statement,
+                    claim_level="static",
+                    verification_status="not_runtime_verified",
+                )
+                evidence.setdefault(evidence_id, record)
+                evidence_node = add_node(
+                    "evidence", evidence_id, path=path,
+                    identity=("evidence", evidence_id),
+                )
+                add_edge(candidate_node, evidence_node,
+                         "supported_by", "static_candidate", evidence_id)
+                add_edge(evidence_node, file_nodes[path],
+                         "located_in", "declared", evidence_id)
+            add_edge(candidate_node, file_nodes[path],
+                     "candidate_in_file", "static", source_evidence_id)
+            scope_parts = candidate.scope.rsplit("@", 1)
+            if len(scope_parts) == 2:
+                handler_line = scope_parts[1]
+                for endpoint_node in endpoint_nodes.get((path, handler_line), []):
+                    add_edge(endpoint_node, candidate_node,
+                             "contains_static_attack_candidate",
+                             "same_handler_declaration", sink_evidence_id)
+            db_node = project_surface_nodes.get((
+                path, "database_operation", candidate.sink_line
+            ))
+            if db_node is not None:
+                add_edge(candidate_node, db_node,
+                         "correlates_with_database_sink",
+                         "same_source_line", sink_evidence_id)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
