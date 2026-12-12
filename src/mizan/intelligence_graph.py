@@ -392,7 +392,7 @@ def build_intelligence_graph(
         )
         for item in path.evidence:
             record = GraphEvidence(
-                evidence_id=item.evidence_id,
+                evidence_id=f"{path.path_id}:{item.evidence_id}",
                 kind="interprocedural_multi_hop_path",
                 path=item.path,
                 start_line=item.start_line,
