@@ -66,7 +66,7 @@ your terms.
 | SBOM Export | `mizan sbom` | CycloneDX 1.5 inventory from the same dependency walk — deterministic, version_source provenance, unresolved ranges flagged, zero network (wave 7-D) |
 | Vulnerability Feed | `mizan vuln-scan` | known vulnerabilities via OSV.dev — batched, cached, offline-capable |
 | Change Risk | `mizan risk-scan` | risk assessment of pending changes without modifying files |
-| Doc Intelligence | `mizan doc-scan` | do the docs still match reality? broken links, stale references, undocumented endpoints, README command validity |
+| Doc Intelligence | `mizan doc-scan` | do the docs still match the code? broken links, stale references, undocumented endpoints, README command validity |
 
 Run everything at once — nine read-only scanners in parallel, wall time is
 the slowest pass, not the sum:
@@ -285,7 +285,7 @@ engine does scan keeps the fail-loud exit contract unchanged.
 ## Evolution
 
 - **v0.16.0** — isolated repair verification (2026-11-14): `mizan verify-repair` — the agent's patch applied only inside an isolated git worktree (detached HEAD), secret-stripped test environment, no network unless `--allow-network` is passed explicitly, before/after fingerprint re-measurement on the changed files only, `mizan.repair-verification.v1` report with a published JSON schema (`docs/schemas/repair-verification.v1.json`) and a drift test, exit contract 0/1/2 (documented patch / measured failure / refusal naming path and reason), transfer only with explicit `--approve` of a documented patch, the worktree disposed after the report unless `--keep` — 36 new tests, 727 green at the tag; plus the CI-honesty fix measured on push: `unittest discover` on Python 3.10/3.11 exits 0 on a zero-test collection (exit 5 was 3.12-only), so the honest signal is the `Ran 0 tests` output and the new `tests.zero_tests_detected` field — 727 green across 3.10/3.11/3.12.
-- **v0.15.0** — integrations and measurement cycle (2026-11-14): wave 0 unified external-findings contract (`mizan import-sarif`, `mizan.finding.v1`, no silent severity mapping, incomplete-never-clean exit 2), wave 1 merge/triage/external gate (link-never-erase with a regression test proving report removal cannot erase evidence), wave 2 published measurement (deterministic frozen-corpus counter, byte-identical reruns, `docs/MEASUREMENT.md` gated by CI, optional Semgrep connector — 10 contract tests, real reference run recorded rerun-stable, precision/recall 100/100), and wave 3 `repair-request.v1` (evidence-first refusal names what must be measured, published JSON schema with drift test, live CLI smoke) — 691 tests green at the tag, README count enforced by the docs gate.
+- **v0.15.0** — integrations and measurement cycle (2026-11-14): wave 0 unified external-findings contract (`mizan import-sarif`, `mizan.finding.v1`, no silent severity mapping, incomplete-never-clean exit 2), wave 1 merge/triage/external gate (link-never-erase with a regression test proving report removal cannot erase evidence), wave 2 published measurement (deterministic frozen-corpus counter, byte-identical reruns, `docs/MEASUREMENT.md` gated by CI, optional Semgrep connector — 10 contract tests, real reference run recorded rerun-stable, precision/recall 100/100), and wave 3 `repair-request.v1` (evidence-first refusal names what must be measured, published JSON schema with drift test, live CLI smoke) — 691 tests green at the v0.15.0 tag, README count enforced by the docs gate.
 - **v0.14.0** — field-hardening wave (50-repo scan-remote campaign,
   2026-11-08): scan-remote safe materialization of INTERNAL tarball
   symlinks + skip-and-record oversize assets (15 pre-fix aborts on real
@@ -299,17 +299,17 @@ engine does scan keeps the fail-loud exit contract unchanged.
   secret-safety layers, no publish command), and a golden rule-accuracy
   suite (`tests/rules/`) that measured every rule before changing any:
   93→100 recall, the duplicate-finding bug it caught in the field, and
-  a 10-repo hand-classified run (`tests/rules/results/RULE_ACCURACY.md`).
+  a 10-repo hand-classified run (`tests/rules/results/RULE_ACCURACY.md`). 
 - **v0.13.0** — Bandit-parity wave 1: nine rules adopted by reimplementation
   (no Bandit code copied; Bandit is Apache-2.0, MIZAN is MIT), five
   rejected as noise, every deviation asserted as a negative test, and a
   live parity tracker (`docs/BANDIT_PARITY.md`) documenting the gap
   instead of denying it.
 - **v0.12.3** — dynamic-execution bare-call boundary extended to the
-  Python AST path: receiver calls (`Module.eval()`, `cursor.exec(...)`)
-  are object methods, not the `eval()`/`exec()` builtins. Found by the
-  manual audit of the 100-repo field wave (PyTorch inference mode flagged
-  as dynamic code execution); verified fixed on the real repository.
+  Python AST path: receiver calls (`Module.eval()`, `cursor.exec(...)`) are
+  object methods, not the `eval()`/`exec()` builtins. Found by the manual
+  audit of the 100-repo field wave (PyTorch inference mode flagged as
+  dynamic code execution); verified fixed on the real repository.
 - **v0.12.2** — Field calibration on 100 real repositories (zai-org first):
   median 1.04 s per scan, zero crashes. Fixed: OSV `querybatch` now chunks
   (≤100 queries), retries transient errors, and degrades per-chunk — a
