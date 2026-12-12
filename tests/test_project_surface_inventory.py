@@ -51,7 +51,7 @@ class ProjectIntelligenceTests(unittest.TestCase):
 
     def test_non_string_route_argument_is_not_accepted_as_literal_path(self):
         result = analyze_project_surface_inventory({
-            "app.py": "@app.get(123)\\ndef handler():\\n    pass\\n"
+            "app.py": "@app.get(123)\ndef handler():\n    pass\n"
         })
         self.assertIn("dynamic_route_path", {item["code"] for item in result.diagnostics})
         endpoint = next(item for item in result.surfaces if item.kind == "api_endpoint")
