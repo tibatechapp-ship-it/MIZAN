@@ -70,6 +70,20 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
 
+    def test_function_local_import_is_reported_as_unresolved(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "def entry():\n"
+                "    from worker import run\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("scoped_import_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_import_binding_rejects_same_name_from_unimported_module(self):
         result = analyze_project_attack_paths({
             "entry.py": "from safe import run\nrun(input())\n",
