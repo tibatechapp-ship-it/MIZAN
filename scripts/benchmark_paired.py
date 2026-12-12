@@ -185,7 +185,9 @@ def run_paired(
     mizan_version, bandit_version = _version(mizan_bin), _version(bandit_bin)
     mizan_provenance = _distribution_fingerprint("mizan-engine", "mizan")
     bandit_provenance = _distribution_fingerprint("bandit", "bandit")
-    if mizan_provenance["version"].lower() not in mizan_version.lower():
+    mizan_metadata_version = mizan_provenance["version"].lower()
+    mizan_cli_version = mizan_version.lower()
+    if mizan_metadata_version not in mizan_cli_version and mizan_metadata_version.replace(".dev0", "-dev") not in mizan_cli_version:
         raise RuntimeError("MIZAN CLI version does not match installed distribution metadata")
     if bandit_provenance["version"].lower() not in bandit_version.lower():
         raise RuntimeError("Bandit CLI version does not match installed distribution metadata")
