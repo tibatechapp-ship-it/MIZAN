@@ -52,14 +52,14 @@ class IntelligenceGraphTests(unittest.TestCase):
     def test_multi_hop_path_is_exposed_with_static_evidence(self):
         graph = build_intelligence_graph({
             "app.py": (
-                "def first(value):\\n"
-                "    return value\\n"
-                "def second(value):\\n"
-                "    return value\\n"
-                "def third(value):\\n"
-                "    return value\\n"
-                "def entry():\\n"
-                "    return third(second(first('input')))\\n"
+                "def first(value):\n"
+                "    return value\n"
+                "def second(value):\n"
+                "    return value\n"
+                "def third(value):\n"
+                "    return value\n"
+                "def entry():\n"
+                "    return third(second(first('input')))\n"
             ),
         })
         paths = [node for node in graph.nodes if node.kind == "dataflow_path"]
