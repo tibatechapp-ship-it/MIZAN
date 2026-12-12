@@ -263,5 +263,37 @@ class IntelligenceGraphTests(unittest.TestCase):
             )
 
 
+
+    def test_attack_candidate_links_only_exact_handler_declaration(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "import subprocess\n"
+                "from fastapi import FastAPI\n"
+                "app = FastAPI()\n"
+                "@app.get('/first')\n"
+                "def run(request):\n"
+                "    raw = request.args.get('cmd')\n"
+                "    subprocess.run(raw, shell=True)\n"
+                "@app.get('/second')\n"
+                "def run(request):\n"
+                "    pass\n"
+            )
+        })
+        candidates = [node for node in graph.nodes if node.kind == "attack_path_candidate"]
+        self.assertTrue(candidates)
+        links = [
+            edge for edge in graph.edges
+            if edge.relation == "contains_static_attack_candidate"
+        ]
+        self.assertEqual(len(links), 1, graph.to_dict())
+        endpoint = next(
+            node for node in graph.nodes
+            if node.kind == "api_endpoint" and "/first" in node.label
+        )
+        self.assertEqual(links[0].source_id, endpoint.node_id)
+        self.assertEqual(links[0].resolution, "same_handler_declaration")
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
 if __name__ == "__main__":
     unittest.main()
