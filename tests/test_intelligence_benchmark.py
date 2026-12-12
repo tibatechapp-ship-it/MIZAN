@@ -37,6 +37,45 @@ def rights_manifest(cases):
     }
 
 
+def corpus_manifest(cases):
+    first = cases[0]
+    return {
+        "schema": "mizan.benchmark-corpus.v1",
+        "corpus_id": "fixture-corpus",
+        "revision": "2026-12-10",
+        "sources": [{
+            "source_id": "fixture-source",
+            "source_url": first["source_ref"],
+            "repository": "example/project",
+            "commit": first["commit"],
+            "retrieved_at": "2026-12-12T00:00:00Z",
+            "license": {
+                "identifier": first["license"],
+                "redistribution": "allowed",
+                "review_status": "approved",
+                "reviewer": "rights-reviewer",
+                "review_ref": "rights:fixture-source",
+                "reviewed_at": "2026-12-12T00:00:00Z",
+            },
+            "samples": [{
+                "sample_id": item["case_id"],
+                "path": item["file"],
+                "sha256": item["sha256"],
+                "language": item["language"],
+                "sample_type": "positive" if item["expected"] else "negative",
+                "adjudication": {
+                    "status": "reviewed",
+                    "expected": item["expected"],
+                    "reviewer": item["reviewer"],
+                    "rationale": item["rationale"],
+                    "review_ref": "adjudication:" + item["case_id"],
+                    "reviewed_at": "2026-12-12T00:00:00Z",
+                },
+            } for item in cases],
+        }],
+    }
+
+
 def evaluate(cases, **overrides):
     args = {
         "corpus_id": "fixture-corpus",
@@ -46,6 +85,7 @@ def evaluate(cases, **overrides):
         "cases": cases,
         "run_output_digests": ["d" * 64, "d" * 64],
         "rights_review_manifest": rights_manifest(cases),
+        "corpus_manifest": corpus_manifest(cases),
     }
     args.update(overrides)
     return evaluate_intelligence_benchmark(**args)
@@ -67,6 +107,27 @@ class IntelligenceBenchmarkTests(unittest.TestCase):
         self.assertEqual(result["metrics"]["recall"], 0.5)
         self.assertEqual(result["metrics"]["denominators"]["precision"], 2)
         self.assertTrue(result["publishable"])
+
+    def test_missing_corpus_manifest_blocks_publication(self):
+        result = evaluate([case("tp", True, True)], corpus_manifest=None)
+        self.assertFalse(result["corpus_manifest_valid"])
+        self.assertFalse(result["publishable"])
+
+    def test_corpus_manifest_must_bind_exact_case_digest(self):
+        item = case("tp", True, True)
+        manifest = corpus_manifest([item])
+        manifest["sources"][0]["samples"][0]["sha256"] = "e" * 64
+        result = evaluate([item], corpus_manifest=manifest)
+        self.assertFalse(result["corpus_manifest_valid"])
+        self.assertFalse(result["publishable"])
+
+    def test_corpus_manifest_must_match_corpus_identity(self):
+        item = case("tp", True, True)
+        manifest = corpus_manifest([item])
+        manifest["revision"] = "different-revision"
+        result = evaluate([item], corpus_manifest=manifest)
+        self.assertFalse(result["corpus_manifest_valid"])
+        self.assertFalse(result["publishable"])
 
     def test_zero_denominator_is_not_reported_as_zero_or_perfect(self):
         result = evaluate([case("tn", False, False)])
