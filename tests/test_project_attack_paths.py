@@ -1,0 +1,369 @@
+"""Tests for conservative cross-module attack-path candidates."""
+import unittest
+
+from mizan.project_attack_paths import analyze_project_attack_paths
+
+
+class ProjectAttackPathTests(unittest.TestCase):
+    def test_direct_source_argument_crosses_module_boundary_to_process_sink(self):
+        result = analyze_project_attack_paths({
+            "web.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "import subprocess\n"
+                "def run(command):\n"
+                "    subprocess.run(command, shell=True)\n"
+            ),
+        })
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        candidate = result.candidates[0]
+        self.assertEqual(candidate["source"]["path"], "web.py")
+        self.assertEqual(candidate["sink"]["path"], "worker.py")
+        self.assertEqual(candidate["sink"]["kind"], "process_execution")
+        self.assertEqual(candidate["parameter"], "command")
+        self.assertEqual(candidate["runtime_reachability"], "not_assessed")
+        self.assertFalse(result.execution_performed)
+
+    def test_source_alias_in_caller_crosses_module_boundary(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from db import execute\n"
+                "query = request.args.get('q')\n"
+                "execute(query)\n"
+            ),
+            "db.py": (
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
+            ),
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["source"]["family"], "request")
+        self.assertEqual(result.candidates[0]["sink"]["kind"], "sql_execution")
+
+    def test_ambiguous_imported_symbol_is_not_guessed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "def run(value):\n    eval(value)\n"
+                "def run(other):\n    exec(other)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_from_import_alias_binds_to_the_imported_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run as execute\nexecute(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+            "unrelated.py": "def execute(command):\n    exec(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
+    def test_unaliased_module_import_binds_attribute_call(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "import worker\nworker.run(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
+    def test_module_import_alias_binds_attribute_call(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "import worker as w\nw.run(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
+    def test_unknown_control_flow_invalidates_prior_import_binding(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "if flag:\n"
+                "    run = local_handler\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("caller_control_flow_not_analyzed", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_function_local_assignment_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    run = local_handler\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_function_local_assignment_after_call_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    run(input())\n"
+                "    run = local_handler\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_function_parameter_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry(run):\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_nested_function_binding_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    run(input())\n"
+                "    def run(value):\n"
+                "        print(value)\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_nested_class_binding_shadows_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    run(input())\n"
+                "    class run: pass\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_comprehension_target_does_not_shadow_enclosing_function(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry(items):\n"
+                "    values = [item for run in items]\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_missing_internal_submodule_is_reported_as_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from pkg.worker import run\nrun(input())\n",
+            "pkg/__init__.py": "",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("internal_module_not_in_snapshot", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_external_import_is_not_misclassified_as_missing_internal_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from subprocess import run\nrun(input())\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "complete")
+        self.assertNotIn("internal_module_not_in_snapshot", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_global_declaration_can_resolve_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def entry():\n"
+                "    global run\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_nonlocal_declaration_does_not_resolve_module_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "def outer():\n"
+                "    run = local_handler\n"
+                "    def inner():\n"
+                "        nonlocal run\n"
+                "        run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_function_local_import_is_reported_as_unresolved(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "def entry():\n"
+                "    from worker import run\n"
+                "    run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("scoped_import_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_import_binding_respects_order_and_rebinding(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from safe import run\n"
+                "run(input())\n"
+                "from unsafe import run\n"
+                "run(input())\n"
+            ),
+            "safe.py": "def run(value):\n    print(value)\n",
+            "unsafe.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "unsafe.py")
+        self.assertEqual(result.candidates[0]["call"]["line"], 4)
+
+    def test_assignment_shadowing_import_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "run = local_handler\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_import_binding_rejects_same_name_from_unimported_module(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from safe import run\nrun(input())\n",
+            "safe.py": "def run(value):\n    print(value)\n",
+            "unsafe.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_class_method_is_not_mistaken_for_module_function(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "class Worker:\n"
+                "    def run(self, value):\n"
+                "        eval(value)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_nested_function_is_not_mistaken_for_module_export(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": (
+                "def outer():\n"
+                "    def run(value):\n"
+                "        eval(value)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("unresolved_or_ambiguous_imported_symbol", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_keyword_argument_binds_to_matching_parameter(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(command=input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["parameter"], "command")
+
+    def test_star_argument_binding_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nargs = [input()]\nrun(*args)\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("call_argument_binding_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_missing_or_dynamic_flow_is_not_reported_as_proven(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "dispatch(input())\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "complete")
+
+    def test_invalid_python_is_reported_as_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "if :\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        })
+        self.assertEqual(result.status, "partial")
+        self.assertIn("python_syntax_error", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_candidate_limit_reports_partial_only_after_exceeding_cap(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "run(input())\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_candidates=1)
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertIn("candidate_limit_reached", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_exact_candidate_limit_is_not_reported_as_truncated(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_candidates=1)
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+
+    def test_invalid_candidate_limit_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "x = input()\n",
+        }, max_candidates=0)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("invalid_analysis_limit", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_file_limit_fails_closed(self):
+        result = analyze_project_attack_paths(
+            {"a.py": "x = 1\n", "b.py": "y = 2\n"},
+            max_files=1,
+        )
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.candidates, ())
+
+
+if __name__ == "__main__":
+    unittest.main()

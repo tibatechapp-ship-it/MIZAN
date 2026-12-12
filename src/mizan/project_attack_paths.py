@@ -1,0 +1,627 @@
+"""Conservative cross-module, one-call-boundary Python attack-path analysis.
+
+This module intentionally handles only uniquely resolved, direct Python calls
+whose source argument is explicit in the caller and whose sink consumes the
+corresponding parameter (or a straight-line alias) in the callee. It does not
+execute imports, resolve dynamic dispatch, or claim runtime reachability.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+from dataclasses import dataclass
+from typing import Mapping
+
+from .taint import is_input_source, is_request_source
+
+
+@dataclass(frozen=True, slots=True)
+class ProjectAttackPathResult:
+    status: str
+    candidates: tuple[dict, ...]
+    diagnostics: tuple[dict, ...]
+    execution_performed: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": "mizan.project-attack-path-analysis.v1",
+            "status": self.status,
+            "execution_performed": False,
+            "runtime_reachability": "not_assessed",
+            "exploitability": "not_assessed",
+            "candidates": list(self.candidates),
+            "diagnostics": list(self.diagnostics),
+            "limitations": [
+                "python_ast_only",
+                "direct_calls_only",
+                "one_call_boundary_only",
+                "unique_function_name_resolution_only",
+                "straight_line_callee_body_only",
+                "no_dynamic_dispatch_or_import_execution",
+                "no_runtime_validation",
+                "sanitizers_not_modelled",
+            ],
+        }
+
+
+def _source_family(node: ast.AST) -> str | None:
+    if is_input_source(node):
+        return "input"
+    if is_request_source(node):
+        return "request"
+    return None
+
+
+def _sink(call: ast.Call) -> tuple[str, ast.AST] | None:
+    fn = call.func
+    if isinstance(fn, ast.Attribute):
+        receiver = ast.unparse(fn.value)
+        if fn.attr in {"execute", "executemany"} and call.args:
+            return "sql_execution", call.args[0]
+        if receiver == "subprocess" and fn.attr in {
+            "run", "call", "Popen", "check_call", "check_output"
+        } and call.args:
+            return "process_execution", call.args[0]
+        if receiver == "os" and fn.attr in {"system", "popen"} and call.args:
+            return "process_execution", call.args[0]
+    if isinstance(fn, ast.Name) and fn.id in {"eval", "exec"} and call.args:
+        return "dynamic_evaluation", call.args[0]
+    return None
+
+
+def _scope_statements(tree: ast.Module):
+    """Yield module and function bodies without mixing lexical scopes."""
+    yield "<module>", tree.body, set()
+
+    class LocalBindings(ast.NodeVisitor):
+        def __init__(self, arguments):
+            self.names = {arg.arg for arg in arguments}
+            self.global_names = set()
+            self.nonlocal_names = set()
+
+        def visit_Global(self, node):
+            self.global_names.update(node.names)
+
+        def visit_Nonlocal(self, node):
+            self.nonlocal_names.update(node.names)
+
+        def visit_Name(self, node):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                self.names.add(node.id)
+
+        def visit_Import(self, node):
+            for alias in node.names:
+                self.names.add(alias.asname or alias.name.split(".")[0])
+
+        def visit_ImportFrom(self, node):
+            for alias in node.names:
+                if alias.name != "*":
+                    self.names.add(alias.asname or alias.name)
+
+        def visit_FunctionDef(self, node):
+            self.names.add(node.name)
+
+        def visit_AsyncFunctionDef(self, node):
+            self.names.add(node.name)
+
+        def visit_ClassDef(self, node):
+            self.names.add(node.name)
+
+        def visit_Lambda(self, node):
+            return
+
+        def _visit_comprehension(self, node, values):
+            # Comprehension targets live in their own implicit scope.
+            for generator in node.generators:
+                self.visit(generator.iter)
+                for condition in generator.ifs:
+                    self.visit(condition)
+            for value in values:
+                self.visit(value)
+
+        def visit_ListComp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_SetComp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_GeneratorExp(self, node):
+            self._visit_comprehension(node, [node.elt])
+
+        def visit_DictComp(self, node):
+            self._visit_comprehension(node, [node.key, node.value])
+
+    class Collector(ast.NodeVisitor):
+        def __init__(self):
+            self.items = []
+
+        def _add_function(self, node):
+            args = (list(node.args.posonlyargs) + list(node.args.args)
+                    + list(node.args.kwonlyargs))
+            if node.args.vararg:
+                args.append(node.args.vararg)
+            if node.args.kwarg:
+                args.append(node.args.kwarg)
+            bindings = LocalBindings(args)
+            for statement in node.body:
+                bindings.visit(statement)
+            # A global declaration may resolve the module import; a nonlocal
+            # declaration resolves an enclosing function binding, not the module.
+            bindings.names.difference_update(bindings.global_names)
+            bindings.names.update(bindings.nonlocal_names)
+            self.items.append((node.name, node.body, bindings.names))
+            self.generic_visit(node)
+
+        def visit_FunctionDef(self, node):
+            self._add_function(node)
+
+        def visit_AsyncFunctionDef(self, node):
+            self._add_function(node)
+
+    collector = Collector()
+    collector.visit(tree)
+    yield from collector.items
+
+
+def _calls_in_statement(statement: ast.stmt):
+    class Calls(ast.NodeVisitor):
+        def __init__(self):
+            self.items = []
+
+        def visit_Call(self, node):
+            self.items.append(node)
+            self.generic_visit(node)
+
+        def visit_Lambda(self, node):
+            return
+
+        def visit_FunctionDef(self, node):
+            return
+
+        def visit_AsyncFunctionDef(self, node):
+            return
+
+        def visit_ClassDef(self, node):
+            return
+
+    visitor = Calls()
+    visitor.visit(statement)
+    return visitor.items
+
+
+def _module_name(path: str) -> str | None:
+    """Convert a repository-relative Python path to its importable module name."""
+    normalized = path.replace(chr(92), "/")
+    if not normalized.endswith(".py") or normalized.startswith("/"):
+        return None
+    parts = normalized[:-3].split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return None
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts) if parts else None
+
+
+def _dotted_name(node: ast.AST) -> str | None:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _import_bindings(tree: ast.Module, path: str):
+    """Return line-aware module-scope imports; nested imports remain unresolved."""
+    module_aliases: dict[str, list[tuple[int, str]]] = {}
+    from_aliases: dict[str, list[tuple[int, str, str]]] = {}
+    shadowed: dict[str, list[int]] = {}
+    diagnostics = []
+    top_level_import_ids = {
+        id(node) for node in tree.body if isinstance(node, (ast.Import, ast.ImportFrom))
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Import, ast.ImportFrom)) and id(node) not in top_level_import_ids:
+            diagnostics.append({
+                "code": "scoped_import_not_resolved",
+                "path": path,
+                "line": int(getattr(node, "lineno", 1)),
+            })
+    for node in tree.body:
+        line = int(getattr(node, "lineno", 1))
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                local = alias.asname or alias.name.split(".")[0]
+                imported_module = alias.name if alias.asname else alias.name.split(".")[0]
+                module_aliases.setdefault(local, []).append((line, imported_module))
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                diagnostics.append({
+                    "code": "relative_import_not_resolved",
+                    "path": path,
+                    "line": line,
+                    "module": node.module,
+                    "level": node.level,
+                })
+                continue
+            if not node.module:
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    diagnostics.append({
+                        "code": "star_import_not_resolved",
+                        "path": path,
+                        "line": line,
+                    })
+                    continue
+                local = alias.asname or alias.name
+                from_aliases.setdefault(local, []).append((line, node.module, alias.name))
+        else:
+            names = []
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                names.append(node.name)
+            elif isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    names.extend(item.id for item in ast.walk(target) if isinstance(item, ast.Name))
+            elif isinstance(node, ast.Delete):
+                names.extend(item.id for item in ast.walk(node) if isinstance(item, ast.Name))
+            for name in names:
+                shadowed.setdefault(name, []).append(line)
+    return module_aliases, from_aliases, shadowed, diagnostics
+
+
+def _scope_shadowed(statements: list[ast.stmt]) -> dict[str, list[int]]:
+    """Collect direct lexical-scope rebinding that can invalidate an imported name."""
+    result: dict[str, list[int]] = {}
+    for statement in statements:
+        line = int(getattr(statement, "lineno", 1))
+        names = []
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names.append(statement.name)
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                names.extend(item.id for item in ast.walk(target) if isinstance(item, ast.Name))
+        elif isinstance(statement, ast.Delete):
+            names.extend(item.id for item in ast.walk(statement) if isinstance(item, ast.Name))
+        for name in names:
+            result.setdefault(name, []).append(line)
+    return result
+
+
+def _latest_import(
+    bindings, line: int, shadowed: list[int] | None = None,
+    control_flow_lines: list[int] | None = None,
+):
+    eligible = [item for item in bindings if item[0] <= line]
+    if not eligible:
+        return None
+    selected = max(eligible, key=lambda item: item[0])
+    if shadowed and any(selected[0] < shadow_line <= line for shadow_line in shadowed):
+        return None
+    if control_flow_lines and any(selected[0] < flow_line <= line for flow_line in control_flow_lines):
+        return None
+    return selected
+
+
+def _resolve_call_target(
+    func: ast.AST,
+    module_aliases: dict[str, list[tuple[int, str]]],
+    from_aliases: dict[str, list[tuple[int, str, str]]],
+    line: int,
+    shadowed: dict[str, list[int]],
+    control_flow_lines: list[int],
+    local_names: set[str] | None = None,
+):
+    """Resolve a call only through a preceding, unshadowed explicit import."""
+    local_names = local_names or set()
+    if isinstance(func, ast.Name):
+        if func.id in local_names:
+            return None
+        selected = _latest_import(
+            from_aliases.get(func.id, []), line, shadowed.get(func.id),
+            control_flow_lines
+        )
+        return (selected[1], selected[2]) if selected else None
+    dotted = _dotted_name(func)
+    if not dotted:
+        return None
+    root_name = dotted.split(".", 1)[0]
+    if root_name in local_names:
+        return None
+    for alias in sorted(module_aliases, key=len, reverse=True):
+        prefix = alias + "."
+        if not dotted.startswith(prefix):
+            continue
+        selected = _latest_import(
+            module_aliases[alias], line, shadowed.get(alias), control_flow_lines
+        )
+        if selected is None:
+            return None
+        module = selected[1]
+        suffix = dotted[len(prefix):].split(".")
+        if len(suffix) == 1:
+            return module, suffix[0]
+        return ".".join([module, *suffix[:-1]]), suffix[-1]
+    return None
+
+def _bind_call_arguments(
+    call: ast.Call, function: ast.FunctionDef | ast.AsyncFunctionDef
+) -> dict[str, ast.AST] | None:
+    """Bind explicit positional/keyword arguments; reject uncertain star calls."""
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        return None
+    if any(keyword.arg is None for keyword in call.keywords):
+        return None
+    positional = list(function.args.posonlyargs) + list(function.args.args)
+    keyword_only = list(function.args.kwonlyargs)
+    if len(call.args) > len(positional) and function.args.vararg is None:
+        return None
+    bound: dict[str, ast.AST] = {}
+    for index, argument in enumerate(call.args[:len(positional)]):
+        bound[positional[index].arg] = argument
+    positional_only_names = {arg.arg for arg in function.args.posonlyargs}
+    keyword_names = {
+        arg.arg for arg in positional[len(function.args.posonlyargs):] + keyword_only
+    }
+    for keyword in call.keywords:
+        if keyword.arg in positional_only_names:
+            return None
+        if keyword.arg in keyword_names:
+            if keyword.arg in bound:
+                return None
+            bound[keyword.arg] = keyword.value
+        elif function.args.kwarg is None:
+            return None
+    return bound
+
+
+def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
+    """Return (parameter names, sink, parameter) for straight-line sinks."""
+    positional = list(function.args.posonlyargs) + list(function.args.args)
+    parameters = [arg.arg for arg in positional] + [arg.arg for arg in function.args.kwonlyargs]
+    env = {name: name for name in parameters}
+    findings = []
+    skipped_control_flow = []
+    unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                   ast.With, ast.AsyncWith, ast.Match)
+    for statement in function.body:
+        if isinstance(statement, unsupported):
+            # Do not inspect nested control flow or infer through its joins.
+            skipped_control_flow.append(int(getattr(statement, 'lineno', 1)))
+            continue
+        for call in _calls_in_statement(statement):
+            sink = _sink(call)
+            if sink is None:
+                continue
+            kind, argument = sink
+            if isinstance(argument, ast.Name) and argument.id in env:
+                findings.append((kind, env[argument.id], call))
+        if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            value = statement.value
+            origin = value.id if isinstance(value, ast.Name) else None
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    if origin in env:
+                        env[target.id] = env[origin]
+                    else:
+                        env.pop(target.id, None)
+    return parameters, findings, skipped_control_flow
+
+
+def analyze_project_attack_paths(
+    sources: Mapping[str, str], *, max_files: int = 500, max_candidates: int = 1000
+) -> ProjectAttackPathResult:
+    """Analyze explicit source arguments crossing one uniquely resolved call boundary."""
+    diagnostics: list[dict] = []
+    if not isinstance(sources, Mapping) or not sources:
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "empty_project_sources",
+            "message": "Provide a non-empty mapping of relative paths to source text.",
+        },))
+    if (
+        isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1
+        or isinstance(max_candidates, bool) or not isinstance(max_candidates, int)
+        or max_candidates < 1
+    ):
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "invalid_analysis_limit",
+            "message": "max_files and max_candidates must be positive integers.",
+        },))
+    if len(sources) > max_files:
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "file_limit_exceeded", "limit": max_files,
+        },))
+
+    parsed = {}
+    functions: dict[str, list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]] = {}
+    for path, text in sorted(sources.items()):
+        if not isinstance(path, str) or not isinstance(text, str):
+            diagnostics.append({"code": "invalid_source_entry"})
+            continue
+        try:
+            tree = ast.parse(text, filename=path, type_comments=True)
+        except SyntaxError as exc:
+            diagnostics.append({
+                "code": "python_syntax_error", "path": path,
+                "line": int(exc.lineno or 1), "message": exc.msg,
+            })
+            continue
+        parsed[path] = (text, tree)
+        class Index(ast.NodeVisitor):
+            def visit_FunctionDef(self, node):
+                functions.setdefault(node.name, []).append((path, node))
+                # Nested functions are not module exports.
+                return
+
+            def visit_AsyncFunctionDef(self, node):
+                functions.setdefault(node.name, []).append((path, node))
+                return
+
+            def visit_ClassDef(self, node):
+                # Methods are attributes of the class, not module-level functions.
+                return
+        Index().visit(tree)
+
+    module_paths: dict[str, list[str]] = {}
+    for path in parsed:
+        module = _module_name(path)
+        if module:
+            module_paths.setdefault(module, []).append(path)
+
+    known_module_roots = {name.split(".", 1)[0] for name in module_paths}
+    candidates = []
+    for caller_path, (caller_text, tree) in parsed.items():
+        module_aliases, from_aliases, shadowed_import_names, import_diagnostics = _import_bindings(
+            tree, caller_path
+        )
+        diagnostics.extend(import_diagnostics)
+        for caller_scope, statements, function_local_names in _scope_statements(tree):
+            scope_shadowed = dict(shadowed_import_names)
+            for shadow_name, shadow_lines in _scope_shadowed(statements).items():
+                scope_shadowed.setdefault(shadow_name, []).extend(shadow_lines)
+            env: dict[str, tuple[str, ast.AST]] = {}
+            control_flow_lines: list[int] = []
+            for statement in statements:
+                # Unsupported joins invalidate caller bindings conservatively.
+                if isinstance(statement, (ast.If, ast.For, ast.AsyncFor, ast.While,
+                                          ast.Try, ast.With, ast.AsyncWith, ast.Match)):
+                    env.clear()
+                    control_flow_lines.append(int(getattr(statement, "lineno", 1)))
+                    diagnostics.append({
+                        "code": "caller_control_flow_not_analyzed",
+                        "path": caller_path,
+                        "line": int(getattr(statement, "lineno", 1)),
+                        "scope": caller_scope,
+                    })
+                    continue
+                for call in _calls_in_statement(statement):
+                    resolved = _resolve_call_target(
+                        call.func, module_aliases, from_aliases, call.lineno,
+                        scope_shadowed, control_flow_lines, function_local_names
+                    )
+                    if resolved is None:
+                        continue
+                    module, symbol = resolved
+                    target_paths = module_paths.get(module, [])
+                    if not target_paths:
+                        # A missing submodule under a package present in the snapshot
+                        # is an internal blind spot, unlike an external dependency.
+                        if module.split(".", 1)[0] in known_module_roots:
+                            diagnostics.append({
+                                "code": "internal_module_not_in_snapshot",
+                                "path": caller_path,
+                                "line": call.lineno,
+                                "module": module,
+                            })
+                        continue
+                    if len(target_paths) != 1:
+                        diagnostics.append({
+                            "code": "unresolved_or_ambiguous_import_module",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "matches": len(target_paths),
+                        })
+                        continue
+                    callee_path = target_paths[0]
+                    targets = [
+                        (path, node) for path, node in functions.get(symbol, [])
+                        if path == callee_path
+                    ]
+                    if len(targets) != 1:
+                        diagnostics.append({
+                            "code": "unresolved_or_ambiguous_imported_symbol",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "symbol": symbol,
+                            "definitions": len(targets),
+                        })
+                        continue
+                    _, callee = targets[0]
+                    if callee_path == caller_path:
+                        continue
+                    parameter_values = _bind_call_arguments(call, callee)
+                    if parameter_values is None:
+                        diagnostics.append({
+                            "code": "call_argument_binding_not_resolved",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "symbol": symbol,
+                        })
+                        continue
+                    name = symbol
+                    parameters, sinks, skipped_lines = _callee_sinks(callee)
+                    for skipped_line in skipped_lines:
+                        diagnostics.append({
+                            'code': 'callee_control_flow_not_analyzed',
+                            'path': callee_path, 'line': skipped_line,
+                            'callee': name,
+                        })
+                    for sink_kind, parameter, sink_call in sinks:
+                        argument = parameter_values.get(parameter)
+                        if argument is None:
+                            continue
+                        family = _source_family(argument)
+                        source_node = argument
+                        if isinstance(argument, ast.Name) and argument.id in env:
+                            family, source_node = env[argument.id]
+                        if family is None:
+                            continue
+                        candidates.append({
+                            "candidate_id": "apx" + hashlib.sha256(
+                                f"{caller_path}:{call.lineno}:{callee_path}:{sink_call.lineno}:{parameter}".encode()
+                            ).hexdigest()[:16],
+                            "source": {
+                                "path": caller_path, "family": family,
+                                "line": int(getattr(source_node, "lineno", 1)),
+                                "column": int(getattr(source_node, "col_offset", 0)),
+                                "expression": ast.get_source_segment(caller_text, source_node) or ast.unparse(source_node),
+                            },
+                            "call": {
+                                "path": caller_path, "line": call.lineno,
+                                "callee": name, "scope": caller_scope,
+                            },
+                            "sink": {
+                                "path": callee_path, "kind": sink_kind,
+                                "line": sink_call.lineno,
+                                "expression": ast.get_source_segment(parsed[callee_path][0], sink_call) or ast.unparse(sink_call),
+                            },
+                            "parameter": parameter,
+                            "status": "static_cross_module_dataflow_candidate",
+                            "runtime_reachability": "not_assessed",
+                            "exploitability": "not_assessed",
+                        })
+                        if len(candidates) > max_candidates:
+                            candidates.pop()
+                            diagnostics.append({
+                                "code": "candidate_limit_reached",
+                                "limit": max_candidates,
+                            })
+                            return ProjectAttackPathResult("partial", tuple(candidates), tuple(diagnostics))
+                # Track simple source assignments in the caller scope.
+                value = getattr(statement, "value", None)
+                targets = statement.targets if isinstance(statement, ast.Assign) else (
+                    [statement.target] if isinstance(statement, ast.AnnAssign) else []
+                )
+                if value is not None:
+                    family = _source_family(value)
+                    if isinstance(value, ast.Name) and value.id in env:
+                        family, source_node = env[value.id]
+                    else:
+                        source_node = value
+                    for target in targets:
+                        if isinstance(target, ast.Name):
+                            if family:
+                                env[target.id] = (family, source_node)
+                            else:
+                                env.pop(target.id, None)
+
+    status = "partial" if diagnostics else "complete"
+    return ProjectAttackPathResult(status, tuple(candidates), tuple(diagnostics))
