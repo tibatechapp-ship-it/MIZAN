@@ -91,7 +91,7 @@ not aspirational marketing.
 | Continuous project snapshots | [D8 deterministic snapshots](docs/security/MIZAN_INTELLIGENCE_CORE_D8.md) |
 | Scheduled intelligence runner | [D11 read-only snapshot runner](docs/security/MIZAN_INTELLIGENCE_CORE_D11.md) |
 | Competitive benchmark harness | [D9 rights-gated evaluation](docs/security/MIZAN_INTELLIGENCE_CORE_D9.md) |
-| Test suite | **1430 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
+| Test suite | **1458 tests** (Python 3.11–3.15; latest CI discovery) | CI, every push |
 | Trusted CI steps that can hide a failure | **0** (`continue-on-error` removed) | v0.12.1 |
 
 ## Measured accuracy — scope and limits (E-02, 2026-11-17 review)
@@ -229,6 +229,7 @@ display layer for governance visibility, explicitly not a GRC platform.
 | [`docs/BANDIT_PARITY.md`](docs/BANDIT_PARITY.md) | adopt/reject/defer contract vs Bandit |
 | [`docs/COMPARISON.md`](docs/COMPARISON.md) | measured MIZAN vs Bandit comparison — including the gaps |
 | [`docs/security/BENCHMARK_EVIDENCE_STRATEGY.md`](docs/security/BENCHMARK_EVIDENCE_STRATEGY.md) | corpus governance, metrics, differential evaluation and acceptance gates |
+| [`docs/security/MIZAN_INTELLIGENCE_CORE_D3.md`](docs/security/MIZAN_INTELLIGENCE_CORE_D3.md) | project architecture and trust-boundary inventory |
 | [`docs/security/MIZAN_ATTACK_PATH_CORRELATION_D4.md`](docs/security/MIZAN_ATTACK_PATH_CORRELATION_D4.md) | bounded evidence-backed attack path correlation |
 | [`docs/security/MIZAN_AI_SECURITY_D5.md`](docs/security/MIZAN_AI_SECURITY_D5.md) | static LLM and MCP trust-boundary checks |
 | [`docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md`](docs/security/MIZAN_VERIFIED_REMEDIATION_D6.md) | human-gated repair verification integration |

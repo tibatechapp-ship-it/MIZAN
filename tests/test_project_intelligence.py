@@ -2,7 +2,7 @@
 import unittest
 
 from mizan.intelligence_graph import GraphEvidence, build_intelligence_graph
-from mizan.project_intelligence import compare_project_snapshots
+from mizan.project_intelligence import SnapshotProvenance, compare_project_snapshots
 
 
 class ProjectIntelligenceTests(unittest.TestCase):
@@ -36,6 +36,42 @@ class ProjectIntelligenceTests(unittest.TestCase):
         })
         delta = compare_project_snapshots(old, new)
         self.assertEqual(delta.status, "partial")
+
+    def test_complete_delta_requires_both_snapshot_provenance_records(self):
+        graph = build_intelligence_graph({"app.py": "value = 1\n"})
+        provenance = SnapshotProvenance(
+            engine_revision="mizan-commit-abc123",
+            ruleset_digest="a" * 64,
+            config_digest="b" * 64,
+        )
+        delta = compare_project_snapshots(
+            graph, graph,
+            previous_provenance=provenance,
+            current_provenance=provenance,
+        )
+        self.assertEqual(delta.status, "complete")
+        self.assertTrue(delta.provenance_complete)
+        self.assertEqual(delta.previous_provenance, provenance)
+
+    def test_missing_snapshot_provenance_keeps_delta_partial(self):
+        graph = build_intelligence_graph({"app.py": "value = 1\n"})
+        delta = compare_project_snapshots(graph, graph)
+        self.assertEqual(delta.status, "partial")
+        self.assertFalse(delta.provenance_complete)
+
+    def test_one_sided_or_invalid_snapshot_provenance_is_rejected(self):
+        graph = build_intelligence_graph({"app.py": "value = 1\n"})
+        provenance = SnapshotProvenance("rev", "a" * 64, "b" * 64)
+        with self.assertRaisesRegex(ValueError, "supplied together"):
+            compare_project_snapshots(
+                graph, graph, previous_provenance=provenance
+            )
+        with self.assertRaisesRegex(ValueError, "ruleset_digest"):
+            compare_project_snapshots(
+                graph, graph,
+                previous_provenance=SnapshotProvenance("rev", "bad", "b" * 64),
+                current_provenance=provenance,
+            )
 
     def test_rejects_non_graph_inputs(self):
         with self.assertRaises(TypeError):

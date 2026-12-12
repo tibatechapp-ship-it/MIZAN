@@ -1,20 +1,20 @@
-# D6 — Verified Remediation Evidence v1
+# D6 — Verified Remediation integration contract
 
-This module ingests the existing `mizan.repair-verification.v1` report. It does
-not run patches or transfer branches. It recomputes whether the report's
-`verified` claim is supported by the three measured checks:
+MIZAN already has a dedicated repair-verification implementation in
+`src/mizan/integrations/verify_repair.py` and contract tests in
+`tests/test_verify_repair.py`. It uses a temporary worktree, explicit patch
+provenance, environment scrubbing, optional container isolation, regression
+checks, finding-fingerprint persistence, and an explicit transfer approval
+gate.
 
-1. The original finding no longer fires.
-2. No new findings appeared.
-3. The project's test suite ran and passed.
+This document defines the Intelligence Core integration boundary: a proposed
+remediation carries the originating finding ID and a SHA-256 digest of the
+matching graph evidence records. The digest travels unchanged through the
+repair request and verification report. A graph adapter validates that digest
+against the graph, checks the measured finding/test verdict, and records the
+report as external verification evidence. It never initiates repair or branch
+transfer. Human approval remains mandatory.
 
-It also preserves the immutable pre-patch HEAD, changed-file list, report
-digest, execution surface, patch provenance, isolation limitations, and
-human-review requirement. The normalized record can be associated with an
-existing finding node by exact finding ID; the graph is not mutated and no
-finding node is fabricated when the ID is absent.
-
-A `patch_verified` status means only that the report's declared checks passed
-under its recorded execution/isolation surface. It does not prove production
-runtime safety, exploitability removal, or absence of unobserved regressions.
-Human review remains mandatory. No merge is performed.
+Host-trusted test execution is not a sandbox. Container isolation is only as
+strong as the pinned image and container configuration. The report's existing
+limits must be preserved, not weakened or paraphrased as absolute isolation.

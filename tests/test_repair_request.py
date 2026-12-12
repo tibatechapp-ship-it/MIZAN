@@ -92,6 +92,16 @@ class BuildRequestTests(unittest.TestCase):
         request = build_repair_request(_finding(fingerprint="sha256:abc"))
         self.assertEqual(request["finding_id"], "sha256:abc")
 
+    def test_optional_evidence_digest_is_carried(self):
+        digest = "a" * 64
+        request = build_repair_request(_finding(), evidence_digest=digest)
+        self.assertEqual(request["evidence_digest"], digest)
+        validate_repair_request(request)
+
+    def test_invalid_evidence_digest_is_rejected(self):
+        with self.assertRaises(RepairRequestError):
+            build_repair_request(_finding(), evidence_digest="not-a-digest")
+
     def test_finding_id_fallback_matches_wave0_formula(self):
         request = build_repair_request(_finding())
         expected = _fallback_fingerprint(

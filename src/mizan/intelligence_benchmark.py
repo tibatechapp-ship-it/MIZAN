@@ -47,6 +47,7 @@ def evaluate_intelligence_benchmark(
     engine_revision: str,
     rights_review_status: str,
     cases: list[Mapping],
+    labels_independently_reviewed: bool = False,
     run_output_digests: list[str] | None = None,
     comparators: list[Mapping] | None = None,
 ) -> dict:
@@ -59,6 +60,8 @@ def evaluate_intelligence_benchmark(
         raise ValueError("engine_revision must be a full immutable 40-character commit SHA")
     if rights_review_status not in {"approved", "reference_only", "not_reviewed"}:
         raise ValueError("invalid rights_review_status")
+    if type(labels_independently_reviewed) is not bool:
+        raise ValueError("labels_independently_reviewed must be an explicit boolean")
     if not isinstance(cases, list) or not cases:
         raise ValueError("cases must be a non-empty list")
     required = (
@@ -100,22 +103,68 @@ def evaluate_intelligence_benchmark(
         else "unstable" if len(digests) >= 2
         else "not_assessed"
     )
+    if comparators is None:
+        comparators = []
+    if not isinstance(comparators, list):
+        raise TypeError("comparators must be a list")
+    case_ids = {case["case_id"] for case in normalized}
     comparator_records = []
-    for comparator in comparators or []:
+    seen_comparators = set()
+    for comparator in comparators:
         if not isinstance(comparator, Mapping):
             raise TypeError("comparator records must be objects")
         if not all(isinstance(comparator.get(key), str) and comparator.get(key).strip()
-                   for key in ("tool", "version", "ruleset")):
-            raise ValueError("each comparator requires tool, version, and ruleset")
+                   for key in ("tool", "version", "ruleset", "corpus_revision", "config_digest")):
+            raise ValueError("each comparator requires tool, version, ruleset, corpus_revision, and config_digest")
+        if any(comparator[key].lower() in {"latest", "unknown", "unversioned"}
+               for key in ("version", "ruleset")):
+            raise ValueError("comparator version and ruleset must be pinned")
+        if comparator["corpus_revision"] != corpus_revision:
+            raise ValueError("comparator corpus_revision must match the benchmark corpus")
+        if not _SHA64.fullmatch(comparator["config_digest"]):
+            raise ValueError("comparator config_digest must be a SHA-256 hex digest")
+        identity = (comparator["tool"], comparator["version"], comparator["ruleset"])
+        if identity in seen_comparators:
+            raise ValueError("duplicate comparator identity")
+        seen_comparators.add(identity)
+        outcomes = comparator.get("outcomes")
+        if not isinstance(outcomes, Mapping) or set(outcomes) != case_ids:
+            raise ValueError("comparator outcomes must cover exactly the benchmark case IDs")
+        if any(type(value) is not bool for value in outcomes.values()):
+            raise ValueError("comparator outcomes must be explicit booleans")
+        comparator_digests = comparator.get("output_digests")
+        if (
+            not isinstance(comparator_digests, list)
+            or len(comparator_digests) < 2
+            or any(not isinstance(item, str) or not _SHA64.fullmatch(item)
+                   for item in comparator_digests)
+            or len(set(comparator_digests)) != 1
+        ):
+            raise ValueError("comparator requires at least two identical SHA-256 output digests")
+        comparator_cases = [
+            {"expected": case["expected"], "predicted": outcomes[case["case_id"]]}
+            for case in normalized
+        ]
         comparator_records.append({
             "tool": comparator["tool"],
             "version": comparator["version"],
             "ruleset": comparator["ruleset"],
-            "outcomes": dict(comparator.get("outcomes", {})),
+            "corpus_revision": comparator["corpus_revision"],
+            "config_digest": comparator["config_digest"],
+            "case_coverage": len(outcomes),
+            "metrics": _metrics(comparator_cases),
+            "determinism": "stable",
+            "run_count": len(comparator_digests),
+            "output_digests": list(comparator_digests),
             "interpretation": "comparator_observation_not_ground_truth",
         })
+    comparator_records.sort(key=lambda item: (item["tool"], item["version"], item["ruleset"]))
 
-    publishable = rights_review_status == "approved" and determinism == "stable"
+    publishable = (
+        rights_review_status == "approved"
+        and labels_independently_reviewed is True
+        and determinism == "stable"
+    )
     result = {
         "schema": "mizan.intelligence-benchmark.v1",
         "corpus": {
@@ -133,6 +182,9 @@ def evaluate_intelligence_benchmark(
             "output_digests": digests,
         },
         "comparators": comparator_records,
+        "labels_independently_reviewed": labels_independently_reviewed,
+        "comparison_status": "complete" if comparator_records else "not_compared",
+        "comparison_publishable": publishable and bool(comparator_records),
         "publishable": publishable,
         "limitations": [
             "labels_are_case_specific_not_a_universal_accuracy_claim",
