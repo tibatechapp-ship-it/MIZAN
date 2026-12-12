@@ -2,7 +2,7 @@
 
 ## Scope
 
-D2 adds static argument-to-parameter and return-to-callsite transfer records for uniquely resolved local Python calls. It reuses MIZAN's repository resolver and symbol inventory; it does not add a second import resolver.
+D2 adds static argument-to-parameter, parameter-to-return, and return-to-callsite transfer records for uniquely resolved local Python calls. It composes exact nested-call boundaries into bounded multi-hop paths when AST source positions match. It reuses MIZAN's repository resolver and symbol inventory; it does not add a second import resolver.
 
 ## Evidence contract
 
@@ -10,11 +10,14 @@ D2 adds static argument-to-parameter and return-to-callsite transfer records for
 - Return expression and callsite locations are recorded separately.
 - Transfer edges are emitted only for a uniquely resolved local function target.
 - Starred and variadic arguments, keyword unpacking, unresolved calls, ambiguous bindings, and unsupported targets remain diagnostics or omitted transfers.
-- Every transfer is static and marked `not_runtime_verified`.
+- Every transfer and composed path is static and marked `not_runtime_verified`.
+- Multi-hop composition keys formal parameters by declaration location, not by parameter name alone.
+- Composition is bounded by `max_hops` (default 12 transfers) and `max_paths` (default 1,000 paths); depth, path-count, and recursive-call boundaries produce diagnostics.
+- Nested-call composition requires exact AST call-expression start-position matches. Variable aliases, assignment propagation, branch joins, and expression semantics are not inferred.
 
 ## Explicit limits
 
-No taint propagation across these edges is claimed yet. Dynamic dispatch, decorators that replace callables, reflection, monkey-patching, variadic argument expansion, exception/control-flow path feasibility, and runtime reachability are not assessed. A transfer edge means a syntactically resolved boundary mapping, not proof that execution occurs or that data reaches a security-sensitive sink.
+No runtime taint propagation is claimed. Dynamic dispatch, decorators that replace callables, reflection, monkey-patching, variadic argument expansion, assignment aliases, exception/control-flow path feasibility, and runtime reachability are not assessed. A composed path means only that the recorded static transfer boundaries join under the documented syntactic constraints; it is not proof that execution occurs or that data reaches a security-sensitive sink. Recursive calls are not expanded.
 
 ## Validation
 
