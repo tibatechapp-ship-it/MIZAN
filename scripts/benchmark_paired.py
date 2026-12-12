@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+from importlib.metadata import PackageNotFoundError, distribution
 import json
 import os
 import shutil
@@ -22,6 +23,7 @@ EXCLUDED_DIRS = {
 EXCLUDED_FILES = {"conftest.py"}
 EXCLUDED_PREFIXES = ("test_",)
 ACCEPTED_SCAN_CODES = {0, 1}
+POLICY_CONFIG_FILES = (".mizan/rules.json", ".bandit", "pyproject.toml", "setup.cfg", "tox.ini")
 
 
 def _sha256_file(path: Path) -> str:
@@ -68,6 +70,44 @@ def _build_common_python_scope(source: Path, destination: Path) -> list[dict[str
     if not included:
         raise RuntimeError("common Python scope is empty; refusing a meaningless paired run")
     return included
+
+
+def _copy_policy_inputs(source: Path, destination: Path) -> list[dict[str, str]]:
+    """Copy scanner policy/config files into the shared staged root."""
+    copied = []
+    for name in POLICY_CONFIG_FILES:
+        path = source / name
+        if not path.is_file() or path.is_symlink():
+            continue
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(path, target)
+        copied.append({"path": name, "sha256": _sha256_file(path)})
+    return copied
+
+
+def _distribution_fingerprint(name: str, package_prefix: str) -> dict[str, Any]:
+    """Hash installed Python implementation files for a pinned comparator."""
+    try:
+        dist = distribution(name)
+    except PackageNotFoundError as exc:
+        raise RuntimeError(f"required benchmark distribution {name!r} is not installed") from exc
+    entries = []
+    for item in dist.files or ():
+        relative = Path(str(item))
+        if relative.suffix != ".py" or not relative.parts or relative.parts[0] != package_prefix:
+            continue
+        installed = Path(dist.locate_file(item))
+        if installed.is_file():
+            entries.append({"path": relative.as_posix(), "sha256": _sha256_file(installed)})
+    if not entries:
+        raise RuntimeError(f"could not fingerprint installed {name} Python sources")
+    payload = json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
+    return {
+        "version": dist.version,
+        "source_file_count": len(entries),
+        "source_sha256": hashlib.sha256(payload).hexdigest(),
+    }
 
 
 def _version(binary: str) -> str:
@@ -128,12 +168,15 @@ def run_paired(
 
     before_digest, before_files = tree_digest(target)
     mizan_version, bandit_version = _version(mizan_bin), _version(bandit_bin)
+    mizan_source, mizan_source_files = tree_digest(target / "src" / "mizan")
+    bandit_provenance = _distribution_fingerprint("bandit", "bandit")
     mizan_report = output / "mizan-security.json"
     bandit_report = output / "bandit.json"
 
     with tempfile.TemporaryDirectory(prefix="mizan-paired-scope-") as temporary:
         staged = Path(temporary) / "common-python-scope"
         included = _build_common_python_scope(target, staged)
+        policy_inputs = _copy_policy_inputs(target, staged)
         staged_before, staged_count_before = tree_digest(staged)
         mizan_command = [
             mizan_bin, "scan", str(staged), "--category", "security",
@@ -170,13 +213,30 @@ def run_paired(
             "excluded_file_prefixes": list(EXCLUDED_PREFIXES),
             "files": included,
             "file_count": len(included),
+            "policy_inputs": policy_inputs,
             "inventory_sha256": staged_before,
             "staged_tree_unchanged": staged_unchanged,
             "both_tools_scanned_same_staged_tree": True,
         },
         "tools": {
-            "mizan": {"version": mizan_version, "scan": mizan_result},
-            "bandit": {"version": bandit_version, "scan": bandit_result},
+            "mizan": {
+                "version": mizan_version,
+                "source_file_count": mizan_source_files,
+                "source_sha256": mizan_source,
+                "scan": mizan_result,
+            },
+            "bandit": {
+                "version": bandit_version,
+                "source_file_count": bandit_provenance["source_file_count"],
+                "source_sha256": bandit_provenance["source_sha256"],
+                "scan": bandit_result,
+            },
+        },
+        "configuration": {
+            "mizan_profile": "security",
+            "mizan_custom_rules_file": ".mizan/rules.json",
+            "bandit_config_mode": "default unless a copied .bandit or pyproject.toml config is present",
+            "config_files_hashed_and_staged": policy_inputs,
         },
         "scope": {
             "same_python_file_set": True,
