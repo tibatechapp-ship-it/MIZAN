@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib
 from importlib.metadata import PackageNotFoundError, distribution
 import json
 import os
@@ -87,28 +88,42 @@ def _copy_policy_inputs(source: Path, destination: Path) -> list[dict[str, str]]
 
 
 def _distribution_fingerprint(name: str, package_prefix: str) -> dict[str, Any]:
-    """Hash installed Python implementation files for a pinned comparator."""
+    """Hash installed package source files and return distribution provenance."""
     try:
         dist = distribution(name)
-    except PackageNotFoundError as exc:
-        raise RuntimeError(f"required benchmark distribution {name!r} is not installed") from exc
+        module = importlib.import_module(package_prefix)
+    except (PackageNotFoundError, ImportError) as exc:
+        raise RuntimeError(f"required benchmark package {name!r} is unavailable") from exc
+    package_paths = getattr(module, "__path__", None)
+    if package_paths:
+        roots = [Path(item).resolve() for item in package_paths]
+    else:
+        module_file = getattr(module, "__file__", None)
+        if not module_file:
+            raise RuntimeError(f"cannot locate installed package sources for {name}")
+        roots = [Path(module_file).resolve().parent]
     entries = []
-    for item in dist.files or ():
-        relative = Path(str(item))
-        if relative.suffix != ".py" or not relative.parts or relative.parts[0] != package_prefix:
-            continue
-        installed = Path(dist.locate_file(item))
-        if installed.is_file():
-            entries.append({"path": relative.as_posix(), "sha256": _sha256_file(installed)})
+    for root in roots:
+        for path in sorted(root.rglob("*")):
+            if (
+                path.is_symlink()
+                or not path.is_file()
+                or "__pycache__" in path.parts
+                or path.suffix == ".pyc"
+            ):
+                continue
+            entries.append({
+                "path": path.relative_to(root).as_posix(),
+                "sha256": _sha256_file(path),
+            })
     if not entries:
-        raise RuntimeError(f"could not fingerprint installed {name} Python sources")
+        raise RuntimeError(f"could not fingerprint installed {name} package sources")
     payload = json.dumps(entries, sort_keys=True, separators=(",", ":")).encode()
     return {
         "version": dist.version,
         "source_file_count": len(entries),
         "source_sha256": hashlib.sha256(payload).hexdigest(),
     }
-
 
 def _version(binary: str) -> str:
     result = subprocess.run(
