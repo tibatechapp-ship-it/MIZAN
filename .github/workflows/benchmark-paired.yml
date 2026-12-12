@@ -1,0 +1,44 @@
+name: MIZAN Paired Benchmark Capture
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paired-scan:
+    name: MIZAN vs Bandit — raw paired capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned comparator and current MIZAN checkout
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . "bandit==1.9.4"
+
+      - name: Capture paired read-only scans
+        env:
+          GITHUB_SHA: \${{ github.sha }}
+        run: |
+          python scripts/benchmark_paired.py \
+            --target . \
+            --output /tmp/mizan-paired-benchmark
+
+      - name: Upload raw reports and provenance manifest
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mizan-paired-benchmark-\${{ github.sha }}
+          path: /tmp/mizan-paired-benchmark/
+          if-no-files-found: error
+          retention-days: 30
