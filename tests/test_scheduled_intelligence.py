@@ -21,6 +21,44 @@ class ScheduledIntelligenceTests(unittest.TestCase):
         self.assertEqual(len(snapshot["config_digest"]), 64)
         self.assertFalse(report["execution_performed"])
 
+    def test_complete_legacy_baseline_is_migrated_once_to_provenance(self):
+        from mizan.project_snapshots import create_project_snapshot
+
+        graph = {
+            "schema": "mizan.intelligence-graph.v1",
+            "status": "complete",
+            "nodes": [],
+            "edges": [],
+            "source_digests": [],
+            "diagnostics": [],
+        }
+        before_snapshot = create_project_snapshot(
+            graph, engine_revision="legacy-revision"
+        )
+        after_snapshot = create_project_snapshot(
+            graph,
+            engine_revision="current-revision",
+            ruleset_digest="a" * 64,
+            config_digest="b" * 64,
+        )
+        before = {
+            "schema": "mizan.scheduled-intelligence-report.v1",
+            "engine_revision": "legacy-revision",
+            "ruleset_digest": None,
+            "config_digest": None,
+            "snapshot": before_snapshot,
+        }
+        after = {
+            "schema": "mizan.scheduled-intelligence-report.v1",
+            "engine_revision": "current-revision",
+            "ruleset_digest": "a" * 64,
+            "config_digest": "b" * 64,
+            "snapshot": after_snapshot,
+        }
+        delta = compare_scheduled_snapshots(before, after)
+        self.assertTrue(delta["baseline_migration"])
+        self.assertEqual(delta["delta"]["status"], "partial")
+
     def test_scheduled_report_rejects_mismatched_top_level_provenance(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
