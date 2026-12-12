@@ -6,5 +6,8 @@ files plus added/removed finding IDs. If either snapshot is partial, the delta
 is partial. Removed findings are not described as proof of risk absence:
 changes may reflect coverage, parser, rule, or configuration differences.
 
-The caller must pin and retain both engine revisions, rule versions, and scan
-configuration alongside the snapshots for meaningful longitudinal comparison.
+The caller supplies both immutable `SnapshotProvenance` records: engine revision,
+SHA-256 ruleset digest, and SHA-256 scan-configuration digest. Missing provenance
+keeps the delta `partial`; one-sided provenance is rejected. These values are
+included in each snapshot digest so engine/rule/config changes cannot be mistaken
+for source-only changes.
