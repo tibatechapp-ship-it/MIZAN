@@ -86,6 +86,17 @@ class ProjectSnapshotTests(unittest.TestCase):
         self.assertIn("ruleset_digest", delta["provenance_changes"])
         self.assertNotIn("config_digest", delta["provenance_changes"])
 
+    def test_tampered_snapshot_content_is_rejected(self):
+        snapshot = create_project_snapshot(
+            graph(status="complete"),
+            engine_revision="rev",
+            ruleset_digest="a" * 64,
+            config_digest="b" * 64,
+        )
+        snapshot["nodes"].append({"node_id": "tampered", "kind": "finding"})
+        with self.assertRaisesRegex(ValueError, "snapshot digest"):
+            compare_project_snapshots(snapshot, snapshot)
+
     def test_rejects_unsupported_graph_and_duplicate_source_paths(self):
         with self.assertRaises(ValueError):
             create_project_snapshot({"schema": "other"})
