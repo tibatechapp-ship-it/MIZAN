@@ -117,7 +117,7 @@ def _calls_in_statement(statement: ast.stmt):
 
 def _module_name(path: str) -> str | None:
     """Convert a repository-relative Python path to its importable module name."""
-    normalized = path.replace("\\\\", "/")
+    normalized = path.replace(chr(92), "/")
     if not normalized.endswith(".py") or normalized.startswith("/"):
         return None
     parts = normalized[:-3].split("/")
@@ -273,6 +273,15 @@ def analyze_project_attack_paths(
             "code": "empty_project_sources",
             "message": "Provide a non-empty mapping of relative paths to source text.",
         },))
+    if (
+        isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1
+        or isinstance(max_candidates, bool) or not isinstance(max_candidates, int)
+        or max_candidates < 1
+    ):
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "invalid_analysis_limit",
+            "message": "max_files and max_candidates must be positive integers.",
+        },))
     if len(sources) > max_files:
         return ProjectAttackPathResult("failed", (), ({
             "code": "file_limit_exceeded", "limit": max_files,
@@ -414,7 +423,8 @@ def analyze_project_attack_paths(
                             "runtime_reachability": "not_assessed",
                             "exploitability": "not_assessed",
                         })
-                        if len(candidates) >= max_candidates:
+                        if len(candidates) > max_candidates:
+                            candidates.pop()
                             diagnostics.append({
                                 "code": "candidate_limit_reached",
                                 "limit": max_candidates,
