@@ -109,7 +109,7 @@ class InterproceduralDataflowTests(unittest.TestCase):
         )
         self.assertRegex(
             inner_transfer.target_label,
-            r"^call_result@app\\.py:call_result@\\d+:\\d+$",
+            r"^call_result@app\.py:call_result@\d+:\d+$",
         )
 
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
