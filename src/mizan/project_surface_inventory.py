@@ -193,7 +193,7 @@ def analyze_project_surface_inventory(
                             "handler_line": int(node.lineno),
                             "declaration": auth_name,
                         },
-                        ast.get_source_segment(source, decorator) or auth_name,
+                        "@" + (ast.get_source_segment(source, decorator) or auth_name),
                     )
 
             if isinstance(node, ast.Call):
