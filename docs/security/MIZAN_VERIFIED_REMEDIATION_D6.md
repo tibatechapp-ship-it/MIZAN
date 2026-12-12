@@ -8,11 +8,12 @@ checks, finding-fingerprint persistence, and an explicit transfer approval
 gate.
 
 This document defines the Intelligence Core integration boundary: a proposed
-remediation must carry the originating finding IDs and evidence digest; the
-verification report must retain before/after finding fingerprints, changed
-files, test outcomes, isolation limits, and transfer status. The intelligence
-graph may record the verification report as evidence, but may not initiate
-repair or transfer a branch. Human approval remains mandatory.
+remediation carries the originating finding ID and a SHA-256 digest of the
+matching graph evidence records. The digest travels unchanged through the
+repair request and verification report. A graph adapter validates that digest
+against the graph, checks the measured finding/test verdict, and records the
+report as external verification evidence. It never initiates repair or branch
+transfer. Human approval remains mandatory.
 
 Host-trusted test execution is not a sandbox. Container isolation is only as
 strong as the pinned image and container configuration. The report's existing
