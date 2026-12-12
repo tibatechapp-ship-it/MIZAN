@@ -26,6 +26,53 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertTrue(any(edge.relation == "imports" for edge in graph.edges))
         self.assertTrue(graph.evidence)
 
+    def test_parameter_return_transfer_is_integrated_into_graph(self):
+        graph = build_intelligence_graph({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def passthrough(value):\n    return value\n",
+            "app.py": (
+                "from pkg.worker import passthrough\n"
+                "def handle(request):\n"
+                "    return passthrough(request.args.get('q'))\n"
+            ),
+        })
+        transfers = [
+            edge for edge in graph.edges
+            if edge.relation == "parameter_to_return"
+        ]
+        self.assertTrue(transfers, graph.to_dict())
+        self.assertTrue(any(
+            item.kind == "interprocedural_parameter_to_return"
+            and item.verification_status == "not_runtime_verified"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
+    def test_multi_hop_path_is_exposed_with_static_evidence(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "def first(value):\n"
+                "    return value\n"
+                "def second(value):\n"
+                "    return value\n"
+                "def third(value):\n"
+                "    return value\n"
+                "def entry():\n"
+                "    return third(second(first('input')))\n"
+            ),
+        })
+        paths = [node for node in graph.nodes if node.kind == "dataflow_path"]
+        self.assertTrue(paths, graph.to_dict())
+        self.assertTrue(any(
+            item.kind == "interprocedural_multi_hop_path"
+            and item.claim_level == "static"
+            and item.verification_status == "not_runtime_verified"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_all_declared_symbols_are_defined_by_their_file(self):
         graph = build_intelligence_graph({
             "a.py": "def first():\n    pass\n",
@@ -157,7 +204,7 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             build_intelligence_graph(
-                {"app.py": "value = 1\\n"}, evidence_records=[record]
+                {"app.py": "value = 1\n"}, evidence_records=[record]
             )
 
     def test_graph_serialization_and_digest_are_deterministic(self):

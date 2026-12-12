@@ -14,6 +14,7 @@ from typing import Iterable, Mapping
 
 from .repository_analysis import RepositoryAnalysisResult, analyze_python_repository
 from .symbols import analyze_python_symbols
+from .interprocedural_dataflow import analyze_interprocedural_dataflow
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -329,6 +330,92 @@ def build_intelligence_graph(
         )
         add_edge(child_id, base_id, "inherits", item.resolution, ev_id)
 
+    # Add argument/return transfer edges only for uniquely resolved local calls.
+    # These are static boundary relationships, not proof that a call executes.
+    dataflow = analyze_interprocedural_dataflow(python_sources)
+    for diagnostic in dataflow.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "message": diagnostic["message"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+        })
+    for transfer in dataflow.transfers:
+        source_id = add_node(
+            "dataflow_value", transfer.source_label,
+            path=transfer.source_path,
+            identity=("dataflow_source", transfer.transfer_id),
+        )
+        target_id = add_node(
+            "dataflow_value", transfer.target_label,
+            path=transfer.target_path,
+            identity=("dataflow_target", transfer.transfer_id),
+        )
+        for item in transfer.evidence:
+            record = GraphEvidence(
+                evidence_id=item.evidence_id,
+                kind=f"interprocedural_{transfer.kind}",
+                path=item.path,
+                start_line=item.start_line,
+                start_column=item.start_column,
+                end_line=item.end_line,
+                end_column=item.end_column,
+                statement=item.statement,
+                claim_level="static",
+                verification_status="not_runtime_verified",
+            )
+            evidence.setdefault(record.evidence_id, record)
+            evidence_node = add_node(
+                "evidence", record.evidence_id, path=record.path,
+                identity=("evidence", record.evidence_id),
+            )
+            if record.path in file_nodes:
+                add_edge(evidence_node, file_nodes[record.path],
+                         "located_in", "declared", record.evidence_id)
+            add_edge(source_id, target_id, transfer.kind,
+                     transfer.resolution, record.evidence_id)
+
+    # Publish composed paths as first-class graph nodes while retaining every
+    # original static evidence item used by the bounded composition.
+    for path in dataflow.paths:
+        path_node = add_node(
+            "dataflow_path", path.path_id,
+            identity=("dataflow_path", path.path_id),
+        )
+        source_id = add_node(
+            "dataflow_value", path.source_label,
+            identity=("dataflow_path_source", path.path_id),
+        )
+        target_id = add_node(
+            "dataflow_value", path.target_label,
+            identity=("dataflow_path_target", path.path_id),
+        )
+        for item in path.evidence:
+            record = GraphEvidence(
+                evidence_id=f"{path.path_id}:{item.evidence_id}",
+                kind="interprocedural_multi_hop_path",
+                path=item.path,
+                start_line=item.start_line,
+                start_column=item.start_column,
+                end_line=item.end_line,
+                end_column=item.end_column,
+                statement=item.statement,
+                claim_level="static",
+                verification_status="not_runtime_verified",
+            )
+            evidence.setdefault(record.evidence_id, record)
+            evidence_node = add_node(
+                "evidence", record.evidence_id, path=record.path,
+                identity=("evidence", record.evidence_id),
+            )
+            if record.path in file_nodes:
+                add_edge(evidence_node, file_nodes[record.path],
+                         "located_in", "declared", record.evidence_id)
+            add_edge(source_id, path_node, "multi_hop_source",
+                     path.resolution, record.evidence_id)
+            add_edge(path_node, target_id, "multi_hop_target",
+                     path.resolution, record.evidence_id)
+
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
     for record in evidence_records:
@@ -424,6 +511,6 @@ def build_intelligence_graph(
         edges=tuple(sorted(edges.values(), key=lambda item: item.edge_id)),
         evidence=tuple(sorted(evidence.values(), key=lambda item: item.evidence_id)),
         diagnostics=tuple(sorted(diagnostics, key=lambda item: (
-            item.get("path", ""), item.get("line") or 0, item.get("code", "")
+            item.get("path") or "", item.get("line") or 0, item.get("code") or ""
         ))),
     )
