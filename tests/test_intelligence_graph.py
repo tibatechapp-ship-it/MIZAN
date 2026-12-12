@@ -326,6 +326,30 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         self.assertEqual(links[0].source_id, private_endpoint.node_id)
 
+    def test_attack_path_correlates_across_two_resolved_call_boundaries(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "import subprocess\n"
+                "def execute(command):\n"
+                "    subprocess.run(command, shell=True)\n"
+                "def relay(command):\n"
+                "    execute(command)\n"
+                "def route(request):\n"
+                "    relay(request.args.get('cmd'))\n"
+            ),
+        })
+        paths = [
+            node for node in graph.nodes if node.kind == "attack_path_candidate"
+        ]
+        self.assertEqual(len(paths), 1, graph.to_dict())
+        path_node = paths[0]
+        self.assertGreaterEqual(sum(
+            edge.source_id == path_node.node_id and edge.relation == "supported_by"
+            for edge in graph.edges
+        ), 2)
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
