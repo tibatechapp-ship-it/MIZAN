@@ -360,6 +360,43 @@ def analyze_interprocedural_dataflow(
                     call_record.source_path, *call_span, call_text,
                 ),
             )
+            # A direct return of a declared parameter is an
+            # evidence-backed local parameter-to-return relation. Do not
+            # infer through expressions, aliases, branches, or exceptions.
+            if isinstance(returned.value, ast.Name):
+                parameter_node = next((
+                    item for item in ast.walk(target_function)
+                    if isinstance(item, ast.arg)
+                    and item.arg == returned.value.id
+                ), None)
+                parameter_span = _span(parameter_node) if parameter_node is not None else None
+                if parameter_span is not None:
+                    parameter_evidence = (
+                        TransferEvidence(
+                            _identifier("ev_", call_record.target_path, parameter_span, "formal"),
+                            call_record.target_path, *parameter_span,
+                            f"parameter {returned.value.id}",
+                        ),
+                        TransferEvidence(
+                            _identifier("ev_", call_record.target_path, return_span, "return"),
+                            call_record.target_path, *return_span, return_text,
+                        ),
+                    )
+                    parameter_transfer_id = _identifier(
+                        "df_parameter_return_", call_record.target_path,
+                        parameter_span, return_span, returned.value.id,
+                    )
+                    transfers[parameter_transfer_id] = DataflowTransfer(
+                        parameter_transfer_id,
+                        "parameter_to_return",
+                        call_record.target_path,
+                        call_record.target_path,
+                        f"parameter@{call_record.target_path}:{returned.value.id}",
+                        f"return@{call_record.target_path}:{return_span[0]}:{return_span[1]}",
+                        "resolved_static_parameter_return",
+                        parameter_evidence,
+                    )
+
             transfer_id = _identifier(
                 "df_return_", call_record.target_path, return_span,
                 call_record.source_path, call_span, result_label,
