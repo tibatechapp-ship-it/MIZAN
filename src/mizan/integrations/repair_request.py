@@ -190,7 +190,9 @@ def _as_finding_v1(finding: Any) -> dict[str, Any]:
     )
 
 
-def build_repair_request(\n    finding: dict[str, Any], *, evidence_digest: str | None = None\n) -> dict[str, Any]:
+def build_repair_request(
+    finding: dict[str, Any], *, evidence_digest: str | None = None
+) -> dict[str, Any]:
     """Turn one finding into a repair request.
 
     Accepts ``mizan.finding.v1`` entries and MIZAN's raw analyzer
