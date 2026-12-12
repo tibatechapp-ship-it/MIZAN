@@ -54,6 +54,16 @@ class ProjectIntelligenceTests(unittest.TestCase):
             {"python_syntax_error", "unsupported_language_not_indexed"},
         )
 
+    def test_sys_argv_is_a_local_process_input_boundary(self):
+        result = analyze_project_intelligence({
+            "app.py": "import sys\nvalue = sys.argv[1]\n"
+        })
+        self.assertTrue(any(
+            item.kind == "input_boundary"
+            and ("source_family", "local_process_input") in item.attributes
+            for item in result.surfaces
+        ))
+
     def test_deterministic_inventory(self):
         sources = {"app.py": "value = input()\n"}
         first = analyze_project_intelligence(sources)

@@ -46,6 +46,72 @@ class InterproceduralDataflowTests(unittest.TestCase):
             {item["code"] for item in result.diagnostics},
         )
 
+    def test_positional_only_parameter_is_not_mapped_from_keyword(self):
+        result = analyze_interprocedural_dataflow({
+            "pkg/__init__.py": "",
+            "pkg/worker.py": "def clean(value, /):\n    return value\n",
+            "app.py": "from pkg.worker import clean\nclean(value='x')\n",
+        })
+        self.assertFalse(any(
+            item.kind == "argument_to_parameter" for item in result.transfers
+        ))
+        self.assertIn(
+            "keyword_parameter_unmatched",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_variadic_arguments_remain_explicitly_unmapped(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def clean(value, *args):\n"
+                "    return value\n"
+                "def caller():\n"
+                "    return clean('x', 'y')\n"
+            ),
+        })
+        self.assertTrue(
+            "variadic_positional_argument_not_mapped" in
+            {item["code"] for item in result.diagnostics}
+            or "call_boundary_unresolved" in
+            {item["code"] for item in result.diagnostics}
+        )
+
+    def test_keyword_only_parameter_is_not_bound_positionally(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def clean(value, *, suffix):\n"
+                "    return value + suffix\n"
+                "def caller():\n"
+                "    return clean('x', '!')\n"
+            ),
+        })
+        self.assertIn(
+            "argument_arity_unmatched",
+            {item["code"] for item in result.diagnostics},
+        )
+
+    def test_nested_call_does_not_claim_outer_assignment_as_inner_result(self):
+        result = analyze_interprocedural_dataflow({
+            "app.py": (
+                "def inner(value):\n"
+                "    return value\n"
+                "def outer(value):\n"
+                "    return value\n"
+                "def caller():\n"
+                "    return outer(inner('x'))\n"
+            ),
+        })
+        inner_transfer = next(
+            item for item in result.transfers
+            if item.kind == "return_to_callsite"
+            and item.source_label.startswith("return@")
+            and item.evidence[1].statement.startswith("inner(")
+        )
+        self.assertRegex(
+            inner_transfer.target_label,
+            r"^call_result@app\.py:call_result@\d+:\d+$",
+        )
+
     def test_unresolved_dynamic_call_does_not_create_transfer(self):
         result = analyze_interprocedural_dataflow({
             "app.py": "target = load_target()\nresult = target(value)\n"

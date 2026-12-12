@@ -170,6 +170,7 @@ def analyze_project_intelligence(
                         f"{node.name} {route_path or '<dynamic>'}",
                         {
                             "handler": node.name,
+                            "handler_line": int(node.lineno),
                             "route": route_path or "dynamic",
                             "methods": methods,
                             "authorization_declaration": (
@@ -182,7 +183,11 @@ def analyze_project_intelligence(
                     _add(
                         surfaces, "authorization_declaration", path, int(node.lineno),
                         f"{node.name}:{auth_name}",
-                        {"handler": node.name, "declaration": auth_name},
+                        {
+                            "handler": node.name,
+                            "handler_line": int(node.lineno),
+                            "declaration": auth_name,
+                        },
                         auth_name,
                     )
 
@@ -225,6 +230,12 @@ def analyze_project_intelligence(
                             call_text,
                         )
 
+            if isinstance(node, ast.Attribute) and _dotted(node) == "sys.argv":
+                _add(
+                    surfaces, "input_boundary", path, int(getattr(node, "lineno", 1)),
+                    "sys.argv", {"source_family": "local_process_input"},
+                    "sys.argv",
+                )
             if isinstance(node, ast.Attribute) and node.attr in {
                 "args", "form", "json", "data", "headers", "cookies", "GET", "POST", "files", "query_params"
             }:

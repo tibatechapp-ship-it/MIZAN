@@ -79,8 +79,10 @@ def _identifier(prefix: str, *parts: object) -> str:
 
 
 def _function_parameters(node: ast.FunctionDef | ast.AsyncFunctionDef):
-    positional = list(node.args.posonlyargs) + list(node.args.args)
-    parameters = [(item.arg, "positional") for item in positional]
+    parameters = [
+        (item.arg, "positional_only") for item in node.args.posonlyargs
+    ]
+    parameters.extend((item.arg, "positional_or_keyword") for item in node.args.args)
     parameters.extend((item.arg, "keyword_only") for item in node.args.kwonlyargs)
     return parameters
 
@@ -112,19 +114,18 @@ def _return_nodes(function: ast.FunctionDef | ast.AsyncFunctionDef):
 
 
 def _assigned_result(call: ast.Call, parents: dict[ast.AST, ast.AST]) -> str:
-    current: ast.AST = call
-    parent = parents.get(current)
-    while parent is not None and isinstance(parent, (ast.Call, ast.Attribute, ast.Subscript)):
-        current = parent
-        parent = parents.get(current)
-    if isinstance(parent, ast.Assign) and parent.value is current:
+    # Only a direct assignment binds the call's return value to that target.
+    # For nested calls/attributes/subscripts, retain a call-site label instead
+    # of incorrectly attributing the outer expression's value to this call.
+    parent = parents.get(call)
+    if isinstance(parent, ast.Assign) and parent.value is call:
         names = []
         for target in parent.targets:
             if isinstance(target, ast.Name):
                 names.append(target.id)
         if names:
             return ",".join(sorted(names))
-    if isinstance(parent, ast.AnnAssign) and parent.value is current and isinstance(parent.target, ast.Name):
+    if isinstance(parent, ast.AnnAssign) and parent.value is call and isinstance(parent.target, ast.Name):
         return parent.target.id
     return f"call_result@{getattr(call, 'lineno', 1)}:{getattr(call, 'col_offset', 0)}"
 
@@ -183,7 +184,7 @@ def analyze_interprocedural_dataflow(
 
     transfers: dict[str, DataflowTransfer] = {}
     for call_record in analysis.calls:
-        if call_record.resolution not in {"resolved", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
+        if call_record.resolution not in {"direct", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
             diagnostics.append({
                 "code": "call_boundary_unresolved",
                 "path": call_record.source_path,
@@ -224,8 +225,17 @@ def analyze_interprocedural_dataflow(
             continue
 
         parameters = _function_parameters(target_function)
-        parameter_by_name = dict(parameters)
+        positional_parameters = [
+            name for name, kind in parameters
+            if kind in {"positional_only", "positional_or_keyword"}
+        ]
+        parameter_by_name = {
+            name for name, kind in parameters
+            if kind in {"positional_or_keyword", "keyword_only"}
+        }
         mapped: list[tuple[ast.AST, str]] = []
+        bound_parameters: set[str] = set()
+        unknown_positional_index = False
         for index, argument in enumerate(call_node.args):
             if isinstance(argument, ast.Starred):
                 diagnostics.append({
@@ -234,15 +244,30 @@ def analyze_interprocedural_dataflow(
                     "line": int(argument.lineno),
                     "message": "Starred positional argument is not mapped to a formal parameter.",
                 })
+                unknown_positional_index = True
                 continue
-            if index < len(parameters):
-                mapped.append((argument, parameters[index][0]))
-            elif target_function.args.vararg is None:
+            if unknown_positional_index:
                 diagnostics.append({
-                    "code": "argument_arity_unmatched",
+                    "code": "positional_after_starred_not_mapped",
                     "path": call_record.source_path,
                     "line": int(argument.lineno),
-                    "message": "Positional argument has no matching declared parameter.",
+                    "message": "Positional binding after starred expansion is ambiguous.",
+                })
+                continue
+            if index < len(positional_parameters):
+                parameter_name = positional_parameters[index]
+                mapped.append((argument, parameter_name))
+                bound_parameters.add(parameter_name)
+            else:
+                diagnostics.append({
+                    "code": (
+                        "variadic_positional_argument_not_mapped"
+                        if target_function.args.vararg is not None
+                        else "argument_arity_unmatched"
+                    ),
+                    "path": call_record.source_path,
+                    "line": int(argument.lineno),
+                    "message": "Positional argument has no matching fixed formal parameter.",
                 })
         for keyword in call_node.keywords:
             if keyword.arg is None:
@@ -253,7 +278,16 @@ def analyze_interprocedural_dataflow(
                     "message": "Keyword unpacking is not mapped to formal parameters.",
                 })
             elif keyword.arg in parameter_by_name:
-                mapped.append((keyword.value, keyword.arg))
+                if keyword.arg in bound_parameters:
+                    diagnostics.append({
+                        "code": "duplicate_argument_binding",
+                        "path": call_record.source_path,
+                        "line": int(keyword.value.lineno),
+                        "message": "Parameter is bound by both positional and keyword arguments.",
+                    })
+                else:
+                    mapped.append((keyword.value, keyword.arg))
+                    bound_parameters.add(keyword.arg)
             else:
                 diagnostics.append({
                     "code": "keyword_parameter_unmatched",
@@ -308,7 +342,14 @@ def analyze_interprocedural_dataflow(
             if return_span is None or call_span is None:
                 continue
             return_text = ast.get_source_segment(py_sources[call_record.target_path], returned.value) or ast.dump(returned.value, include_attributes=False)
-            call_text = result_label
+            # Preserve the concrete nested call expression as source evidence;
+            # the result label is a separate semantic target, not source text.
+            call_text = (
+                ast.get_source_segment(
+                    py_sources[call_record.source_path], call_node
+                )
+                or ast.dump(call_node, include_attributes=False)
+            )
             evidence = (
                 TransferEvidence(
                     _identifier("ev_", call_record.target_path, return_span, "return"),

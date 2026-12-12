@@ -420,14 +420,14 @@ def build_intelligence_graph(
                  "supported_by", "static_declaration", ev_id)
         if surface.kind == "api_endpoint":
             endpoint_nodes.setdefault(
-                (surface.path, attrs.get("handler", "")), []
+                (surface.path, attrs.get("handler_line", "")), []
             ).append(surface_node)
         elif surface.kind == "authorization_declaration":
             auth_nodes.append((
-                surface.path, attrs.get("handler", ""), surface_node, ev_id
+                surface.path, attrs.get("handler_line", ""), surface_node, ev_id
             ))
-    for path, handler, auth_node, relation_evidence in auth_nodes:
-        for endpoint_node in endpoint_nodes.get((path, handler), []):
+    for path, handler_line, auth_node, relation_evidence in auth_nodes:
+        for endpoint_node in endpoint_nodes.get((path, handler_line), []):
             add_edge(endpoint_node, auth_node,
                      "has_declared_authorization", "static_declaration",
                      relation_evidence)

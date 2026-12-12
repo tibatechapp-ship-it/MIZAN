@@ -157,8 +157,31 @@ class IntelligenceGraphTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             build_intelligence_graph(
-                {"app.py": "value = 1\\n"}, evidence_records=[record]
+                {"app.py": "value = 1\n"}, evidence_records=[record]
             )
+
+    def test_authorization_links_are_scoped_to_exact_handler_declaration(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "@app.get('/public')\n"
+                "def view():\n"
+                "    pass\n"
+                "@require_auth\n"
+                "@app.get('/private')\n"
+                "def view():\n"
+                "    pass\n"
+            ),
+        })
+        links = [
+            edge for edge in graph.edges
+            if edge.relation == "has_declared_authorization"
+        ]
+        self.assertEqual(len(links), 1, graph.to_dict())
+        source = next(
+            node for node in graph.nodes
+            if node.kind == "api_endpoint" and "/private" in node.label
+        )
+        self.assertEqual(links[0].source_id, source.node_id)
 
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
