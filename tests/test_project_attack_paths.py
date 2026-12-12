@@ -62,6 +62,14 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
 
+    def test_unaliased_module_import_binds_attribute_call(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "import worker\nworker.run(input())\n",
+            "worker.py": "def run(command):\n    eval(command)\n",
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["sink"]["path"], "worker.py")
+
     def test_module_import_alias_binds_attribute_call(self):
         result = analyze_project_attack_paths({
             "entry.py": "import worker as w\nw.run(input())\n",
