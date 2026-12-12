@@ -115,6 +115,120 @@ def _calls_in_statement(statement: ast.stmt):
     return visitor.items
 
 
+def _module_name(path: str) -> str | None:
+    """Convert a repository-relative Python path to its importable module name."""
+    normalized = path.replace("\\\\", "/")
+    if not normalized.endswith(".py") or normalized.startswith("/"):
+        return None
+    parts = normalized[:-3].split("/")
+    if any(part in {"", ".", ".."} for part in parts):
+        return None
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts) if parts else None
+
+
+def _dotted_name(node: ast.AST) -> str | None:
+    parts = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if not isinstance(node, ast.Name):
+        return None
+    parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _import_bindings(tree: ast.Module, path: str):
+    """Return only explicit import bindings; never infer a module from a function name."""
+    module_aliases: dict[str, str] = {}
+    from_aliases: dict[str, tuple[str, str]] = {}
+    diagnostics = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                if alias.asname:
+                    module_aliases[alias.asname] = alias.name
+                else:
+                    module_aliases[alias.name.split(".")[0]] = alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                diagnostics.append({
+                    "code": "relative_import_not_resolved",
+                    "path": path,
+                    "line": int(getattr(node, "lineno", 1)),
+                    "module": node.module,
+                    "level": node.level,
+                })
+                continue
+            if not node.module:
+                continue
+            for alias in node.names:
+                if alias.name == "*":
+                    diagnostics.append({
+                        "code": "star_import_not_resolved",
+                        "path": path,
+                        "line": int(getattr(node, "lineno", 1)),
+                    })
+                    continue
+                from_aliases[alias.asname or alias.name] = (node.module, alias.name)
+    return module_aliases, from_aliases, diagnostics
+
+
+def _resolve_call_target(
+    func: ast.AST,
+    module_aliases: dict[str, str],
+    from_aliases: dict[str, tuple[str, str]],
+):
+    """Resolve a call only through an explicit import binding."""
+    if isinstance(func, ast.Name):
+        return from_aliases.get(func.id)
+    dotted = _dotted_name(func)
+    if not dotted:
+        return None
+    for alias, module in sorted(module_aliases.items(), key=lambda item: -len(item[0])):
+        if dotted == alias:
+            return None
+        prefix = alias + "."
+        if dotted.startswith(prefix):
+            suffix = dotted[len(prefix):].split(".")
+            if len(suffix) == 1:
+                return module, suffix[0]
+            return ".".join([module, *suffix[:-1]]), suffix[-1]
+    return None
+
+
+def _bind_call_arguments(
+    call: ast.Call, function: ast.FunctionDef | ast.AsyncFunctionDef
+) -> dict[str, ast.AST] | None:
+    """Bind explicit positional/keyword arguments; reject uncertain star calls."""
+    if any(isinstance(arg, ast.Starred) for arg in call.args):
+        return None
+    if any(keyword.arg is None for keyword in call.keywords):
+        return None
+    positional = list(function.args.posonlyargs) + list(function.args.args)
+    keyword_only = list(function.args.kwonlyargs)
+    if len(call.args) > len(positional) and function.args.vararg is None:
+        return None
+    bound: dict[str, ast.AST] = {}
+    for index, argument in enumerate(call.args[:len(positional)]):
+        bound[positional[index].arg] = argument
+    positional_only_names = {arg.arg for arg in function.args.posonlyargs}
+    keyword_names = {
+        arg.arg for arg in positional[len(function.args.posonlyargs):] + keyword_only
+    }
+    for keyword in call.keywords:
+        if keyword.arg in positional_only_names:
+            return None
+        if keyword.arg in keyword_names:
+            if keyword.arg in bound:
+                return None
+            bound[keyword.arg] = keyword.value
+        elif function.args.kwarg is None:
+            return None
+    return bound
+
+
 def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
     """Return (parameter names, sink, parameter) for straight-line sinks."""
     positional = list(function.args.posonlyargs) + list(function.args.args)
@@ -189,8 +303,16 @@ def analyze_project_attack_paths(
                 self.generic_visit(node)
         Index().visit(tree)
 
+    module_paths: dict[str, list[str]] = {}
+    for path in parsed:
+        module = _module_name(path)
+        if module:
+            module_paths.setdefault(module, []).append(path)
+
     candidates = []
     for caller_path, (caller_text, tree) in parsed.items():
+        module_aliases, from_aliases, import_diagnostics = _import_bindings(tree, caller_path)
+        diagnostics.extend(import_diagnostics)
         for caller_scope, statements in _scope_statements(tree):
             env: dict[str, tuple[str, ast.AST]] = {}
             for statement in statements:
@@ -206,31 +328,51 @@ def analyze_project_attack_paths(
                     })
                     continue
                 for call in _calls_in_statement(statement):
-                    if not isinstance(call.func, ast.Name):
+                    resolved = _resolve_call_target(
+                        call.func, module_aliases, from_aliases
+                    )
+                    if resolved is None:
                         continue
-                    name = call.func.id
-                    targets = functions.get(name, [])
-                    if not targets:
-                        continue
-                    if len(targets) != 1:
+                    module, symbol = resolved
+                    target_paths = module_paths.get(module, [])
+                    if len(target_paths) != 1:
                         diagnostics.append({
-                            "code": "ambiguous_callee_name",
-                            "path": caller_path, "line": call.lineno,
-                            "callee": name, "definitions": len(targets),
+                            "code": "unresolved_or_ambiguous_import_module",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "matches": len(target_paths),
                         })
                         continue
-                    callee_path, callee = targets[0]
-                    if callee_path == caller_path:
-                        # Same-file calls are left to the existing intrafile analyzer.
+                    callee_path = target_paths[0]
+                    targets = [
+                        (path, node) for path, node in functions.get(symbol, [])
+                        if path == callee_path
+                    ]
+                    if len(targets) != 1:
+                        diagnostics.append({
+                            "code": "unresolved_or_ambiguous_imported_symbol",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "symbol": symbol,
+                            "definitions": len(targets),
+                        })
                         continue
-                    positional = list(callee.args.posonlyargs) + list(callee.args.args)
-                    parameter_values = {}
-                    for index, argument in enumerate(call.args):
-                        if index < len(positional):
-                            parameter_values[positional[index].arg] = argument
-                    for keyword in call.keywords:
-                        if keyword.arg is not None:
-                            parameter_values[keyword.arg] = keyword.value
+                    _, callee = targets[0]
+                    if callee_path == caller_path:
+                        continue
+                    parameter_values = _bind_call_arguments(call, callee)
+                    if parameter_values is None:
+                        diagnostics.append({
+                            "code": "call_argument_binding_not_resolved",
+                            "path": caller_path,
+                            "line": call.lineno,
+                            "module": module,
+                            "symbol": symbol,
+                        })
+                        continue
+                    name = symbol
                     parameters, sinks, skipped_lines = _callee_sinks(callee)
                     for skipped_line in skipped_lines:
                         diagnostics.append({
