@@ -190,7 +190,7 @@ def _as_finding_v1(finding: Any) -> dict[str, Any]:
     )
 
 
-def build_repair_request(finding: dict[str, Any]) -> dict[str, Any]:
+def build_repair_request(\n    finding: dict[str, Any], *, evidence_digest: str | None = None\n) -> dict[str, Any]:
     """Turn one finding into a repair request.
 
     Accepts ``mizan.finding.v1`` entries and MIZAN's raw analyzer
@@ -199,6 +199,12 @@ def build_repair_request(finding: dict[str, Any]) -> dict[str, Any]:
     error lists every missing item, so the caller can go measure it
     instead of guessing.
     """
+    if evidence_digest is not None and (
+        not isinstance(evidence_digest, str)
+        or len(evidence_digest) != 64
+        or any(char not in "0123456789abcdef" for char in evidence_digest)
+    ):
+        raise RepairRequestError("evidence_digest must be a lowercase SHA-256 hex digest")
     finding = _as_finding_v1(finding)
     if not isinstance(finding, dict) or finding.get("schema") != "mizan.finding.v1":
         raise RepairRequestError(
@@ -248,6 +254,7 @@ def build_repair_request(finding: dict[str, Any]) -> dict[str, Any]:
     return {
         "schema": REPAIR_SCHEMA,
         "finding_id": finding_id_for(finding),
+        **({"evidence_digest": evidence_digest} if evidence_digest is not None else {}),
         "evidence": {
             "tool": str(tool),
             "rule_id": rule_key,
@@ -306,6 +313,13 @@ def validate_repair_request(request: dict[str, Any]) -> dict[str, Any]:
     fid = request.get("finding_id")
     if not isinstance(fid, str) or not fid:
         raise bad("finding_id must be a non-empty string")
+
+    digest = request.get("evidence_digest")
+    if digest is not None and (
+        not isinstance(digest, str) or len(digest) != 64
+        or any(char not in "0123456789abcdef" for char in digest)
+    ):
+        raise bad("evidence_digest must be a lowercase SHA-256 hex digest")
 
     evidence = request.get("evidence")
     if not isinstance(evidence, dict):
