@@ -184,35 +184,8 @@ def analyze_interprocedural_dataflow(
 
     transfers: dict[str, DataflowTransfer] = {}
     for call_record in analysis.calls:
-        if call_record.resolution not in {"resolved", "cross-file-direct"} or not call_record.target_path or not call_record.target_symbol_id:
-            diagnostics.append({
-                "code": "call_boundary_unresolved",
-                "path": call_record.source_path,
-                "line": call_record.span.start_line,
-                "resolution": call_record.resolution,
-                "message": "Call boundary omitted because its local target is not uniquely resolved.",
-            })
-            continue
         caller_tree = trees.get(call_record.source_path)
-        target_tree = trees.get(call_record.target_path)
-        if caller_tree is None or target_tree is None:
-            continue
-        target_symbol = next((
-            item for item in symbols[call_record.target_path].symbols
-            if item.symbol_id == call_record.target_symbol_id
-        ), None)
-        if target_symbol is None or target_symbol.kind != "function" or not target_symbol.declarations:
-            diagnostics.append({
-                "code": "resolved_target_not_function",
-                "path": call_record.source_path,
-                "line": call_record.span.start_line,
-                "message": "Resolved call target is not a supported function declaration.",
-            })
-            continue
-        target_function = functions.get((
-            call_record.target_path, str(target_symbol.declarations[0].start_line)
-        ))
-        if target_function is None:
+        if caller_tree is None:
             continue
         call_node = next((
             node for node in ast.walk(caller_tree)
@@ -222,6 +195,67 @@ def analyze_interprocedural_dataflow(
             )
         ), None)
         if call_node is None:
+            continue
+
+        target_path = call_record.target_path
+        target_symbol_id = call_record.target_symbol_id
+        resolution = call_record.resolution
+        # Recover a same-file call only through the symbol resolver's exact
+        # reference binding and a unique function declaration; never guess by name.
+        if (
+            resolution not in {"resolved", "cross-file-direct", "direct"}
+            or not target_path or not target_symbol_id
+        ):
+            if isinstance(call_node.func, ast.Name):
+                func_span = _span(call_node.func)
+                symbol_result = symbols.get(call_record.source_path)
+                reference = next((
+                    item for item in symbol_result.references
+                    if func_span is not None and (
+                        item.span.start_line, item.span.start_column,
+                        item.span.end_line, item.span.end_column,
+                    ) == func_span
+                ), None) if symbol_result is not None else None
+                local_symbol = next((
+                    item for item in symbol_result.symbols
+                    if reference is not None
+                    and item.symbol_id == reference.symbol_id
+                    and item.kind == "function"
+                    and len(item.declarations) == 1
+                ), None) if symbol_result is not None else None
+                if local_symbol is not None:
+                    target_path = call_record.source_path
+                    target_symbol_id = local_symbol.symbol_id
+                    resolution = "direct"
+            if resolution not in {"resolved", "cross-file-direct", "direct"} or not target_path or not target_symbol_id:
+                diagnostics.append({
+                    "code": "call_boundary_unresolved",
+                    "path": call_record.source_path,
+                    "line": call_record.span.start_line,
+                    "resolution": call_record.resolution,
+                    "message": "Call boundary omitted because its local target is not uniquely resolved.",
+                })
+                continue
+
+        target_tree = trees.get(target_path)
+        if target_tree is None:
+            continue
+        target_symbol = next((
+            item for item in symbols[target_path].symbols
+            if item.symbol_id == target_symbol_id
+        ), None)
+        if target_symbol is None or target_symbol.kind != "function" or len(target_symbol.declarations) != 1:
+            diagnostics.append({
+                "code": "resolved_target_not_function",
+                "path": call_record.source_path,
+                "line": call_record.span.start_line,
+                "message": "Resolved call target is not a uniquely declared supported function.",
+            })
+            continue
+        target_function = functions.get((
+            target_path, str(target_symbol.declarations[0].start_line)
+        ))
+        if target_function is None:
             continue
 
         parameters = _function_parameters(target_function)
@@ -288,20 +322,20 @@ def analyze_interprocedural_dataflow(
                     call_record.source_path, *actual_span, actual_text,
                 ),
                 TransferEvidence(
-                    _identifier("ev_", call_record.target_path, param_span, "formal"),
-                    call_record.target_path, *param_span, f"parameter {parameter_name}",
+                    _identifier("ev_", target_path, param_span, "formal"),
+                    target_path, *param_span, f"parameter {parameter_name}",
                 ),
             )
             transfer_id = _identifier(
                 "df_", call_record.source_path, call_record.span.start_line,
-                call_record.span.start_column, call_record.target_path,
+                call_record.span.start_column, target_path,
                 parameter_name, actual_span,
             )
             transfers[transfer_id] = DataflowTransfer(
                 transfer_id, "argument_to_parameter", call_record.source_path,
-                call_record.target_path,
+                target_path,
                 f"argument@{call_record.source_path}:{actual_span[0]}:{actual_span[1]}",
-                f"parameter@{call_record.target_path}:{parameter_name}",
+                f"parameter@{target_path}:{parameter_name}",
                 "resolved_static_call_boundary", evidence,
             )
 
@@ -315,12 +349,12 @@ def analyze_interprocedural_dataflow(
             call_span = _span(call_node)
             if return_span is None or call_span is None:
                 continue
-            return_text = ast.get_source_segment(py_sources[call_record.target_path], returned.value) or ast.dump(returned.value, include_attributes=False)
+            return_text = ast.get_source_segment(py_sources[target_path], returned.value) or ast.dump(returned.value, include_attributes=False)
             call_text = result_label
             evidence = (
                 TransferEvidence(
-                    _identifier("ev_", call_record.target_path, return_span, "return"),
-                    call_record.target_path, *return_span, return_text,
+                    _identifier("ev_", target_path, return_span, "return"),
+                    target_path, *return_span, return_text,
                 ),
                 TransferEvidence(
                     _identifier("ev_", call_record.source_path, call_span, "callsite"),
@@ -328,13 +362,13 @@ def analyze_interprocedural_dataflow(
                 ),
             )
             transfer_id = _identifier(
-                "df_return_", call_record.target_path, return_span,
+                "df_return_", target_path, return_span,
                 call_record.source_path, call_span, result_label,
             )
             transfers[transfer_id] = DataflowTransfer(
-                transfer_id, "return_to_callsite", call_record.target_path,
+                transfer_id, "return_to_callsite", target_path,
                 call_record.source_path,
-                f"return@{call_record.target_path}:{return_span[0]}:{return_span[1]}",
+                f"return@{target_path}:{return_span[0]}:{return_span[1]}",
                 f"call_result@{call_record.source_path}:{result_label}",
                 "resolved_static_call_boundary", evidence,
             )
