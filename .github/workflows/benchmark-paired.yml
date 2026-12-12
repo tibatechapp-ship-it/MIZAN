@@ -1,8 +1,6 @@
 name: MIZAN Paired Benchmark Capture
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - name: Checkout exact revision
+      - name: Checkout exact dispatch ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -31,7 +29,7 @@ jobs:
 
       - name: Capture paired read-only scans
         env:
-          GITHUB_SHA: \${{ github.sha }}
+          MIZAN_ENGINE_REVISION: ${{ github.sha }}
         run: |
           python scripts/benchmark_paired.py \
             --target . \
@@ -40,7 +38,7 @@ jobs:
       - name: Upload raw reports and provenance manifest
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mizan-paired-benchmark-\${{ github.sha }}
+          name: mizan-paired-benchmark-${{ github.sha }}
           path: /tmp/mizan-paired-benchmark/
           if-no-files-found: error
           retention-days: 30
