@@ -218,12 +218,14 @@ def _scope_shadowed(statements: list[ast.stmt]) -> dict[str, list[int]]:
     return result
 
 
-def _latest_import(bindings, line: int, shadowed: list[int] | None = None):
+def _latest_import(\n    bindings, line: int, shadowed: list[int] | None = None,\n    control_flow_lines: list[int] | None = None,\n):
     eligible = [item for item in bindings if item[0] <= line]
     if not eligible:
         return None
     selected = max(eligible, key=lambda item: item[0])
     if shadowed and any(selected[0] < shadow_line <= line for shadow_line in shadowed):
+        return None
+    if control_flow_lines and any(selected[0] < flow_line <= line for flow_line in control_flow_lines):
         return None
     return selected
 
@@ -234,11 +236,13 @@ def _resolve_call_target(
     from_aliases: dict[str, list[tuple[int, str, str]]],
     line: int,
     shadowed: dict[str, list[int]],
+    control_flow_lines: list[int],
 ):
     """Resolve a call only through a preceding, unshadowed explicit import."""
     if isinstance(func, ast.Name):
         selected = _latest_import(
-            from_aliases.get(func.id, []), line, shadowed.get(func.id)
+            from_aliases.get(func.id, []), line, shadowed.get(func.id),
+            control_flow_lines
         )
         return (selected[1], selected[2]) if selected else None
     dotted = _dotted_name(func)
@@ -249,7 +253,7 @@ def _resolve_call_target(
         if not dotted.startswith(prefix):
             continue
         selected = _latest_import(
-            module_aliases[alias], line, shadowed.get(alias)
+            module_aliases[alias], line, shadowed.get(alias), control_flow_lines
         )
         if selected is None:
             return None
@@ -396,11 +400,13 @@ def analyze_project_attack_paths(
             for shadow_name, shadow_lines in _scope_shadowed(statements).items():
                 scope_shadowed.setdefault(shadow_name, []).extend(shadow_lines)
             env: dict[str, tuple[str, ast.AST]] = {}
+            control_flow_lines: list[int] = []
             for statement in statements:
                 # Unsupported joins invalidate caller bindings conservatively.
                 if isinstance(statement, (ast.If, ast.For, ast.AsyncFor, ast.While,
                                           ast.Try, ast.With, ast.AsyncWith, ast.Match)):
                     env.clear()
+                    control_flow_lines.append(int(getattr(statement, "lineno", 1)))
                     diagnostics.append({
                         "code": "caller_control_flow_not_analyzed",
                         "path": caller_path,
@@ -411,7 +417,7 @@ def analyze_project_attack_paths(
                 for call in _calls_in_statement(statement):
                     resolved = _resolve_call_target(
                         call.func, module_aliases, from_aliases, call.lineno,
-                        scope_shadowed
+                        scope_shadowed, control_flow_lines
                     )
                     if resolved is None:
                         continue
