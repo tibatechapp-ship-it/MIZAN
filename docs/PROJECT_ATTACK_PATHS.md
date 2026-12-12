@@ -33,8 +33,13 @@ This is a static candidate, not proof of import binding, call execution,
 runtime reachability, or exploitability. Imports are resolved from the
 provided relative Python paths; relative imports, star imports, and function-local imports are reported
 as unresolved. Import aliases are resolved in source order; later assignments
-that shadow an imported name invalidate that binding. Calls using starred arguments or keyword expansion are not
-bound. Dynamic dispatch, multiple call boundaries, interprocedural return
+that shadow an imported name invalidate that binding. Function-local parameters,
+assignments, imports, nested function names, and nested class names shadow module
+imports; comprehension targets do not leak into the enclosing function scope.
+A missing submodule beneath a package present in the supplied snapshot is
+reported as `internal_module_not_in_snapshot` and makes the result partial;
+imports whose top-level package is absent remain outside the analysis boundary.
+Calls using starred arguments or keyword expansion are not bound. Dynamic dispatch, multiple call boundaries, interprocedural return
 flow, sanitizers, and control-flow joins are not modeled. Unsupported control
 flow is reported as a diagnostic. No project source is imported or executed.
 File and candidate limits are validated, and candidate truncation is reported
