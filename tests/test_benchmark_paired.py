@@ -70,6 +70,8 @@ class PairedBenchmarkTests(unittest.TestCase):
             root, out = Path(tmp) / "target", Path(tmp) / "out"
             (root / "src").mkdir(parents=True)
             (root / "tests").mkdir()
+            (root / ".mizan").mkdir()
+            (root / ".mizan" / "rules.json").write_text(json.dumps({"version": 1, "rules": []}) + "\\n", encoding="utf-8")
             (root / "src" / "app.py").write_text("x = 1\n", encoding="utf-8")
             (root / "tests" / "test_app.py").write_text("x = 2\n", encoding="utf-8")
             staged_paths = []
