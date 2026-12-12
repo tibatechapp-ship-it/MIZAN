@@ -36,10 +36,10 @@ class InterproceduralDataflowTests(unittest.TestCase):
             "pkg/__init__.py": "",
             "pkg/worker.py": "def passthrough(value):\n    return value\n",
             "app.py": (
-                "from pkg.worker import passthrough\\n"
-                "def handle(request):\\n"
-                "    result = passthrough(request.args.get('q'))\\n"
-                "    return result\\n"
+                "from pkg.worker import passthrough\n"
+                "def handle(request):\n"
+                "    result = passthrough(request.args.get('q'))\n"
+                "    return result\n"
             ),
         })
         transfer = next(
