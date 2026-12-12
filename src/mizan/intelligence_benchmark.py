@@ -114,11 +114,15 @@ def evaluate_intelligence_benchmark(
         if not isinstance(comparator, Mapping):
             raise TypeError("comparator records must be objects")
         if not all(isinstance(comparator.get(key), str) and comparator.get(key).strip()
-                   for key in ("tool", "version", "ruleset")):
-            raise ValueError("each comparator requires tool, version, and ruleset")
+                   for key in ("tool", "version", "ruleset", "corpus_revision", "config_digest")):
+            raise ValueError("each comparator requires tool, version, ruleset, corpus_revision, and config_digest")
         if any(comparator[key].lower() in {"latest", "unknown", "unversioned"}
                for key in ("version", "ruleset")):
             raise ValueError("comparator version and ruleset must be pinned")
+        if comparator["corpus_revision"] != corpus_revision:
+            raise ValueError("comparator corpus_revision must match the benchmark corpus")
+        if not _SHA64.fullmatch(comparator["config_digest"]):
+            raise ValueError("comparator config_digest must be a SHA-256 hex digest")
         identity = (comparator["tool"], comparator["version"], comparator["ruleset"])
         if identity in seen_comparators:
             raise ValueError("duplicate comparator identity")
@@ -145,6 +149,8 @@ def evaluate_intelligence_benchmark(
             "tool": comparator["tool"],
             "version": comparator["version"],
             "ruleset": comparator["ruleset"],
+            "corpus_revision": comparator["corpus_revision"],
+            "config_digest": comparator["config_digest"],
             "case_coverage": len(outcomes),
             "metrics": _metrics(comparator_cases),
             "determinism": "stable",
