@@ -11,6 +11,8 @@ import re
 from collections import defaultdict
 from typing import Mapping
 
+from mizan.corpus_manifest import validate_corpus_manifest
+
 
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA64 = re.compile(r"^[0-9a-f]{64}$")
@@ -50,6 +52,7 @@ def evaluate_intelligence_benchmark(
     run_output_digests: list[str] | None = None,
     comparators: list[Mapping] | None = None,
     rights_review_manifest: Mapping | None = None,
+    corpus_manifest: Mapping | None = None,
 ) -> dict:
     """Evaluate immutable, reviewed expected/predicted labels without tool consensus."""
     if not all(isinstance(value, str) and value.strip() for value in (
@@ -133,6 +136,41 @@ def evaluate_intelligence_benchmark(
                 for case in normalized
             )
 
+    # The intake manifest is independently validated and then bound to every
+    # scored case. A valid rights status alone cannot substitute for this link.
+    corpus_intake = None
+    corpus_manifest_valid = False
+    if isinstance(corpus_manifest, Mapping):
+        try:
+            corpus_intake = validate_corpus_manifest(corpus_manifest)
+        except (TypeError, ValueError):
+            corpus_intake = None
+        if (
+            corpus_intake is not None
+            and corpus_intake["corpus_id"] == corpus_id
+            and corpus_intake["revision"] == corpus_revision
+            and corpus_intake["sample_count"] == len(normalized)
+            and corpus_intake["publication_eligible"]
+        ):
+            indexed_samples = {}
+            for source in corpus_manifest.get("sources", []):
+                license_info = source.get("license", {})
+                for sample in source.get("samples", []):
+                    indexed_samples[sample.get("sample_id")] = (source, license_info, sample)
+            corpus_manifest_valid = len(indexed_samples) == len(normalized) and all(
+                (record := indexed_samples.get(case["case_id"])) is not None
+                and record[0].get("source_url") == case["source_ref"]
+                and record[0].get("commit") == case["commit"]
+                and record[1].get("identifier") == case["license"]
+                and record[2].get("path") == case["file"]
+                and record[2].get("sha256") == case["sha256"]
+                and record[2].get("language") == case["language"]
+                and record[2].get("adjudication", {}).get("expected") is case["expected"]
+                and record[2].get("adjudication", {}).get("reviewer") == case["reviewer"]
+                and record[2].get("adjudication", {}).get("rationale") == case["rationale"]
+                for case in normalized
+            )
+
     case_ids = {case["case_id"] for case in normalized}
     comparator_records = []
     for comparator in comparators or []:
@@ -157,6 +195,7 @@ def evaluate_intelligence_benchmark(
     publishable = (
         rights_review_status == "approved"
         and rights_manifest_valid
+        and corpus_manifest_valid
         and determinism == "stable"
     )
     result = {
@@ -167,6 +206,8 @@ def evaluate_intelligence_benchmark(
         },
         "engine_revision": engine_revision,
         "case_count": len(normalized),
+        "corpus_intake": corpus_intake,
+        "corpus_manifest_valid": corpus_manifest_valid,
         "metrics": _metrics(normalized),
         "by_rule": {key: _metrics(value) for key, value in sorted(by_rule.items())},
         "by_language": {key: _metrics(value) for key, value in sorted(by_language.items())},
@@ -182,6 +223,7 @@ def evaluate_intelligence_benchmark(
             "tool_agreement_is_not_ground_truth",
             "unreviewed_or_reference_only_rights_block_publication",
             "publication_requires_item_bound_rights_review_manifest",
+            "publication_requires_exact_case_binding_to_licensed_corpus_manifest",
             "static_detection_does_not_prove_runtime_reachability_or_exploitability",
         ],
     }
