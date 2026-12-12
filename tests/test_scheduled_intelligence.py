@@ -21,6 +21,17 @@ class ScheduledIntelligenceTests(unittest.TestCase):
         self.assertEqual(len(snapshot["config_digest"]), 64)
         self.assertFalse(report["execution_performed"])
 
+    def test_collection_skips_keep_scheduled_comparison_unpublishable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "app.py").write_text("value = 1\n", encoding="utf-8")
+            before = build_scheduled_snapshot(root, engine_revision="a" * 40)
+            after = build_scheduled_snapshot(root, engine_revision="b" * 40)
+        after["collection"]["files_skipped"] = 1
+        delta = compare_scheduled_snapshots(before, after)
+        self.assertFalse(delta["collection_complete"])
+        self.assertTrue(delta["provenance_complete"])
+
     def test_complete_legacy_baseline_is_migrated_once_to_provenance(self):
         from mizan.project_snapshots import create_project_snapshot
 
