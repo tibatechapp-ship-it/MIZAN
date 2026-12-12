@@ -17,6 +17,7 @@ from .symbols import analyze_python_symbols
 from .interprocedural_dataflow import analyze_interprocedural_dataflow
 from .project_surface_inventory import analyze_project_surface_inventory
 from .attack_paths import analyze_python_attack_paths
+from .ai_security import analyze_ai_security
 
 
 SCHEMA = "mizan.intelligence-graph.v1"
@@ -543,6 +544,89 @@ def build_intelligence_graph(
                 add_edge(candidate_node, db_node,
                          "correlates_with_database_sink",
                          "same_source_line", sink_evidence_id)
+
+    # AI/LLM and MCP trust-boundary candidates; never invoke models or tools.
+    ai_result = analyze_ai_security(normalized)
+    for diagnostic in ai_result.diagnostics:
+        diagnostics.append({
+            "code": diagnostic["code"],
+            "path": diagnostic.get("path"),
+            "line": diagnostic.get("line"),
+            "message": diagnostic["message"],
+        })
+    for candidate in ai_result.candidates:
+        candidate_node = add_node(
+            "ai_security_candidate", candidate.candidate_id, path=candidate.source.path,
+            identity=("ai_security_candidate", candidate.candidate_id),
+        )
+        for label, item in (("source", candidate.source), ("sink", candidate.sink)):
+            ev_id = _stable_id(
+                "ev_ai_", candidate.candidate_id, label,
+                item.path, item.line, item.column,
+            )
+            record = GraphEvidence(
+                evidence_id=ev_id,
+                kind=f"ai_{label}_{candidate.kind}",
+                path=item.path,
+                start_line=item.line,
+                start_column=item.column,
+                end_line=item.line,
+                end_column=item.column,
+                statement=item.expression,
+                claim_level="static",
+                verification_status="not_runtime_verified",
+            )
+            evidence.setdefault(ev_id, record)
+            evidence_node = add_node(
+                "evidence", ev_id, path=item.path,
+                identity=("evidence", ev_id),
+            )
+            add_edge(candidate_node, evidence_node,
+                     "supported_by", "static_candidate", ev_id)
+            if item.path in file_nodes:
+                add_edge(evidence_node, file_nodes[item.path],
+                         "located_in", "declared", ev_id)
+        scope_parts = candidate.scope.rsplit("@", 1)
+        if len(scope_parts) == 2:
+            handler_line = scope_parts[1]
+            for endpoint_node in endpoint_nodes.get((candidate.source.path, handler_line), []):
+                add_edge(endpoint_node, candidate_node,
+                         "contains_ai_security_candidate",
+                         "same_handler_declaration",
+                         next(
+                             record.evidence_id for record in evidence.values()
+                             if record.path == candidate.sink.path
+                             and record.kind == f"ai_sink_{candidate.kind}"
+                             and record.statement == candidate.sink.expression
+                         ))
+    for tool in ai_result.tools:
+        tool_node = add_node(
+            "mcp_tool", tool.function, path=tool.path,
+            identity=("mcp_tool", tool.tool_id),
+        )
+        ev_id = tool.tool_id
+        record = GraphEvidence(
+            evidence_id=ev_id,
+            kind="mcp_tool_declaration",
+            path=tool.path,
+            start_line=tool.line,
+            start_column=0,
+            end_line=tool.line,
+            end_column=0,
+            statement=tool.evidence,
+            claim_level="static",
+            verification_status="not_runtime_verified",
+        )
+        evidence.setdefault(ev_id, record)
+        evidence_node = add_node(
+            "evidence", ev_id, path=tool.path,
+            identity=("evidence", ev_id),
+        )
+        add_edge(tool_node, evidence_node,
+                 "supported_by", "static_declaration", ev_id)
+        if tool.path in file_nodes:
+            add_edge(evidence_node, file_nodes[tool.path],
+                     "located_in", "declared", ev_id)
 
     known_symbols = dict(symbol_nodes)
     seen_external_evidence: set[str] = set()
