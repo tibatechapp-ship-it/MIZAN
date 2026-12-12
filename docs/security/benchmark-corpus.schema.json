@@ -44,7 +44,8 @@
           },
           "source_url": {
             "type": "string",
-            "format": "uri"
+            "format": "uri",
+            "pattern": "^https://"
           },
           "repository": {
             "type": "string",
@@ -97,7 +98,28 @@
                 "type": "string",
                 "format": "date-time"
               }
-            }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "review_status": {
+                      "const": "approved"
+                    }
+                  },
+                  "required": [
+                    "review_status"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "reviewer",
+                    "review_ref",
+                    "reviewed_at"
+                  ]
+                }
+              }
+            ]
           },
           "samples": {
             "type": "array",
@@ -121,7 +143,7 @@
                 "path": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\).+$"
+                  "pattern": "^(?!\\.?$)(?!/)(?!.*(?:^|/)\\.\\.(?:/|$))(?!.*\\\\\\\\).+$"
                 },
                 "sha256": {
                   "type": "string",
