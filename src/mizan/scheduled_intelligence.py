@@ -1,13 +1,59 @@
 """Read-only scheduled intelligence snapshot orchestration."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 from typing import Mapping
 
 from .intelligence_graph import build_intelligence_graph
-from .project_monitor import collect_python_sources
-from .project_snapshots import create_project_snapshot
+from .project_monitor import _EXCLUDED_DIRS, collect_python_sources
+from .project_snapshots import compare_project_snapshots, create_project_snapshot
+
+
+_RULESET_FILES = (
+    "ai_security.py",
+    "attack_path_correlation.py",
+    "contextual_risk.py",
+    "evidence.py",
+    "intelligence_graph.py",
+    "interprocedural_dataflow.py",
+    "interprocedural_taint.py",
+    "project_surface_inventory.py",
+    "taint.py",
+)
+
+
+def _ruleset_digest() -> str:
+    package_root = Path(__file__).resolve().parent
+    manifest = []
+    for name in _RULESET_FILES:
+        path = package_root / name
+        if not path.is_file():
+            raise ValueError(f"ruleset component is missing: {name}")
+        manifest.append({
+            "path": name,
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+        })
+    payload = json.dumps(manifest, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _config_digest(
+    *, max_files: int, max_file_bytes: int, max_total_bytes: int
+) -> str:
+    policy = {
+        "max_files": max_files,
+        "max_file_bytes": max_file_bytes,
+        "max_total_bytes": max_total_bytes,
+        "include_extensions": [".py", ".pyi"],
+        "excluded_directories": sorted(_EXCLUDED_DIRS),
+        "follow_symlinks": False,
+        "encoding": "utf-8-strict",
+        "path_policy": "canonical-relative-posix",
+    }
+    payload = json.dumps(policy, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def build_scheduled_snapshot(
@@ -35,10 +81,23 @@ def build_scheduled_snapshot(
             }
             for item in collection["diagnostics"]
         ]
-    snapshot = create_project_snapshot(graph, engine_revision=engine_revision)
+    ruleset_digest = _ruleset_digest()
+    config_digest = _config_digest(
+        max_files=max_files,
+        max_file_bytes=max_file_bytes,
+        max_total_bytes=max_total_bytes,
+    )
+    snapshot = create_project_snapshot(
+        graph,
+        engine_revision=engine_revision,
+        ruleset_digest=ruleset_digest,
+        config_digest=config_digest,
+    )
     return {
         "schema": "mizan.scheduled-intelligence-report.v1",
         "engine_revision": engine_revision,
+        "ruleset_digest": ruleset_digest,
+        "config_digest": config_digest,
         "collection": collection,
         "snapshot": snapshot,
         "execution_performed": False,
@@ -56,3 +115,24 @@ def write_scheduled_snapshot(report: Mapping, output: str | Path) -> Path:
     temporary.write_text(payload, encoding="utf-8")
     temporary.replace(target)
     return target
+
+
+def compare_scheduled_snapshots(before: Mapping, after: Mapping) -> dict:
+    """Compare two scheduled reports and retain provenance and evidence limits."""
+    for label, report in (("before", before), ("after", after)):
+        if (
+            not isinstance(report, Mapping)
+            or report.get("schema") != "mizan.scheduled-intelligence-report.v1"
+            or not isinstance(report.get("snapshot"), Mapping)
+        ):
+            raise ValueError(f"{label} scheduled snapshot report is unsupported")
+    delta = compare_project_snapshots(before["snapshot"], after["snapshot"])
+    return {
+        "schema": "mizan.scheduled-intelligence-delta-report.v1",
+        "before_engine_revision": before.get("engine_revision"),
+        "after_engine_revision": after.get("engine_revision"),
+        "delta": delta,
+        "execution_performed": False,
+        "runtime_reachability": "not_assessed",
+        "exploitability": "not_assessed",
+    }
