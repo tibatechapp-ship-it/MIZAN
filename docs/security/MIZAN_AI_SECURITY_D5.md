@@ -1,0 +1,12 @@
+# D5 — AI Security Intelligence v1
+
+Python-only static checks identify request/input data passed to known model API
+families and model/MCP tool results passed to selected execution sinks
+(eval/exec, process launch, SQL execution, and file writes). Straight-line
+aliases are tracked within one lexical scope; state is cleared at control-flow
+boundaries to avoid pretending branch joins were analyzed.
+
+Findings are static candidates, not proof of prompt injection, tool compromise,
+data exfiltration, or runtime execution. Provider names and method patterns
+are heuristics; unsupported SDKs, wrappers, reflection, and languages remain
+coverage gaps. No provider is contacted and no code is executed.

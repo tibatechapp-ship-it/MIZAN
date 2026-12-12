@@ -738,6 +738,7 @@ def run_verification(
                 # unchanged — discovery, request, verification.
                 "finding_id": finding_id,
                 "evidence": dict(request.get("evidence") or {}),
+                **({"evidence_digest": request["evidence_digest"]} if request.get("evidence_digest") else {}),
                 "confidence": request.get("confidence"),
                 "human_review_required": True,
             },
