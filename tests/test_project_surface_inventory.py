@@ -28,6 +28,12 @@ class ProjectIntelligenceTests(unittest.TestCase):
         self.assertIn("input_boundary", kinds)
         endpoint = next(item for item in result.surfaces if item.kind == "api_endpoint")
         self.assertIn(("authorization_declaration", "decorator_declared"), endpoint.attributes)
+        auth_surface = next(
+            item for item in result.surfaces
+            if item.kind == "authorization_declaration"
+        )
+        self.assertEqual(auth_surface.line, 5)
+        self.assertEqual(auth_surface.evidence, "@require_auth")
 
     def test_does_not_call_missing_auth_decorator_proof_of_exposure(self):
         result = analyze_project_surface_inventory({
