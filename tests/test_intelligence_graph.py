@@ -261,6 +261,29 @@ class IntelligenceGraphTests(unittest.TestCase):
         self.assertFalse(graph.execution_performed)
         self.assertEqual(graph.runtime_reachability, "not_assessed")
 
+    def test_ai_security_candidates_and_mcp_tools_are_in_graph(self):
+        graph = build_intelligence_graph({
+            "app.py": (
+                "def handler(request):\n"
+                "    prompt = request.json['prompt']\n"
+                "    answer = llm.invoke(prompt)\n"
+                "    eval(answer)\n"
+                "@mcp.tool()\n"
+                "def delete_record(record_id):\n"
+                "    return record_id\n"
+            )
+        })
+        self.assertTrue(any(node.kind == "ai_security_candidate" for node in graph.nodes))
+        self.assertTrue(any(node.kind == "mcp_tool" for node in graph.nodes))
+        self.assertTrue(any(
+            item.kind.startswith("ai_")
+            and item.claim_level == "static"
+            and item.verification_status == "not_runtime_verified"
+            for item in graph.evidence
+        ))
+        self.assertFalse(graph.execution_performed)
+        self.assertEqual(graph.runtime_reachability, "not_assessed")
+
     def test_graph_serialization_and_digest_are_deterministic(self):
         sources = {
             "z.py": "def z():\n    return 1\n",
