@@ -31,8 +31,9 @@ report = result.to_dict()
 
 This is a static candidate, not proof of import binding, call execution,
 runtime reachability, or exploitability. Imports are resolved from the
-provided relative Python paths; relative imports and star imports are reported
-as unresolved. Calls using starred arguments or keyword expansion are not
+provided relative Python paths; relative imports, star imports, and function-local imports are reported
+as unresolved. Import aliases are resolved in source order; later assignments
+that shadow an imported name invalidate that binding. Calls using starred arguments or keyword expansion are not
 bound. Dynamic dispatch, multiple call boundaries, interprocedural return
 flow, sanitizers, and control-flow joins are not modeled. Unsupported control
 flow is reported as a diagnostic. No project source is imported or executed.
