@@ -9,6 +9,12 @@ on:
       - ".github/workflows/mizan-intelligence-snapshot.yml"
       - "src/mizan/project_monitor.py"
       - "src/mizan/project_surface_inventory.py"
+      - "src/mizan/attack_path_correlation.py"
+      - "src/mizan/contextual_risk.py"
+      - "src/mizan/evidence.py"
+      - "src/mizan/remediation_graph.py"
+      - "src/mizan/taint.py"
+      - "src/mizan/project_surface_inventory.py"
       - "src/mizan/attack_paths.py"
       - "src/mizan/ai_security.py"
       - "src/mizan/interprocedural_taint.py"
@@ -24,6 +30,8 @@ on:
       - "tests/test_ai_security.py"
       - "tests/test_interprocedural_taint.py"
       - "tests/test_project_snapshots.py"
+      - "tests/test_scheduled_intelligence.py"
+      - "tests/test_remediation_graph.py"
       - "tests/test_project_intelligence.py"
 
 permissions:
@@ -63,6 +71,10 @@ jobs:
             --root . \
             --output mizan-intelligence-snapshot.json \
             --engine-revision "$GITHUB_SHA"
+
+      - name: Require complete snapshot provenance
+        run: |
+          python -c 'import json,sys; s=json.load(open("mizan-intelligence-snapshot.json", encoding="utf-8"))["snapshot"]; ok=s.get("status") == "complete" and s.get("provenance_complete") is True; print("snapshot_status=" + str(s.get("status")) + " provenance_complete=" + str(s.get("provenance_complete"))); sys.exit(0 if ok else 2)'
 
       - name: Find and download previous successful snapshot
         id: previous
