@@ -343,10 +343,11 @@ def analyze_project_multihop(
                     chain + [{"path": path, "line": call.lineno, "callee": symbol,
                               "parameter": next_parameter}],
                     seen | {next_state}))
-            if len(candidates) >= max_candidates:
+            if len(candidates) > max_candidates:
+                candidates.pop()
                 diagnostics.append({"code": "candidate_limit_reached", "limit": max_candidates})
                 break
-        if len(candidates) >= max_candidates:
+        if len(candidates) > max_candidates:
             break
     status = "partial" if diagnostics else "complete"
     return MultiHopResult(status, tuple(candidates), tuple(diagnostics))
