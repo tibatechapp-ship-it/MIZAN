@@ -60,7 +60,7 @@ def test_invalid_limits_fail_closed():
 
 def test_control_flow_is_not_assumed_and_is_reported():
     sources = {
-        "entry.py": "from worker import run\\nif flag:\\n    run(input())\\n",
+        "entry.py": "from worker import run\nif flag:\n    run(input())\n",
         "worker.py": "def run(value):\\n    eval(value)\\n",
     }
     result = analyze_project_multihop(sources)
