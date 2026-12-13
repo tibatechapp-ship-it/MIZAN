@@ -227,7 +227,14 @@ def analyze_project_multihop(
                 scope = statement.name
             else:
                 body, scope = [statement], "<module>"
+            unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                           ast.With, ast.AsyncWith, ast.Match)
             for st in body:
+                if isinstance(st, unsupported):
+                    diagnostics.append({"code": "control_flow_not_analyzed",
+                                        "path": caller_path,
+                                        "line": int(getattr(st, "lineno", 1)),
+                                        "scope": scope})
                 for call in _calls(st):
                     target = _target(call, imports)
                     if not target:
