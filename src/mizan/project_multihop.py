@@ -94,6 +94,22 @@ def _calls(node: ast.AST):
             return
         def visit_Lambda(self, item):
             return
+        def visit_If(self, item):
+            return
+        def visit_For(self, item):
+            return
+        def visit_AsyncFor(self, item):
+            return
+        def visit_While(self, item):
+            return
+        def visit_Try(self, item):
+            return
+        def visit_With(self, item):
+            return
+        def visit_AsyncWith(self, item):
+            return
+        def visit_Match(self, item):
+            return
     visitor = Visitor()
     visitor.visit(node)
     return visitor.items
@@ -241,6 +257,8 @@ def analyze_project_multihop(
                                 frozenset({(callee_path, symbol, parameter)})))
     candidates, visited = [], set()
     nodes = 0
+    unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                   ast.With, ast.AsyncWith, ast.Match)
     while queue:
         path, name, parameter, source, chain, seen = queue.popleft()
         state = (path, name, parameter, tuple((x["path"], x["line"], x["callee"]) for x in chain))
@@ -254,6 +272,12 @@ def analyze_project_multihop(
         fn = parsed[path][2].get(name)
         if fn is None:
             continue
+        for statement in fn.body:
+            if isinstance(statement, unsupported):
+                diagnostics.append({"code": "control_flow_not_analyzed",
+                                    "path": path,
+                                    "line": int(getattr(statement, "lineno", 1)),
+                                    "function": name})
         tainted = _tainted_names(fn, parameter)
         calls = []
         for statement in fn.body:
