@@ -50,7 +50,7 @@ def _dotted(node: ast.AST) -> str | None:
         node = node.value
     if not isinstance(node, ast.Name):
         return None
-    return ".".join(reversed([node.id, *parts]))
+    return ".".join([node.id, *reversed(parts)])
 
 
 def _source(node: ast.AST) -> str | None:
