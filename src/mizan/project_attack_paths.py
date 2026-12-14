@@ -452,20 +452,44 @@ def analyze_project_attack_paths(
             })
             continue
         parsed[path] = (text, tree)
-        class Index(ast.NodeVisitor):
-            def visit_FunctionDef(self, node):
+        # Only definitions that are direct children of the module body are
+        # unconditional module-scope exports. A generic AST walk also reaches
+        # definitions nested in module-level control flow (if/try/loops), which
+        # are conditional and must not be treated as certain import targets.
+        for node in tree.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 functions.setdefault(node.name, []).append((path, node))
-                # Nested functions are not module exports.
+
+        class ConditionalModuleDefinitions(ast.NodeVisitor):
+            def __init__(self):
+                self.items = []
+
+            def visit_FunctionDef(self, node):
+                self.items.append(node)
+                # Do not classify definitions nested inside a function body.
                 return
 
             def visit_AsyncFunctionDef(self, node):
-                functions.setdefault(node.name, []).append((path, node))
+                self.items.append(node)
                 return
 
             def visit_ClassDef(self, node):
-                # Methods are attributes of the class, not module-level functions.
+                # Class methods are not module-level function exports.
                 return
-        Index().visit(tree)
+
+        module_control_flow = (ast.If, ast.For, ast.AsyncFor, ast.While,
+                               ast.Try, ast.With, ast.AsyncWith, ast.Match)
+        for statement in tree.body:
+            if isinstance(statement, module_control_flow):
+                visitor = ConditionalModuleDefinitions()
+                visitor.visit(statement)
+                for definition in visitor.items:
+                    diagnostics.append({
+                        "code": "conditional_module_function_not_exported",
+                        "path": path,
+                        "line": int(getattr(definition, "lineno", 1)),
+                        "name": definition.name,
+                    })
 
     module_paths: dict[str, list[str]] = {}
     for path in parsed:

@@ -5,8 +5,7 @@ conservative first cross-module slice for Python projects.
 
 It currently recognizes only:
 - explicit direct calls bound through top-level `import` or `from ... import`
-  statements, including supported aliases, to a uniquely defined function in
-  the imported module;
+  statements, including supported aliases, to a uniquely defined function declared directly in the module body;
 - direct input/request-source expressions (or simple local-name aliases) passed
   as positional or named arguments; and
 - straight-line use of the corresponding callee parameter, or a simple alias,
@@ -33,7 +32,10 @@ This is a static candidate, not proof of import binding, call execution,
 runtime reachability, or exploitability. Imports are resolved from the
 provided relative Python paths; relative imports, star imports, and function-local imports are reported
 as unresolved. Import aliases are resolved in source order; later assignments
-that shadow an imported name invalidate that binding. Function-local parameters,
+that shadow an imported name invalidate that binding. Function definitions nested under module-level control flow (such as `if`,
+`try`, and loops) are not treated as unconditional exports; they produce
+`conditional_module_function_not_exported` diagnostics and make the result
+partial. Function-local parameters,
 assignments, imports, nested function names, and nested class names shadow module
 imports; comprehension targets do not leak into the enclosing function scope.
 A missing submodule beneath a package present in the supplied snapshot is
