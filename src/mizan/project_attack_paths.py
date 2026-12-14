@@ -536,7 +536,17 @@ def analyze_project_attack_paths(
             callee_tree, callee_path
         )
         diagnostics.extend(import_diagnostics)
-        local_names = set(tainted_env)
+        local_names = {
+            argument.arg
+            for argument in (
+                list(callee.args.posonlyargs) + list(callee.args.args)
+                + list(callee.args.kwonlyargs)
+            )
+        }
+        if callee.args.vararg:
+            local_names.add(callee.args.vararg.arg)
+        if callee.args.kwarg:
+            local_names.add(callee.args.kwarg.arg)
         local_names.update(_scope_shadowed(callee.body))
         for statement in callee.body:
             if isinstance(statement, unsupported_flow):
