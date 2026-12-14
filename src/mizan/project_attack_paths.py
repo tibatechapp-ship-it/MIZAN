@@ -36,7 +36,8 @@ class ProjectAttackPathResult:
                 "python_ast_only",
                 "direct_calls_only",
                 "bounded_multi_hop_call_tracing",
-                "interprocedural_return_flow_not_modelled",
+                "bounded_interprocedural_return_flow",
+                "straight_line_parameter_alias_returns_only",
                 "control_flow_joins_not_modelled",
                 "unique_function_name_resolution_only",
                 "straight_line_callee_body_only",
@@ -390,7 +391,7 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
     findings = []
     skipped_control_flow = []
     unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
-                   ast.With, ast.AsyncWith, ast.Match)
+                   ast.With, ast.AsyncWith, ast.Match, ast.TryStar)
     for statement in function.body:
         if isinstance(statement, unsupported):
             # Do not inspect nested control flow or infer through its joins.
