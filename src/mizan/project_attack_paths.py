@@ -1232,7 +1232,9 @@ def analyze_project_attack_paths(
                         )
                         # D4-D: propagate only a direct, unambiguous return of
                         # one tainted parameter into the caller's assigned name.
-                        return_parameter, return_error, return_nodes, nested_return_steps = resolve_return_parameter(\n                            callee_path, callee, tainted_parameters\n                        )
+                        return_parameter, return_error, return_nodes, nested_return_steps = resolve_return_parameter(
+                            callee_path, callee, tainted_parameters
+                        )
                         if return_error:
                             diagnostics.append({
                                 "code": return_error,
