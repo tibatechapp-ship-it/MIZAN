@@ -550,6 +550,14 @@ def analyze_project_attack_paths(
         local_names.update(_scope_shadowed(callee.body))
         for statement in callee.body:
             if isinstance(statement, unsupported_flow):
+                for nested_node in ast.walk(statement):
+                    if (
+                        isinstance(nested_node, ast.Name)
+                        and isinstance(nested_node.ctx, (ast.Store, ast.Del))
+                    ):
+                        local_names.add(nested_node.id)
+        for statement in callee.body:
+            if isinstance(statement, unsupported_flow):
                 line = int(getattr(statement, "lineno", 1))
                 diagnostics.append({
                     "code": "callee_control_flow_not_analyzed",
