@@ -138,6 +138,108 @@ class ProjectAttackPathTests(unittest.TestCase):
         })
         self.assertEqual(result.status, "partial")
 
+    def test_call_depth_budget_returns_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
+            "service.py": (
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
+            ),
+            "repository.py": (
+                "from database import execute\n"
+                "def fetch(query):\n"
+                "    execute(query)\n"
+            ),
+            "database.py": (
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
+            ),
+        }, max_call_depth=2)
+        self.assertEqual(result.status, "partial")
+        self.assertIn("max_depth_reached", {
+            item["code"] for item in result.diagnostics
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_work_node_budget_returns_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_nodes=1)
+        self.assertEqual(result.status, "partial")
+        self.assertIn("max_nodes_reached", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_path_budget_returns_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
+            "service.py": (
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
+            ),
+            "repository.py": (
+                "def fetch(query):\n"
+                "    eval(query)\n"
+            ),
+        }, max_paths=1)
+        self.assertEqual(result.status, "partial")
+        self.assertIn("max_paths_reached", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_source_byte_budget_fails_closed_before_analysis(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "value = input()\n",
+        }, max_source_bytes=1)
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(result.candidates, ())
+        self.assertIn("source_byte_budget_reached", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_analysis_timeout_returns_partial(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\nrun(input())\n",
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, max_analysis_seconds=1e-12)
+        self.assertEqual(result.status, "partial")
+        self.assertIn("analysis_timeout", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_cancellation_preserves_candidates_already_proven(self):
+        checks = {"count": 0}
+
+        def cancel_after_first_candidate():
+            checks["count"] += 1
+            return checks["count"] >= 7
+
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from worker import run\n"
+                "run(input())\n"
+                "run(input())\n"
+            ),
+            "worker.py": "def run(value):\n    eval(value)\n",
+        }, cancel_check=cancel_after_first_candidate)
+        self.assertEqual(result.status, "partial")
+        self.assertEqual(len(result.candidates), 1)
+        self.assertIn("analysis_cancelled", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_invalid_resource_budget_fails_closed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "value = input()\n",
+        }, max_nodes=0)
+        self.assertEqual(result.status, "failed")
+        self.assertIn("invalid_analysis_limit", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_ambiguous_imported_symbol_is_not_guessed(self):
         result = analyze_project_attack_paths({
             "entry.py": "from worker import run\nrun(input())\n",
