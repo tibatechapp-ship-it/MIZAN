@@ -772,5 +772,100 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+
+    def test_return_flow_resolves_one_nested_imported_call(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "from normalizer import normalize\\n"
+                "def passthrough(data):\\n"
+                "    return normalize(data)\\n"
+            ),
+            "normalizer.py": "def normalize(value):\\n    return value\\n",
+        })
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        flow = result.candidates[0]["return_flow"]
+        self.assertEqual(len(flow), 2)
+        self.assertEqual(flow[1]["callee"], "normalize")
+        self.assertEqual(flow[1]["evidence_status"], "static_nested_call_return")
+
+    def test_return_flow_resolves_two_nested_call_levels(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "from middle import normalize\\n"
+                "def passthrough(data):\\n"
+                "    return normalize(data)\\n"
+            ),
+            "middle.py": (
+                "from leaf import identity\\n"
+                "def normalize(value):\\n"
+                "    return identity(value)\\n"
+            ),
+            "leaf.py": "def identity(item):\\n    return item\\n",
+        })
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        flow = result.candidates[0]["return_flow"]
+        self.assertEqual(len(flow), 3)
+        self.assertEqual([step["callee"] for step in flow[1:]], ["identity", "normalize"])
+
+    def test_return_flow_rejects_ambiguous_nested_import(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "from normalizer import normalize\\n"
+                "def passthrough(data):\\n"
+                "    return normalize(data)\\n"
+            ),
+            "normalizer.py": (
+                "def normalize(value):\\n    return value\\n"
+                "def normalize(other):\\n    return other\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("return_call_symbol_not_unique", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_return_flow_detects_nested_return_cycle(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "from middle import normalize\\n"
+                "def passthrough(data):\\n"
+                "    return normalize(data)\\n"
+            ),
+            "middle.py": (
+                "from service import passthrough\\n"
+                "def normalize(value):\\n"
+                "    return passthrough(value)\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("return_flow_cycle_detected", {
+            item["code"] for item in result.diagnostics
+        })
+
+
 if __name__ == "__main__":
     unittest.main()
