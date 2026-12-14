@@ -40,6 +40,104 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates[0]["source"]["family"], "request")
         self.assertEqual(result.candidates[0]["sink"]["kind"], "sql_execution")
 
+    def test_multihop_taint_crosses_three_imported_function_boundaries(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
+            "service.py": (
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
+            ),
+            "repository.py": (
+                "from database import execute\n"
+                "def fetch(query):\n"
+                "    execute(query)\n"
+            ),
+            "database.py": (
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
+            ),
+        })
+        self.assertEqual(len(result.candidates), 1)
+        candidate = result.candidates[0]
+        self.assertEqual(candidate["source"]["path"], "entry.py")
+        self.assertEqual(candidate["sink"]["path"], "database.py")
+        self.assertEqual(candidate["sink"]["kind"], "sql_execution")
+        self.assertEqual(candidate["trace_depth"], 3)
+        self.assertEqual(
+            [step["callee"] for step in candidate["call_path"]],
+            ["dispatch", "fetch", "execute"],
+        )
+        self.assertEqual(
+            [step["bindings"][0]["parameter"] for step in candidate["call_path"]],
+            ["command", "query", "statement"],
+        )
+        self.assertTrue(all(
+            step["bindings"][0]["tainted"] for step in candidate["call_path"]
+        ))
+        self.assertTrue(all(
+            step["resolution_status"] == "resolved"
+            for step in candidate["call_path"]
+        ))
+        self.assertEqual(candidate["runtime_reachability"], "not_assessed")
+
+    def test_multihop_keyword_arguments_preserve_parameter_binding(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(command=input())\n",
+            "service.py": (
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(query=command)\n"
+            ),
+            "repository.py": (
+                "from database import execute\n"
+                "def fetch(query):\n"
+                "    execute(statement=query)\n"
+            ),
+            "database.py": (
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
+            ),
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["parameter"], "statement")
+        self.assertEqual(result.candidates[0]["trace_depth"], 3)
+
+    def test_multihop_does_not_taint_unrelated_arguments(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(input(), 'trusted')\n",
+            "service.py": (
+                "from repository import consume\n"
+                "def dispatch(untrusted, trusted):\n"
+                "    consume(trusted)\n"
+            ),
+            "repository.py": (
+                "def consume(value):\n"
+                "    eval(value)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+
+    def test_multihop_cycle_is_detected_without_infinite_recursion(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
+            "service.py": (
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
+            ),
+            "repository.py": (
+                "from service import dispatch\n"
+                "def fetch(query):\n"
+                "    dispatch(query)\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertIn("interprocedural_cycle_detected", {
+            item["code"] for item in result.diagnostics
+        })
+        self.assertEqual(result.status, "partial")
+
     def test_ambiguous_imported_symbol_is_not_guessed(self):
         result = analyze_project_attack_paths({
             "entry.py": "from worker import run\nrun(input())\n",

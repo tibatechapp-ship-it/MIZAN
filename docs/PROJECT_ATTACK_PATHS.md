@@ -41,9 +41,14 @@ imports; comprehension targets do not leak into the enclosing function scope.
 A missing submodule beneath a package present in the supplied snapshot is
 reported as `internal_module_not_in_snapshot` and makes the result partial;
 imports whose top-level package is absent remain outside the analysis boundary.
-Calls using starred arguments or keyword expansion are not bound. Dynamic dispatch, multiple call boundaries, interprocedural return
-flow, sanitizers, and control-flow joins are not modeled. Unsupported control
-flow is reported as a diagnostic. No project source is imported or executed.
+Calls using starred arguments or keyword expansion are not bound. Direct imported
+calls can now propagate explicit argument-to-parameter bindings across multiple
+function and module boundaries, with a bounded call depth and a per-candidate
+`call_path` evidence sequence. Cycles are detected on the active interprocedural
+trace and reported as `interprocedural_cycle_detected`; the result is partial
+when a cycle is encountered. Dynamic dispatch, interprocedural return flow,
+sanitizers, and control-flow joins are not modeled. Unsupported control flow is
+reported as a diagnostic. No project source is imported or executed.
 File and candidate limits are validated, and candidate truncation is reported
 only when the cap is exceeded.
 
