@@ -498,6 +498,185 @@ def analyze_project_attack_paths(
             module_paths.setdefault(module, []).append(path)
 
     known_module_roots = {name.split(".", 1)[0] for name in module_paths}
+
+    # D4-B: bounded interprocedural propagation. Each tainted parameter carries
+    # the original source evidence; only explicit argument-to-parameter bindings
+    # transfer that evidence to the next function.
+    max_call_depth = 8
+    unsupported_flow = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                        ast.With, ast.AsyncWith, ast.Match)
+
+    def trace_callee(
+        callee_path, callee, tainted_parameters, first_call, source_info,
+        call_path, visited,
+    ):
+        state_key = (callee_path, callee.name, tuple(sorted(tainted_parameters)))
+        if state_key in visited:
+            diagnostics.append({
+                "code": "interprocedural_cycle_detected",
+                "path": callee_path,
+                "line": int(getattr(callee, "lineno", 1)),
+                "callee": callee.name,
+            })
+            return
+        if len(call_path) > max_call_depth:
+            diagnostics.append({
+                "code": "max_call_depth_reached",
+                "path": callee_path,
+                "line": int(getattr(callee, "lineno", 1)),
+                "limit": max_call_depth,
+            })
+            return
+        visited = set(visited)
+        visited.add(state_key)
+        tainted_env = dict(tainted_parameters)
+        callee_tree = parsed[callee_path][1]
+        (callee_module_aliases, callee_from_aliases,
+         callee_shadowed, import_diagnostics) = _import_bindings(
+            callee_tree, callee_path
+        )
+        diagnostics.extend(import_diagnostics)
+        local_names = set(tainted_env)
+        local_names.update(_scope_shadowed(callee.body))
+        for statement in callee.body:
+            if isinstance(statement, unsupported_flow):
+                line = int(getattr(statement, "lineno", 1))
+                diagnostics.append({
+                    "code": "callee_control_flow_not_analyzed",
+                    "path": callee_path,
+                    "line": line,
+                    "callee": callee.name,
+                })
+                continue
+
+            for nested_call in _calls_in_statement(statement):
+                sink = _sink(nested_call)
+                if sink is not None:
+                    sink_kind, sink_argument = sink
+                    if isinstance(sink_argument, ast.Name):
+                        origin = tainted_env.get(sink_argument.id)
+                        if origin is not None:
+                            family, source_path, source_text, source_node = origin
+                            source_expression = (
+                                ast.get_source_segment(source_text, source_node)
+                                or ast.unparse(source_node)
+                            )
+                            path_fingerprint = "->".join(
+                                f"{step['caller_path']}:{step['line']}:{step['callee_path']}:{step['callee']}"
+                                for step in call_path
+                            )
+                            candidates.append({
+                                "candidate_id": "apx" + hashlib.sha256(
+                                    f"{path_fingerprint}:{callee_path}:{nested_call.lineno}:{sink_argument.id}".encode()
+                                ).hexdigest()[:16],
+                                "source": {
+                                    "path": source_path,
+                                    "family": family,
+                                    "line": int(getattr(source_node, "lineno", 1)),
+                                    "column": int(getattr(source_node, "col_offset", 0)),
+                                    "expression": source_expression,
+                                },
+                                "call": first_call,
+                                "call_path": list(call_path),
+                                "sink": {
+                                    "path": callee_path,
+                                    "kind": sink_kind,
+                                    "line": nested_call.lineno,
+                                    "expression": (
+                                        ast.get_source_segment(parsed[callee_path][0], nested_call)
+                                        or ast.unparse(nested_call)
+                                    ),
+                                },
+                                "parameter": sink_argument.id,
+                                "trace_depth": len(call_path),
+                                "status": "static_cross_module_dataflow_candidate",
+                                "runtime_reachability": "not_assessed",
+                                "exploitability": "not_assessed",
+                            })
+
+                resolved_nested = _resolve_call_target(
+                    nested_call.func, callee_module_aliases, callee_from_aliases,
+                    nested_call.lineno, callee_shadowed, [], local_names,
+                )
+                if resolved_nested is None:
+                    continue
+                nested_module, nested_symbol = resolved_nested
+                nested_paths = module_paths.get(nested_module, [])
+                if len(nested_paths) != 1:
+                    if nested_paths:
+                        diagnostics.append({
+                            "code": "unresolved_or_ambiguous_import_module",
+                            "path": callee_path,
+                            "line": nested_call.lineno,
+                            "module": nested_module,
+                            "matches": len(nested_paths),
+                        })
+                    elif nested_module.split(".", 1)[0] in known_module_roots:
+                        diagnostics.append({
+                            "code": "internal_module_not_in_snapshot",
+                            "path": callee_path,
+                            "line": nested_call.lineno,
+                            "module": nested_module,
+                        })
+                    continue
+                nested_path = nested_paths[0]
+                nested_targets = [
+                    node for path, node in functions.get(nested_symbol, [])
+                    if path == nested_path
+                ]
+                if len(nested_targets) != 1:
+                    diagnostics.append({
+                        "code": "unresolved_or_ambiguous_imported_symbol",
+                        "path": callee_path,
+                        "line": nested_call.lineno,
+                        "module": nested_module,
+                        "symbol": nested_symbol,
+                        "definitions": len(nested_targets),
+                    })
+                    continue
+                nested_callee = nested_targets[0]
+                nested_bindings = _bind_call_arguments(nested_call, nested_callee)
+                if nested_bindings is None:
+                    diagnostics.append({
+                        "code": "call_argument_binding_not_resolved",
+                        "path": callee_path,
+                        "line": nested_call.lineno,
+                        "module": nested_module,
+                        "symbol": nested_symbol,
+                    })
+                    continue
+                next_tainted = {}
+                for parameter_name, argument_node in nested_bindings.items():
+                    if isinstance(argument_node, ast.Name):
+                        origin = tainted_env.get(argument_node.id)
+                        if origin is not None:
+                            next_tainted[parameter_name] = origin
+                if not next_tainted:
+                    continue
+                next_step = {
+                    "caller_path": callee_path,
+                    "caller": callee.name,
+                    "line": nested_call.lineno,
+                    "callee_path": nested_path,
+                    "callee": nested_symbol,
+                }
+                trace_callee(
+                    nested_path, nested_callee, next_tainted, first_call,
+                    source_info, call_path + [next_step], visited,
+                )
+
+            value = getattr(statement, "value", None)
+            targets = statement.targets if isinstance(statement, ast.Assign) else (
+                [statement.target] if isinstance(statement, ast.AnnAssign) else []
+            )
+            if value is not None:
+                origin = tainted_env.get(value.id) if isinstance(value, ast.Name) else None
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        if origin is not None:
+                            tainted_env[target.id] = origin
+                        else:
+                            tainted_env.pop(target.id, None)
     candidates = []
     for caller_path, (caller_text, tree) in parsed.items():
         module_aliases, from_aliases, shadowed_import_names, import_diagnostics = _import_bindings(
@@ -580,55 +759,44 @@ def analyze_project_attack_paths(
                             "symbol": symbol,
                         })
                         continue
-                    name = symbol
-                    parameters, sinks, skipped_lines = _callee_sinks(callee)
-                    for skipped_line in skipped_lines:
-                        diagnostics.append({
-                            'code': 'callee_control_flow_not_analyzed',
-                            'path': callee_path, 'line': skipped_line,
-                            'callee': name,
-                        })
-                    for sink_kind, parameter, sink_call in sinks:
-                        argument = parameter_values.get(parameter)
-                        if argument is None:
-                            continue
-                        family = _source_family(argument)
-                        source_node = argument
-                        if isinstance(argument, ast.Name) and argument.id in env:
-                            family, source_node = env[argument.id]
-                        if family is None:
-                            continue
-                        candidates.append({
-                            "candidate_id": "apx" + hashlib.sha256(
-                                f"{caller_path}:{call.lineno}:{callee_path}:{sink_call.lineno}:{parameter}".encode()
-                            ).hexdigest()[:16],
-                            "source": {
-                                "path": caller_path, "family": family,
-                                "line": int(getattr(source_node, "lineno", 1)),
-                                "column": int(getattr(source_node, "col_offset", 0)),
-                                "expression": ast.get_source_segment(caller_text, source_node) or ast.unparse(source_node),
-                            },
-                            "call": {
-                                "path": caller_path, "line": call.lineno,
-                                "callee": name, "scope": caller_scope,
-                            },
-                            "sink": {
-                                "path": callee_path, "kind": sink_kind,
-                                "line": sink_call.lineno,
-                                "expression": ast.get_source_segment(parsed[callee_path][0], sink_call) or ast.unparse(sink_call),
-                            },
-                            "parameter": parameter,
-                            "status": "static_cross_module_dataflow_candidate",
-                            "runtime_reachability": "not_assessed",
-                            "exploitability": "not_assessed",
-                        })
+                    first_call = {
+                        "path": caller_path,
+                        "line": call.lineno,
+                        "callee": symbol,
+                        "scope": caller_scope,
+                    }
+                    tainted_parameters = {}
+                    for parameter_name, argument_node in parameter_values.items():
+                        family = _source_family(argument_node)
+                        source_node = argument_node
+                        if isinstance(argument_node, ast.Name) and argument_node.id in env:
+                            family, source_node = env[argument_node.id]
+                        if family is not None:
+                            tainted_parameters[parameter_name] = (
+                                family, caller_path, caller_text, source_node
+                            )
+                    if tainted_parameters:
+                        first_step = {
+                            "caller_path": caller_path,
+                            "caller": caller_scope,
+                            "line": call.lineno,
+                            "callee_path": callee_path,
+                            "callee": symbol,
+                        }
+                        trace_callee(
+                            callee_path, callee, tainted_parameters, first_call,
+                            next(iter(tainted_parameters.values())),
+                            [first_step], set(),
+                        )
                         if len(candidates) > max_candidates:
-                            candidates.pop()
+                            del candidates[max_candidates:]
                             diagnostics.append({
                                 "code": "candidate_limit_reached",
                                 "limit": max_candidates,
                             })
-                            return ProjectAttackPathResult("partial", tuple(candidates), tuple(diagnostics))
+                            return ProjectAttackPathResult(
+                                "partial", tuple(candidates), tuple(diagnostics)
+                            )
                 # Track simple source assignments in the caller scope.
                 value = getattr(statement, "value", None)
                 targets = statement.targets if isinstance(statement, ast.Assign) else (
