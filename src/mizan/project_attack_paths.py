@@ -677,6 +677,18 @@ def analyze_project_attack_paths(
                     "line": nested_call.lineno,
                     "callee_path": nested_path,
                     "callee": nested_symbol,
+                    "bindings": [
+                        {
+                            "parameter": parameter_name,
+                            "argument": (
+                                ast.get_source_segment(parsed[callee_path][0], argument_node)
+                                or ast.unparse(argument_node)
+                            ),
+                            "tainted": parameter_name in next_tainted,
+                        }
+                        for parameter_name, argument_node in nested_bindings.items()
+                    ],
+                    "resolution_status": "resolved",
                 }
                 trace_callee(
                     nested_path, nested_callee, next_tainted, first_call,
@@ -800,6 +812,18 @@ def analyze_project_attack_paths(
                             "line": call.lineno,
                             "callee_path": callee_path,
                             "callee": symbol,
+                            "bindings": [
+                                {
+                                    "parameter": parameter_name,
+                                    "argument": (
+                                        ast.get_source_segment(caller_text, argument_node)
+                                        or ast.unparse(argument_node)
+                                    ),
+                                    "tainted": parameter_name in tainted_parameters,
+                                }
+                                for parameter_name, argument_node in parameter_values.items()
+                            ],
+                            "resolution_status": "resolved",
                         }
                         trace_callee(
                             callee_path, callee, tainted_parameters, first_call,
