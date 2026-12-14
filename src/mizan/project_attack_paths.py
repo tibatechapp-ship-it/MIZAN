@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import ast
 import hashlib
+import math
+import time
 from dataclasses import dataclass
-from typing import Mapping
+from typing import Callable, Mapping
 
 from .taint import is_input_source, is_request_source
 
@@ -414,23 +416,50 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
 
 
 def analyze_project_attack_paths(
-    sources: Mapping[str, str], *, max_files: int = 500, max_candidates: int = 1000
+    sources: Mapping[str, str], *,
+    max_files: int = 500,
+    max_candidates: int = 1000,
+    max_call_depth: int = 8,
+    max_nodes: int = 10000,
+    max_paths: int = 1000,
+    max_source_bytes: int = 10_000_000,
+    max_analysis_seconds: float = 30.0,
+    cancel_check: Callable[[], bool] | None = None,
 ) -> ProjectAttackPathResult:
-    """Analyze explicit source arguments crossing one uniquely resolved call boundary."""
+    """Analyze imported-call dataflow under explicit, fail-closed work budgets."""
     diagnostics: list[dict] = []
     if not isinstance(sources, Mapping) or not sources:
         return ProjectAttackPathResult("failed", (), ({
             "code": "empty_project_sources",
             "message": "Provide a non-empty mapping of relative paths to source text.",
         },))
-    if (
-        isinstance(max_files, bool) or not isinstance(max_files, int) or max_files < 1
-        or isinstance(max_candidates, bool) or not isinstance(max_candidates, int)
-        or max_candidates < 1
-    ):
+    integer_limits = (
+        max_files, max_candidates, max_call_depth, max_nodes, max_paths,
+        max_source_bytes,
+    )
+    if any(
+        isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+        for limit in integer_limits
+    ) or (
+        isinstance(max_analysis_seconds, bool)
+        or not isinstance(max_analysis_seconds, (int, float))
+        or not math.isfinite(max_analysis_seconds)
+        or max_analysis_seconds <= 0
+    ) or (cancel_check is not None and not callable(cancel_check)):
         return ProjectAttackPathResult("failed", (), ({
             "code": "invalid_analysis_limit",
-            "message": "max_files and max_candidates must be positive integers.",
+            "message": "All integer budgets and max_analysis_seconds must be positive; cancel_check must be callable.",
+        },))
+    source_bytes = sum(
+        len(text.encode("utf-8"))
+        for text in sources.values()
+        if isinstance(text, str)
+    )
+    if source_bytes > max_source_bytes:
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "source_byte_budget_reached",
+            "limit": max_source_bytes,
+            "observed": source_bytes,
         },))
     if len(sources) > max_files:
         return ProjectAttackPathResult("failed", (), ({
@@ -499,10 +528,68 @@ def analyze_project_attack_paths(
 
     known_module_roots = {name.split(".", 1)[0] for name in module_paths}
 
+    analysis_started = time.monotonic()
+    work_nodes = 0
+    expanded_paths = 0
+    stop_analysis = False
+
+    def budget_checkpoint(path, line, *, count_path=False):
+        nonlocal work_nodes, expanded_paths, stop_analysis
+        if stop_analysis:
+            return False
+        if cancel_check is not None:
+            try:
+                if cancel_check():
+                    diagnostics.append({
+                        "code": "analysis_cancelled",
+                        "path": path,
+                        "line": line,
+                    })
+                    stop_analysis = True
+                    return False
+            except Exception:
+                diagnostics.append({
+                    "code": "cancellation_check_failed",
+                    "path": path,
+                    "line": line,
+                })
+                stop_analysis = True
+                return False
+        if time.monotonic() - analysis_started > max_analysis_seconds:
+            diagnostics.append({
+                "code": "analysis_timeout",
+                "path": path,
+                "line": line,
+                "limit_seconds": max_analysis_seconds,
+            })
+            stop_analysis = True
+            return False
+        work_nodes += 1
+        if work_nodes > max_nodes:
+            diagnostics.append({
+                "code": "max_nodes_reached",
+                "path": path,
+                "line": line,
+                "limit": max_nodes,
+            })
+            stop_analysis = True
+            return False
+        if count_path:
+            expanded_paths += 1
+            if expanded_paths > max_paths:
+                diagnostics.append({
+                    "code": "max_paths_reached",
+                    "path": path,
+                    "line": line,
+                    "limit": max_paths,
+                })
+                stop_analysis = True
+                return False
+        return True
+
     # D4-B: bounded interprocedural propagation. Each tainted parameter carries
     # the original source evidence; only explicit argument-to-parameter bindings
     # transfer that evidence to the next function.
-    max_call_depth = 8
     unsupported_flow = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
                         ast.With, ast.AsyncWith, ast.Match)
 
@@ -521,11 +608,15 @@ def analyze_project_attack_paths(
             return
         if len(call_path) > max_call_depth:
             diagnostics.append({
-                "code": "max_call_depth_reached",
+                "code": "max_depth_reached",
                 "path": callee_path,
                 "line": int(getattr(callee, "lineno", 1)),
                 "limit": max_call_depth,
             })
+            return
+        if not budget_checkpoint(
+            callee_path, int(getattr(callee, "lineno", 1)), count_path=True
+        ):
             return
         visited = set(visited)
         visited.add(state_key)
@@ -557,6 +648,10 @@ def analyze_project_attack_paths(
                     ):
                         local_names.add(nested_node.id)
         for statement in callee.body:
+            if not budget_checkpoint(
+                callee_path, int(getattr(statement, "lineno", 1))
+            ):
+                return
             if isinstance(statement, unsupported_flow):
                 line = int(getattr(statement, "lineno", 1))
                 diagnostics.append({
@@ -568,6 +663,8 @@ def analyze_project_attack_paths(
                 continue
 
             for nested_call in _calls_in_statement(statement):
+                if not budget_checkpoint(callee_path, nested_call.lineno):
+                    return
                 sink = _sink(nested_call)
                 if sink is not None:
                     sink_kind, sink_argument = sink
@@ -720,6 +817,12 @@ def analyze_project_attack_paths(
             env: dict[str, tuple[str, ast.AST]] = {}
             control_flow_lines: list[int] = []
             for statement in statements:
+                if stop_analysis:
+                    break
+                if not budget_checkpoint(
+                    caller_path, int(getattr(statement, "lineno", 1))
+                ):
+                    break
                 # Unsupported joins invalidate caller bindings conservatively.
                 if isinstance(statement, (ast.If, ast.For, ast.AsyncFor, ast.While,
                                           ast.Try, ast.With, ast.AsyncWith, ast.Match)):
@@ -733,6 +836,8 @@ def analyze_project_attack_paths(
                     })
                     continue
                 for call in _calls_in_statement(statement):
+                    if not budget_checkpoint(caller_path, call.lineno):
+                        break
                     resolved = _resolve_call_target(
                         call.func, module_aliases, from_aliases, call.lineno,
                         scope_shadowed, control_flow_lines, function_local_names
@@ -830,6 +935,8 @@ def analyze_project_attack_paths(
                             next(iter(tainted_parameters.values())),
                             [first_step], set(),
                         )
+                        if stop_analysis:
+                            break
                         if len(candidates) > max_candidates:
                             del candidates[max_candidates:]
                             diagnostics.append({
