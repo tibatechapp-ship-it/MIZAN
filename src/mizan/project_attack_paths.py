@@ -779,7 +779,6 @@ def analyze_project_attack_paths(
                     if nested_error:
                         return None, nested_error, return_nodes + nested_returns, nested_steps + deeper_steps
                     returned.append(nested_parameter)
-                    nested_steps.extend(deeper_steps)
                     nested_steps.append({
                         "kind": "nested_return",
                         "caller_path": path,
@@ -800,6 +799,7 @@ def analyze_project_attack_paths(
                         "resolution_status": "resolved",
                         "evidence_status": "static_nested_call_return",
                     })
+                    nested_steps.extend(deeper_steps)
                     continue
                 diagnostics.append({
                     "code": "non_parameter_return_not_resolved",
