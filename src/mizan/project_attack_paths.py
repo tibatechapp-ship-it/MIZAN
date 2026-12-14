@@ -1,9 +1,8 @@
-"""Conservative cross-module, one-call-boundary Python attack-path analysis.
+"""Conservative, bounded multi-hop cross-module Python attack-path analysis.
 
-This module intentionally handles only uniquely resolved, direct Python calls
-whose source argument is explicit in the caller and whose sink consumes the
-corresponding parameter (or a straight-line alias) in the callee. It does not
-execute imports, resolve dynamic dispatch, or claim runtime reachability.
+The analyzer follows uniquely resolved imported calls and explicit
+argument-to-parameter bindings through straight-line function bodies. It does
+not execute imports, resolve dynamic dispatch, or claim runtime reachability.
 """
 from __future__ import annotations
 
@@ -36,7 +35,9 @@ class ProjectAttackPathResult:
             "limitations": [
                 "python_ast_only",
                 "direct_calls_only",
-                "one_call_boundary_only",
+                "bounded_multi_hop_call_tracing",
+                "interprocedural_return_flow_not_modelled",
+                "control_flow_joins_not_modelled",
                 "unique_function_name_resolution_only",
                 "straight_line_callee_body_only",
                 "no_dynamic_dispatch_or_import_execution",
@@ -450,8 +451,12 @@ def analyze_project_attack_paths(
             "code": "invalid_analysis_limit",
             "message": "All integer budgets and max_analysis_seconds must be positive; cancel_check must be callable.",
         },))
+    if len(sources) > max_files:
+        return ProjectAttackPathResult("failed", (), ({
+            "code": "file_limit_exceeded", "limit": max_files,
+        },))
     source_bytes = sum(
-        len(text.encode("utf-8"))
+        len(text.encode("utf-8", errors="surrogatepass"))
         for text in sources.values()
         if isinstance(text, str)
     )
@@ -461,11 +466,7 @@ def analyze_project_attack_paths(
             "limit": max_source_bytes,
             "observed": source_bytes,
         },))
-    if len(sources) > max_files:
-        return ProjectAttackPathResult("failed", (), ({
-            "code": "file_limit_exceeded", "limit": max_files,
-        },))
-
+    analysis_started = time.monotonic()
     parsed = {}
     functions: dict[str, list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef]]] = {}
     for path, text in sorted(sources.items()):
@@ -528,7 +529,6 @@ def analyze_project_attack_paths(
 
     known_module_roots = {name.split(".", 1)[0] for name in module_paths}
 
-    analysis_started = time.monotonic()
     work_nodes = 0
     expanded_paths = 0
     stop_analysis = False
@@ -594,7 +594,7 @@ def analyze_project_attack_paths(
                         ast.With, ast.AsyncWith, ast.Match)
 
     def trace_callee(
-        callee_path, callee, tainted_parameters, first_call, source_info,
+        callee_path, callee, tainted_parameters, first_call,
         call_path, visited,
     ):
         state_key = (callee_path, callee.name, tuple(sorted(tainted_parameters)))
@@ -789,7 +789,7 @@ def analyze_project_attack_paths(
                 }
                 trace_callee(
                     nested_path, nested_callee, next_tainted, first_call,
-                    source_info, call_path + [next_step], visited,
+                    call_path + [next_step], visited,
                 )
 
             value = getattr(statement, "value", None)
@@ -932,7 +932,6 @@ def analyze_project_attack_paths(
                         }
                         trace_callee(
                             callee_path, callee, tainted_parameters, first_call,
-                            next(iter(tainted_parameters.values())),
                             [first_step], set(),
                         )
                         if stop_analysis:
