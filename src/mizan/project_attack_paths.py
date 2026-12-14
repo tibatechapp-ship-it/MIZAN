@@ -417,7 +417,7 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
 
 
 def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
-    """Resolve only straight-line returns of one explicit tainted parameter.
+    """Resolve straight-line returns that alias one explicit parameter.
 
     Branches, loops, try blocks, computed expressions, and mixed return
     parameters are deliberately unresolved; no control-flow join is inferred.
@@ -438,17 +438,34 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
             )
     if nested_returns:
         return None, "control_flow_return_not_resolved", nested_returns
-    returns = [node for node in function.body if isinstance(node, ast.Return)]
-    if not returns:
+
+    aliases = set(parameter_names)
+    returned_parameters = []
+    return_nodes = []
+    for statement in function.body:
+        if isinstance(statement, ast.Return):
+            return_nodes.append(statement)
+            if not isinstance(statement.value, ast.Name) or statement.value.id not in aliases:
+                return None, "non_parameter_return_not_resolved", return_nodes
+            returned_parameters.append(next(
+                name for name in parameter_names
+                if name == statement.value.id or name in aliases
+            ) if statement.value.id in parameter_names else statement.value.id)
+            continue
+        if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+            value = statement.value
+            targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    if isinstance(value, ast.Name) and value.id in aliases:
+                        aliases.add(target.id)
+                    else:
+                        aliases.discard(target.id)
+    if not return_nodes:
         return None, None, []
-    names = []
-    for node in returns:
-        if not isinstance(node.value, ast.Name) or node.value.id not in parameter_names:
-            return None, "non_parameter_return_not_resolved", returns
-        names.append(node.value.id)
-    if len(set(names)) != 1:
-        return None, "ambiguous_return_parameters", returns
-    return names[0], None, returns
+    if len(set(returned_parameters)) != 1:
+        return None, "ambiguous_return_parameters", return_nodes
+    return returned_parameters[0], None, return_nodes
 
 
 def analyze_project_attack_paths(
