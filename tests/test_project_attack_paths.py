@@ -68,6 +68,17 @@ class ProjectAttackPathTests(unittest.TestCase):
             [step["callee"] for step in candidate["call_path"]],
             ["dispatch", "fetch", "execute"],
         )
+        self.assertEqual(
+            [step["bindings"][0]["parameter"] for step in candidate["call_path"]],
+            ["command", "query", "statement"],
+        )
+        self.assertTrue(all(
+            step["bindings"][0]["tainted"] for step in candidate["call_path"]
+        ))
+        self.assertTrue(all(
+            step["resolution_status"] == "resolved"
+            for step in candidate["call_path"]
+        ))
         self.assertEqual(candidate["runtime_reachability"], "not_assessed")
 
     def test_multihop_keyword_arguments_preserve_parameter_binding(self):
