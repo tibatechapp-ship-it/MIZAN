@@ -416,6 +416,41 @@ def _callee_sinks(function: ast.FunctionDef | ast.AsyncFunctionDef):
     return parameters, findings, skipped_control_flow
 
 
+def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
+    """Resolve only straight-line returns of one explicit tainted parameter.
+
+    Branches, loops, try blocks, computed expressions, and mixed return
+    parameters are deliberately unresolved; no control-flow join is inferred.
+    """
+    parameter_names = {
+        arg.arg for arg in (
+            list(function.args.posonlyargs) + list(function.args.args)
+            + list(function.args.kwonlyargs)
+        )
+    }
+    unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                   ast.With, ast.AsyncWith, ast.Match)
+    nested_returns = []
+    for statement in function.body:
+        if isinstance(statement, unsupported):
+            nested_returns.extend(
+                node for node in ast.walk(statement) if isinstance(node, ast.Return)
+            )
+    if nested_returns:
+        return None, "control_flow_return_not_resolved", nested_returns
+    returns = [node for node in function.body if isinstance(node, ast.Return)]
+    if not returns:
+        return None, None, []
+    names = []
+    for node in returns:
+        if not isinstance(node.value, ast.Name) or node.value.id not in parameter_names:
+            return None, "non_parameter_return_not_resolved", returns
+        names.append(node.value.id)
+    if len(set(names)) != 1:
+        return None, "ambiguous_return_parameters", returns
+    return names[0], None, returns
+
+
 def analyze_project_attack_paths(
     sources: Mapping[str, str], *,
     max_files: int = 500,
@@ -815,6 +850,7 @@ def analyze_project_attack_paths(
             for shadow_name, shadow_lines in _scope_shadowed(statements).items():
                 scope_shadowed.setdefault(shadow_name, []).extend(shadow_lines)
             env: dict[str, tuple[str, ast.AST]] = {}
+            return_lineage: dict[str, list[dict]] = {}
             control_flow_lines: list[int] = []
             for statement in statements:
                 if stop_analysis:
@@ -838,6 +874,50 @@ def analyze_project_attack_paths(
                 for call in _calls_in_statement(statement):
                     if not budget_checkpoint(caller_path, call.lineno):
                         break
+                    direct_sink = _sink(call)
+                    if direct_sink is not None:
+                        sink_kind, sink_argument = direct_sink
+                        if isinstance(sink_argument, ast.Name) and sink_argument.id in env:
+                            family, source_node = env[sink_argument.id]
+                            source_expression = (
+                                ast.get_source_segment(caller_text, source_node)
+                                or ast.unparse(source_node)
+                            )
+                            return_steps = list(return_lineage.get(sink_argument.id, []))
+                            candidates.append({
+                                "candidate_id": "apx" + hashlib.sha256(
+                                    f"{caller_path}:{call.lineno}:{sink_argument.id}:{source_expression}".encode()
+                                ).hexdigest()[:16],
+                                "source": {
+                                    "path": caller_path,
+                                    "family": family,
+                                    "line": int(getattr(source_node, "lineno", 1)),
+                                    "column": int(getattr(source_node, "col_offset", 0)),
+                                    "expression": source_expression,
+                                },
+                                "call": {
+                                    "path": caller_path,
+                                    "line": call.lineno,
+                                    "callee": ast.unparse(call.func),
+                                    "scope": caller_scope,
+                                },
+                                "call_path": return_steps,
+                                "return_flow": return_steps,
+                                "sink": {
+                                    "path": caller_path,
+                                    "kind": sink_kind,
+                                    "line": call.lineno,
+                                    "expression": (
+                                        ast.get_source_segment(caller_text, call)
+                                        or ast.unparse(call)
+                                    ),
+                                },
+                                "parameter": sink_argument.id,
+                                "trace_depth": len(return_steps),
+                                "status": "static_return_flow_candidate",
+                                "runtime_reachability": "not_assessed",
+                                "exploitability": "not_assessed",
+                            })
                     resolved = _resolve_call_target(
                         call.func, module_aliases, from_aliases, call.lineno,
                         scope_shadowed, control_flow_lines, function_local_names
@@ -934,6 +1014,46 @@ def analyze_project_attack_paths(
                             callee_path, callee, tainted_parameters, first_call,
                             [first_step], set(),
                         )
+                        # D4-D: propagate only a direct, unambiguous return of
+                        # one tainted parameter into the caller's assigned name.
+                        return_parameter, return_error, return_nodes = _direct_return_parameter(callee)
+                        if return_error:
+                            diagnostics.append({
+                                "code": return_error,
+                                "path": callee_path,
+                                "line": int(getattr(return_nodes[0], "lineno", 1)) if return_nodes else int(getattr(callee, "lineno", 1)),
+                                "callee": callee.name,
+                            })
+                        elif return_parameter in tainted_parameters:
+                            assigned_targets = (
+                                statement.targets if isinstance(statement, ast.Assign)
+                                else [statement.target] if isinstance(statement, ast.AnnAssign)
+                                else []
+                            )
+                            if getattr(statement, "value", None) is call:
+                                origin = tainted_parameters[return_parameter]
+                                return_step = {
+                                    "kind": "return",
+                                    "caller_path": caller_path,
+                                    "caller": caller_scope,
+                                    "call_line": call.lineno,
+                                    "callee_path": callee_path,
+                                    "callee": symbol,
+                                    "return_parameter": return_parameter,
+                                    "return_lines": [
+                                        int(getattr(node, "lineno", 1)) for node in return_nodes
+                                    ],
+                                    "assigned_names": [
+                                        target.id for target in assigned_targets
+                                        if isinstance(target, ast.Name)
+                                    ],
+                                    "resolution_status": "resolved",
+                                    "evidence_status": "static_direct_parameter_return",
+                                }
+                                for target in assigned_targets:
+                                    if isinstance(target, ast.Name):
+                                        env[target.id] = (origin[0], origin[3])
+                                        return_lineage[target.id] = [return_step]
                         if stop_analysis:
                             break
                         if len(candidates) > max_candidates:
@@ -960,8 +1080,13 @@ def analyze_project_attack_paths(
                         if isinstance(target, ast.Name):
                             if family:
                                 env[target.id] = (family, source_node)
+                                if isinstance(value, ast.Name) and value.id in return_lineage:
+                                    return_lineage[target.id] = list(return_lineage[value.id])
+                                elif not (isinstance(value, ast.Call) and target.id in return_lineage):
+                                    return_lineage.pop(target.id, None)
                             else:
                                 env.pop(target.id, None)
+                                return_lineage.pop(target.id, None)
 
     status = "partial" if diagnostics else "complete"
     return ProjectAttackPathResult(status, tuple(candidates), tuple(diagnostics))
