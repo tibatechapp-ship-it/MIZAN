@@ -691,6 +691,67 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_return_flow_does_not_follow_augmented_alias(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\\n"
+                "    alias = data\\n"
+                "    alias += '_suffix'\\n"
+                "    return alias\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("non_parameter_return_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_return_flow_does_not_follow_deleted_alias(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\\n"
+                "    alias = data\\n"
+                "    del alias\\n"
+                "    return alias\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("non_parameter_return_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_try_star_return_flow_is_not_resolved(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\\n"
+                "value = passthrough(input())\\n"
+                "eval(value)\\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\\n"
+                "    try:\\n"
+                "        return data\\n"
+                "    except* Exception:\\n"
+                "        return 'safe'\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("control_flow_return_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_branching_return_flow_is_not_guessed(self):
         result = analyze_project_attack_paths({
             "entry.py": (
