@@ -1084,7 +1084,10 @@ def analyze_project_attack_paths(
                                     return_lineage[target.id] = list(return_lineage[value.id])
                                 elif not (isinstance(value, ast.Call) and target.id in return_lineage):
                                     return_lineage.pop(target.id, None)
-                            else:
+                            elif not (
+                                isinstance(value, ast.Call)
+                                and target.id in return_lineage
+                            ):
                                 env.pop(target.id, None)
                                 return_lineage.pop(target.id, None)
 
