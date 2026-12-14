@@ -656,14 +656,14 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_return_flow_tracks_straight_line_parameter_alias(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from service import passthrough\\n"
-                "value = passthrough(input())\\n"
-                "eval(value)\\n"
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
             ),
             "service.py": (
-                "def passthrough(data):\\n"
-                "    alias = data\\n"
-                "    return alias\\n"
+                "def passthrough(data):\n"
+                "    alias = data\n"
+                "    return alias\n"
             ),
         })
         self.assertEqual(len(result.candidates), 1)
@@ -674,15 +674,15 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_return_flow_does_not_follow_overwritten_alias(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from service import passthrough\\n"
-                "value = passthrough(input())\\n"
-                "eval(value)\\n"
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
             ),
             "service.py": (
-                "def passthrough(data):\\n"
-                "    alias = data\\n"
-                "    alias = 'safe'\\n"
-                "    return alias\\n"
+                "def passthrough(data):\n"
+                "    alias = data\n"
+                "    alias = 'safe'\n"
+                "    return alias\n"
             ),
         })
         self.assertEqual(result.candidates, ())
