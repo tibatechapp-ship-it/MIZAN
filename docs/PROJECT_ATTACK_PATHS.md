@@ -49,8 +49,14 @@ trace and reported as `interprocedural_cycle_detected`; the result is partial
 when a cycle is encountered. Dynamic dispatch, interprocedural return flow,
 sanitizers, and control-flow joins are not modeled. Unsupported control flow is
 reported as a diagnostic. No project source is imported or executed.
-File and candidate limits are validated, and candidate truncation is reported
-only when the cap is exceeded.
+File, candidate, call-depth, work-node, path-expansion, source-byte, and
+wall-clock budgets are validated. Budget exhaustion stops further exploration
+and returns `partial` with a reason while preserving candidates already proven.
+A caller-supplied cancellation check is polled at analysis checkpoints; its
+cancellation also preserves prior evidence. The source-byte budget bounds input
+size and the work-node budget bounds traversal work; neither is a claim of a
+hard process-RSS memory ceiling. Candidate truncation is reported only when
+the cap is exceeded.
 
 The existing single-file analyzer remains the source of same-scope findings;
 this API is a separate first step and does not replace it.
