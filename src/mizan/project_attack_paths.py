@@ -430,7 +430,7 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
         )
     }
     unsupported = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
-                   ast.With, ast.AsyncWith, ast.Match)
+                   ast.With, ast.AsyncWith, ast.Match, ast.TryStar)
     nested_returns = []
     for statement in function.body:
         if isinstance(statement, unsupported):
@@ -459,6 +459,15 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
                         aliases[target.id] = aliases[value.id]
                     else:
                         aliases.pop(target.id, None)
+        elif isinstance(statement, ast.AugAssign):
+            # In-place updates change the value; the prior alias is no longer
+            # a sound representation of the returned object/value.
+            if isinstance(statement.target, ast.Name):
+                aliases.pop(statement.target.id, None)
+        elif isinstance(statement, ast.Delete):
+            for target in statement.targets:
+                if isinstance(target, ast.Name):
+                    aliases.pop(target.id, None)
     if not return_nodes:
         return None, None, []
     if len(set(returned_parameters)) != 1:
