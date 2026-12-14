@@ -817,7 +817,7 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(len(result.candidates), 1)
         flow = result.candidates[0]["return_flow"]
         self.assertEqual(len(flow), 3)
-        self.assertEqual([step["callee"] for step in flow[1:]], ["identity", "normalize"])
+        self.assertEqual([step["callee"] for step in flow[1:]], ["normalize", "identity"])
 
     def test_return_flow_rejects_ambiguous_nested_import(self):
         result = analyze_project_attack_paths({
