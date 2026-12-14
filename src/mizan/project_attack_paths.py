@@ -439,7 +439,7 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
     if nested_returns:
         return None, "control_flow_return_not_resolved", nested_returns
 
-    aliases = set(parameter_names)
+    aliases = {name: name for name in parameter_names}
     returned_parameters = []
     return_nodes = []
     for statement in function.body:
@@ -447,10 +447,7 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
             return_nodes.append(statement)
             if not isinstance(statement.value, ast.Name) or statement.value.id not in aliases:
                 return None, "non_parameter_return_not_resolved", return_nodes
-            returned_parameters.append(next(
-                name for name in parameter_names
-                if name == statement.value.id or name in aliases
-            ) if statement.value.id in parameter_names else statement.value.id)
+            returned_parameters.append(aliases[statement.value.id])
             continue
         if isinstance(statement, (ast.Assign, ast.AnnAssign)):
             value = statement.value
@@ -458,9 +455,9 @@ def _direct_return_parameter(function: ast.FunctionDef | ast.AsyncFunctionDef):
             for target in targets:
                 if isinstance(target, ast.Name):
                     if isinstance(value, ast.Name) and value.id in aliases:
-                        aliases.add(target.id)
+                        aliases[target.id] = aliases[value.id]
                     else:
-                        aliases.discard(target.id)
+                        aliases.pop(target.id, None)
     if not return_nodes:
         return None, None, []
     if len(set(returned_parameters)) != 1:
