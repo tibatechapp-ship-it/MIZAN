@@ -620,13 +620,13 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_direct_parameter_return_flows_to_caller_sink(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from service import passthrough\\n"
-                "value = passthrough(input())\\n"
-                "eval(value)\\n"
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
             ),
             "service.py": (
-                "def passthrough(data):\\n"
-                "    return data\\n"
+                "def passthrough(data):\n"
+                "    return data\n"
             ),
         })
         self.assertEqual(result.status, "complete")
@@ -640,14 +640,14 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_multiple_same_parameter_returns_are_preserved_without_joining(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from service import passthrough\\n"
-                "value = passthrough(input())\\n"
-                "eval(value)\\n"
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
             ),
             "service.py": (
-                "def passthrough(data):\\n"
-                "    return data\\n"
-                "    return data\\n"
+                "def passthrough(data):\n"
+                "    return data\n"
+                "    return data\n"
             ),
         })
         self.assertEqual(len(result.candidates), 1)
@@ -656,15 +656,15 @@ class ProjectAttackPathTests(unittest.TestCase):
     def test_branching_return_flow_is_not_guessed(self):
         result = analyze_project_attack_paths({
             "entry.py": (
-                "from service import passthrough\\n"
-                "value = passthrough(input())\\n"
-                "eval(value)\\n"
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
             ),
             "service.py": (
-                "def passthrough(data):\\n"
-                "    if enabled:\\n"
-                "        return data\\n"
-                "    return 'safe'\\n"
+                "def passthrough(data):\n"
+                "    if enabled:\n"
+                "        return data\n"
+                "    return 'safe'\n"
             ),
         })
         self.assertEqual(result.candidates, ())
