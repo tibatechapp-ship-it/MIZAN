@@ -274,6 +274,58 @@ class ProjectAttackPathTests(unittest.TestCase):
             item["code"] for item in result.diagnostics
         })
 
+    def test_function_inside_module_if_is_not_treated_as_export(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\\nrun(input())\\n",
+            "worker.py": (
+                "if FEATURE_ENABLED:\\n"
+                "    def run(value):\\n"
+                "        eval(value)\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        diagnostic = next(
+            item for item in result.diagnostics
+            if item["code"] == "conditional_module_function_not_exported"
+        )
+        self.assertEqual(diagnostic["path"], "worker.py")
+        self.assertEqual(diagnostic["name"], "run")
+        self.assertEqual(diagnostic["line"], 2)
+
+    def test_function_inside_module_try_is_not_treated_as_export(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\\nrun(input())\\n",
+            "worker.py": (
+                "try:\\n"
+                "    configure()\\n"
+                "    def run(value):\\n"
+                "        eval(value)\\n"
+                "except RuntimeError:\\n"
+                "    pass\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("conditional_module_function_not_exported", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_function_inside_module_loop_is_not_treated_as_export(self):
+        result = analyze_project_attack_paths({
+            "entry.py": "from worker import run\\nrun(input())\\n",
+            "worker.py": (
+                "for enabled in flags:\\n"
+                "    def run(value):\\n"
+                "        eval(value)\\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("conditional_module_function_not_exported", {
+            item["code"] for item in result.diagnostics
+        })
+
     def test_nested_function_is_not_mistaken_for_module_export(self):
         result = analyze_project_attack_paths({
             "entry.py": "from worker import run\nrun(input())\n",
