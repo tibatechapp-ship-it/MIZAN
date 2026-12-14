@@ -42,20 +42,20 @@ class ProjectAttackPathTests(unittest.TestCase):
 
     def test_multihop_taint_crosses_three_imported_function_boundaries(self):
         result = analyze_project_attack_paths({
-            "entry.py": "from service import dispatch\\ndispatch(input())\\n",
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
             "service.py": (
-                "from repository import fetch\\n"
-                "def dispatch(command):\\n"
-                "    fetch(command)\\n"
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
             ),
             "repository.py": (
-                "from database import execute\\n"
-                "def fetch(query):\\n"
-                "    execute(query)\\n"
+                "from database import execute\n"
+                "def fetch(query):\n"
+                "    execute(query)\n"
             ),
             "database.py": (
-                "def execute(statement):\\n"
-                "    cursor.execute(statement)\\n"
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
             ),
         })
         self.assertEqual(len(result.candidates), 1)
@@ -72,20 +72,20 @@ class ProjectAttackPathTests(unittest.TestCase):
 
     def test_multihop_keyword_arguments_preserve_parameter_binding(self):
         result = analyze_project_attack_paths({
-            "entry.py": "from service import dispatch\\ndispatch(command=input())\\n",
+            "entry.py": "from service import dispatch\ndispatch(command=input())\n",
             "service.py": (
-                "from repository import fetch\\n"
-                "def dispatch(command):\\n"
-                "    fetch(query=command)\\n"
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(query=command)\n"
             ),
             "repository.py": (
-                "from database import execute\\n"
-                "def fetch(query):\\n"
-                "    execute(statement=query)\\n"
+                "from database import execute\n"
+                "def fetch(query):\n"
+                "    execute(statement=query)\n"
             ),
             "database.py": (
-                "def execute(statement):\\n"
-                "    cursor.execute(statement)\\n"
+                "def execute(statement):\n"
+                "    cursor.execute(statement)\n"
             ),
         })
         self.assertEqual(len(result.candidates), 1)
@@ -94,31 +94,31 @@ class ProjectAttackPathTests(unittest.TestCase):
 
     def test_multihop_does_not_taint_unrelated_arguments(self):
         result = analyze_project_attack_paths({
-            "entry.py": "from service import dispatch\\ndispatch(input(), 'trusted')\\n",
+            "entry.py": "from service import dispatch\ndispatch(input(), 'trusted')\n",
             "service.py": (
-                "from repository import consume\\n"
-                "def dispatch(untrusted, trusted):\\n"
-                "    consume(trusted)\\n"
+                "from repository import consume\n"
+                "def dispatch(untrusted, trusted):\n"
+                "    consume(trusted)\n"
             ),
             "repository.py": (
-                "def consume(value):\\n"
-                "    eval(value)\\n"
+                "def consume(value):\n"
+                "    eval(value)\n"
             ),
         })
         self.assertEqual(result.candidates, ())
 
     def test_multihop_cycle_is_detected_without_infinite_recursion(self):
         result = analyze_project_attack_paths({
-            "entry.py": "from service import dispatch\\ndispatch(input())\\n",
+            "entry.py": "from service import dispatch\ndispatch(input())\n",
             "service.py": (
-                "from repository import fetch\\n"
-                "def dispatch(command):\\n"
-                "    fetch(command)\\n"
+                "from repository import fetch\n"
+                "def dispatch(command):\n"
+                "    fetch(command)\n"
             ),
             "repository.py": (
-                "from service import dispatch\\n"
-                "def fetch(query):\\n"
-                "    dispatch(query)\\n"
+                "from service import dispatch\n"
+                "def fetch(query):\n"
+                "    dispatch(query)\n"
             ),
         })
         self.assertEqual(result.candidates, ())
