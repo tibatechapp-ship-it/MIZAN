@@ -617,5 +617,99 @@ class ProjectAttackPathTests(unittest.TestCase):
         self.assertEqual(result.candidates, ())
 
 
+    def test_direct_parameter_return_flows_to_caller_sink(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\n"
+                "    return data\n"
+            ),
+        })
+        self.assertEqual(result.status, "complete")
+        self.assertEqual(len(result.candidates), 1)
+        candidate = result.candidates[0]
+        self.assertEqual(candidate["sink"]["kind"], "dynamic_evaluation")
+        self.assertEqual(candidate["return_flow"][0]["return_parameter"], "data")
+        self.assertEqual(candidate["return_flow"][0]["return_lines"], [2])
+        self.assertEqual(candidate["runtime_reachability"], "not_assessed")
+
+    def test_multiple_same_parameter_returns_are_preserved_without_joining(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\n"
+                "    return data\n"
+                "    return data\n"
+            ),
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(result.candidates[0]["return_flow"][0]["return_lines"], [2, 3])
+
+    def test_return_flow_tracks_straight_line_parameter_alias(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\n"
+                "    alias = data\n"
+                "    return alias\n"
+            ),
+        })
+        self.assertEqual(len(result.candidates), 1)
+        self.assertEqual(
+            result.candidates[0]["return_flow"][0]["return_parameter"], "data"
+        )
+
+    def test_return_flow_does_not_follow_overwritten_alias(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\n"
+                "    alias = data\n"
+                "    alias = 'safe'\n"
+                "    return alias\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("non_parameter_return_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
+    def test_branching_return_flow_is_not_guessed(self):
+        result = analyze_project_attack_paths({
+            "entry.py": (
+                "from service import passthrough\n"
+                "value = passthrough(input())\n"
+                "eval(value)\n"
+            ),
+            "service.py": (
+                "def passthrough(data):\n"
+                "    if enabled:\n"
+                "        return data\n"
+                "    return 'safe'\n"
+            ),
+        })
+        self.assertEqual(result.candidates, ())
+        self.assertEqual(result.status, "partial")
+        self.assertIn("control_flow_return_not_resolved", {
+            item["code"] for item in result.diagnostics
+        })
+
 if __name__ == "__main__":
     unittest.main()
