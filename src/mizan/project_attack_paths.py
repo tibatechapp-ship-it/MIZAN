@@ -684,7 +684,12 @@ def analyze_project_attack_paths(
                     })
                     return None, "control_flow_return_not_resolved", return_nodes, []
 
-        aliases = {name: name for name in tainted_parameters}
+        # Preserve caller-scope parameter identities when descending into a
+        # nested return call; top-level provenance tuples start at this function.
+        aliases = {
+            name: value if isinstance(value, str) else name
+            for name, value in tainted_parameters.items()
+        }
         returned = []
         return_nodes = []
         nested_steps = []
