@@ -30,7 +30,7 @@
 - [COGNNA Nexus](https://www.cognna.com/nexus)
 - [COGNNA](https://www.cognna.com/)
 - [COGNNA Threat Intelligence](https://www.cognna.com/threat-intelligence)
-- [COGNNA MDR Service Description](https://www.cognna.com/) — راجع وثيقة وصف خدمة MDR المنشورة من المورّد؛ ينبغي تثبيت رابط الوثيقة المباشر عند أي تحديث بحثي لاحق.
+- [COGNNA MDR Service Description](https://www.cognna.com/service-description) — الوصف الرسمي لخدمة Smart MDR (MSD).
 
 ## 3. تمييز Alert عن Case
 
