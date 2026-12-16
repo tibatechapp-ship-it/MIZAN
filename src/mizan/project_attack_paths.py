@@ -37,7 +37,7 @@ class ProjectAttackPathResult:
                 "direct_calls_only",
                 "bounded_multi_hop_call_tracing",
                 "bounded_interprocedural_return_flow",
-                "straight_line_parameter_alias_returns_only",
+                "bounded_nested_call_return_flow",
                 "control_flow_joins_not_modelled",
                 "unique_function_name_resolution_only",
                 "straight_line_callee_body_only",
@@ -646,6 +646,203 @@ def analyze_project_attack_paths(
                 return False
         return True
 
+    # D4-D: resolve only explicit, uniquely imported nested return calls.
+    # The returned parameter name is expressed in the current function's scope.
+    def resolve_return_parameter(path, function, tainted_parameters, stack=()):
+        state = (path, function.name)
+        if state in stack:
+            diagnostics.append({
+                "code": "return_flow_cycle_detected",
+                "path": path,
+                "line": int(getattr(function, "lineno", 1)),
+                "callee": function.name,
+            })
+            return None, "return_flow_cycle_detected", [], []
+        if len(stack) >= max_call_depth:
+            diagnostics.append({
+                "code": "max_depth_reached",
+                "path": path,
+                "line": int(getattr(function, "lineno", 1)),
+                "limit": max_call_depth,
+                "phase": "return_flow",
+            })
+            return None, "max_depth_reached", [], []
+        if not budget_checkpoint(path, int(getattr(function, "lineno", 1)), count_path=True):
+            return None, "return_flow_budget_exhausted", [], []
+
+        unsupported_returns = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.Try,
+                               ast.With, ast.AsyncWith, ast.Match, ast.TryStar)
+        for statement in function.body:
+            if isinstance(statement, unsupported_returns):
+                return_nodes = [node for node in ast.walk(statement) if isinstance(node, ast.Return)]
+                if return_nodes:
+                    diagnostics.append({
+                        "code": "control_flow_return_not_resolved",
+                        "path": path,
+                        "line": int(getattr(statement, "lineno", 1)),
+                        "callee": function.name,
+                    })
+                    return None, "control_flow_return_not_resolved", return_nodes, []
+
+        # Preserve caller-scope parameter identities when descending into a
+        # nested return call; top-level provenance tuples start at this function.
+        aliases = {
+            name: value if isinstance(value, str) else name
+            for name, value in tainted_parameters.items()
+        }
+        returned = []
+        return_nodes = []
+        nested_steps = []
+        module_aliases, from_aliases, shadowed, import_diagnostics = _import_bindings(
+            parsed[path][1], path
+        )
+        diagnostics.extend(import_diagnostics)
+        local_names = _scope_shadowed(function.body)
+        local_name_set = set(local_names)
+        local_name_set.update(
+            arg.arg for arg in (
+                list(function.args.posonlyargs) + list(function.args.args)
+                + list(function.args.kwonlyargs)
+            )
+        )
+
+        for statement in function.body:
+            if stop_analysis:
+                return None, "return_flow_budget_exhausted", return_nodes, nested_steps
+            if not budget_checkpoint(path, int(getattr(statement, "lineno", 1))):
+                return None, "return_flow_budget_exhausted", return_nodes, nested_steps
+            if isinstance(statement, ast.Return):
+                return_nodes.append(statement)
+                value = statement.value
+                if isinstance(value, ast.Name) and value.id in aliases:
+                    returned.append(aliases[value.id])
+                    continue
+                if isinstance(value, ast.Call):
+                    resolved = _resolve_call_target(
+                        value.func, module_aliases, from_aliases, value.lineno,
+                        shadowed, [], local_name_set,
+                    )
+                    if resolved is None:
+                        diagnostics.append({
+                            "code": "return_call_target_not_resolved",
+                            "path": path,
+                            "line": value.lineno,
+                            "callee": function.name,
+                        })
+                        return None, "return_call_target_not_resolved", return_nodes, nested_steps
+                    nested_module, nested_symbol = resolved
+                    nested_paths = module_paths.get(nested_module, [])
+                    if len(nested_paths) != 1:
+                        diagnostics.append({
+                            "code": "return_call_module_not_unique",
+                            "path": path,
+                            "line": value.lineno,
+                            "module": nested_module,
+                            "matches": len(nested_paths),
+                        })
+                        return None, "return_call_module_not_unique", return_nodes, nested_steps
+                    nested_path = nested_paths[0]
+                    nested_targets = [
+                        node for candidate_path, node in functions.get(nested_symbol, [])
+                        if candidate_path == nested_path
+                    ]
+                    if len(nested_targets) != 1:
+                        diagnostics.append({
+                            "code": "return_call_symbol_not_unique",
+                            "path": path,
+                            "line": value.lineno,
+                            "module": nested_module,
+                            "symbol": nested_symbol,
+                            "definitions": len(nested_targets),
+                        })
+                        return None, "return_call_symbol_not_unique", return_nodes, nested_steps
+                    nested_function = nested_targets[0]
+                    bindings = _bind_call_arguments(value, nested_function)
+                    if bindings is None:
+                        diagnostics.append({
+                            "code": "return_call_argument_binding_not_resolved",
+                            "path": path,
+                            "line": value.lineno,
+                            "callee": nested_symbol,
+                        })
+                        return None, "return_call_argument_binding_not_resolved", return_nodes, nested_steps
+                    nested_tainted = {}
+                    for parameter, argument in bindings.items():
+                        if isinstance(argument, ast.Name) and argument.id in aliases:
+                            nested_tainted[parameter] = aliases[argument.id]
+                    if not nested_tainted:
+                        diagnostics.append({
+                            "code": "return_call_has_no_proven_tainted_argument",
+                            "path": path,
+                            "line": value.lineno,
+                            "callee": nested_symbol,
+                        })
+                        return None, "return_call_has_no_proven_tainted_argument", return_nodes, nested_steps
+                    nested_parameter, nested_error, nested_returns, deeper_steps = resolve_return_parameter(
+                        nested_path, nested_function, nested_tainted, stack + (state,)
+                    )
+                    if nested_error:
+                        return None, nested_error, return_nodes + nested_returns, nested_steps + deeper_steps
+                    returned.append(nested_parameter)
+                    nested_steps.append({
+                        "kind": "nested_return",
+                        "caller_path": path,
+                        "caller": function.name,
+                        "call_line": value.lineno,
+                        "callee_path": nested_path,
+                        "callee": nested_symbol,
+                        "return_parameter": nested_parameter,
+                        "return_lines": [int(getattr(node, "lineno", 1)) for node in nested_returns],
+                        "bindings": [
+                            {
+                                "parameter": parameter,
+                                "argument": ast.get_source_segment(parsed[path][0], argument) or ast.unparse(argument),
+                                "tainted": parameter in nested_tainted,
+                            }
+                            for parameter, argument in bindings.items()
+                        ],
+                        "resolution_status": "resolved",
+                        "evidence_status": "static_nested_call_return",
+                    })
+                    nested_steps.extend(deeper_steps)
+                    continue
+                diagnostics.append({
+                    "code": "non_parameter_return_not_resolved",
+                    "path": path,
+                    "line": int(getattr(statement, "lineno", 1)),
+                    "callee": function.name,
+                })
+                return None, "non_parameter_return_not_resolved", return_nodes, nested_steps
+
+            if isinstance(statement, (ast.Assign, ast.AnnAssign)):
+                value = statement.value
+                targets = statement.targets if isinstance(statement, ast.Assign) else [statement.target]
+                origin = aliases.get(value.id) if isinstance(value, ast.Name) else None
+                for target in targets:
+                    if isinstance(target, ast.Name):
+                        if origin is not None:
+                            aliases[target.id] = origin
+                        else:
+                            aliases.pop(target.id, None)
+            elif isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name):
+                aliases.pop(statement.target.id, None)
+            elif isinstance(statement, ast.Delete):
+                for target in statement.targets:
+                    if isinstance(target, ast.Name):
+                        aliases.pop(target.id, None)
+
+        if not return_nodes:
+            return None, None, [], nested_steps
+        if len(set(returned)) != 1:
+            diagnostics.append({
+                "code": "ambiguous_return_parameters",
+                "path": path,
+                "line": int(getattr(return_nodes[0], "lineno", 1)),
+                "callee": function.name,
+            })
+            return None, "ambiguous_return_parameters", return_nodes, nested_steps
+        return returned[0], None, return_nodes, nested_steps
+
     # D4-B: bounded interprocedural propagation. Each tainted parameter carries
     # the original source evidence; only explicit argument-to-parameter bindings
     # transfer that evidence to the next function.
@@ -1040,7 +1237,9 @@ def analyze_project_attack_paths(
                         )
                         # D4-D: propagate only a direct, unambiguous return of
                         # one tainted parameter into the caller's assigned name.
-                        return_parameter, return_error, return_nodes = _direct_return_parameter(callee)
+                        return_parameter, return_error, return_nodes, nested_return_steps = resolve_return_parameter(
+                            callee_path, callee, tainted_parameters
+                        )
                         if return_error:
                             diagnostics.append({
                                 "code": return_error,
@@ -1077,7 +1276,7 @@ def analyze_project_attack_paths(
                                 for target in assigned_targets:
                                     if isinstance(target, ast.Name):
                                         env[target.id] = (origin[0], origin[3])
-                                        return_lineage[target.id] = [return_step]
+                                        return_lineage[target.id] = [return_step] + list(nested_return_steps)
                         if stop_analysis:
                             break
                         if len(candidates) > max_candidates:
