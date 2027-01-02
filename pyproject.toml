@@ -15,7 +15,7 @@ dependencies = [
     # self-test extra is exactly pinned too). A range declaration can
     # never be OSV-verified — the vuln-scan exit contract now refuses to
     # certify it clean, and the repo's own Security Scan job surfaced it.
-    "PyYAML==6.0.4",
+    "PyYAML==6.0.5",
 ]
 license = "MIT"
 authors = [{name = "MIZAN Security Contributors"}]
